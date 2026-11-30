@@ -5578,10 +5578,8 @@
             }
             return best;
         }
-        function applyContributedWalkingPaths(steps) {
+        function buildWalkingPathNetwork() {
             const contributed = availableWalkingPaths();
-            let savedSeconds = 0;
-            if (!contributed.length) return savedSeconds;
             const nodes = [], edges = [], sources = [];
             const addNode = (point, source) => { nodes.push(point); sources.push(source); edges.push([]); return nodes.length - 1; };
             const link = (a, b, cost) => { edges[a].push({ to:b, cost }); edges[b].push({ to:a, cost }); };
@@ -5633,6 +5631,15 @@
                 }
                 return { dist, previous };
             };
+            const endpoints = [...new Set(paths.filter(path => path.nodes.length > 1)
+                .flatMap(path => [path.nodes[0], path.nodes.at(-1)]))];
+            return { nodes, sources, endpoints, shortestPath };
+        }
+
+        function applyContributedWalkingPaths(steps) {
+            let savedSeconds = 0;
+            const { nodes, sources, shortestPath } = buildWalkingPathNetwork();
+            if (!nodes.length) return savedSeconds;
             steps.forEach(step => {
                 if (step.travel_mode !== google.maps.TravelMode.WALKING || !Array.isArray(step.path) || step.path.length < 2) return;
                 const googlePath = step.path.map(point => ({ lat:point.lat(), lng:point.lng() }));
@@ -5706,18 +5713,22 @@
 
             const directDistance = direct?.legs?.[0]?.distance?.value ?? Infinity;
             const directSeconds = direct?.legs?.[0]?.duration?.value ?? Infinity;
-            const candidates = availableWalkingPaths().flatMap(source => {
-                const points = (source.points || []).map(walkingPathPoint);
-                if (points.length < 2 || points.some(point => !Number.isFinite(point.lat) || !Number.isFinite(point.lng))) return [];
-                const metres = pathDistance(points);
-                return [points, points.slice().reverse()].map(path => {
-                    const first = walkingPathDistance(fromPlace, path[0]);
-                    const last = walkingPathDistance(path.at(-1), toPlace);
-                    return { path, metres, first, last, minimumDistance:first + metres + last, name:source.name || 'MariBus walking path' };
-                }).filter(candidate => Math.min(candidate.first, candidate.last) <= 150
-                    && Math.max(candidate.first, candidate.last) <= 2500
-                    && candidate.minimumDistance < directDistance * .85);
-            }).sort((a, b) => a.minimumDistance - b.minimumDistance);
+            const { nodes, sources, endpoints, shortestPath } = buildWalkingPathNetwork();
+            const entries = endpoints.map(node => ({ node, metres:walkingPathDistance(fromPlace, nodes[node]) })).filter(item => item.metres <= 2500);
+            const exits = endpoints.map(node => ({ node, metres:walkingPathDistance(nodes[node], toPlace) })).filter(item => item.metres <= 2500);
+            const candidates = [];
+            for (const entry of entries) {
+                if (entry.metres > 150 && !exits.some(exit => exit.metres <= 150)) continue;
+                const { dist, previous } = shortestPath(entry.node);
+                for (const exit of exits) {
+                    const metres = dist[exit.node];
+                    const minimumDistance = entry.metres + metres + exit.metres;
+                    if (Math.min(entry.metres, exit.metres) > 150 || !Number.isFinite(metres) || metres < 5
+                        || minimumDistance >= directDistance * .85) continue;
+                    candidates.push({ entry:entry.node, exit:exit.node, previous, metres, minimumDistance });
+                }
+            }
+            candidates.sort((a, b) => a.minimumDistance - b.minimumDistance);
 
             async function accessWalk(from, to) {
                 if (walkingPathDistance(from, to) <= 2) return { path:[], seconds:0 };
@@ -5725,33 +5736,61 @@
                 const path = route?.overview_path || [];
                 const seconds = route?.legs?.[0]?.duration?.value;
                 if (path.length < 2 || !Number.isFinite(seconds) || seconds <= 0) return null;
-                if (walkingPathDistance(from, googleStepPoint(path[0])) > 8
-                    || walkingPathDistance(to, googleStepPoint(path.at(-1))) > 8) return null;
+                const start = googleStepPoint(path[0]), end = googleStepPoint(path.at(-1));
+                if (!start || !end || walkingPathDistance(from, start) > 8 || walkingPathDistance(to, end) > 8) return null;
                 return { path, seconds };
             }
 
-            for (const candidate of candidates.slice(0, 2)) {
+            const accessCache = new Map();
+            const getAccess = (from, to) => {
+                const key = [from.lat, from.lng, to.lat, to.lng].map(value => Number(value).toFixed(6)).join(',');
+                if (!accessCache.has(key)) accessCache.set(key, accessWalk(from, to));
+                return accessCache.get(key);
+            };
+            const tried = new Set();
+            const failures = new Set();
+            for (const candidate of candidates) {
+                const first = nodes[candidate.entry], last = nodes[candidate.exit];
+                const key = [first.lat, first.lng, last.lat, last.lng].map(value => value.toFixed(6)).join(',');
+                if (tried.has(key)) continue;
+                if (tried.size >= 4) break;
+                tried.add(key);
                 const [entry, exit] = await Promise.all([
-                    accessWalk(fromPlace, candidate.path[0]),
-                    accessWalk(candidate.path.at(-1), toPlace),
+                    getAccess(fromPlace, first),
+                    getAccess(last, toPlace),
                 ]);
-                if (!entry || !exit) continue;
+                if (!entry || !exit) {
+                    if (!entry) failures.add('Could not connect to the shortcut from your starting point.');
+                    if (!exit) failures.add('Could not connect from the shortcut to your destination.');
+                    continue;
+                }
                 const seconds = entry.seconds + exit.seconds + Math.ceil(candidate.metres / 1.25);
-                if (seconds >= directSeconds * .85) continue;
+                const shortcut = [];
+                for (let node = candidate.exit; node >= 0; node = candidate.previous[node]) {
+                    shortcut.push(nodes[node]);
+                    if (node === candidate.entry) break;
+                }
                 const path = [
                     new google.maps.LatLng(fromPlace.lat, fromPlace.lng),
                     ...entry.path,
-                    ...candidate.path.map(point => new google.maps.LatLng(point.lat, point.lng)),
+                    ...shortcut.reverse().map(point => new google.maps.LatLng(point.lat, point.lng)),
                     ...exit.path,
                     new google.maps.LatLng(toPlace.lat, toPlace.lng),
                 ];
                 const metres = pathDistance(path.map(googleStepPoint));
-                if (metres >= directDistance * .85) continue;
+                if (seconds >= directSeconds * .85 || metres >= directDistance * .85) {
+                    failures.add('The shortcut and its connecting walks did not save enough time or distance.');
+                    continue;
+                }
                 const distance = { value:metres, text:`${(metres / 1000).toFixed(1)} km` };
                 const duration = { value:seconds, text:formatJourneyDuration(seconds / 60) };
                 const step = { travel_mode:google.maps.TravelMode.WALKING, path, duration, distance,
-                    start_location:path[0], end_location:path.at(-1), contributedPath:candidate.name };
+                    start_location:path[0], end_location:path.at(-1), contributedPath:sources[candidate.entry].name || 'MariBus walking path' };
                 return { overview_path:path, legs:[{ distance, duration, steps:[step] }] };
+            }
+            if (direct && failures.size) return { ...direct, shortcutNotice:[...failures].join(' ') };
+            if (direct && (entries.some(item => item.metres <= 150) || exits.some(item => item.metres <= 150))) {
+                return { ...direct, shortcutNotice:'No connected saved shortcut qualified for this walk.' };
             }
             return direct;
         }
@@ -5826,7 +5865,7 @@
                 routeDirectionsRenderers.forEach(renderer => renderer.setMap(null));
                 routeDirectionsRenderers = drawJourneyWalkStroke(route.overview_path);
                 const minutes = Math.max(1, Math.round(leg.duration.value / 60));
-                openTransitPanel('Walking is the best option', transitNotice, `<article class="journey-card"><div class="journey-summary"><span class="journey-route" style="background:#2563eb">WALK</span><span class="journey-time">About ${minutes} min</span></div><div class="journey-meta"><strong>About ${escapeHtml(leg.distance.text)}</strong>${leg.steps.some(step => step.contributedPath) ? '<br>Uses a MariBus walking path.' : ''}</div></article>`);
+                openTransitPanel('Walking is the best option', transitNotice, `<article class="journey-card"><div class="journey-summary"><span class="journey-route" style="background:#2563eb">WALK</span><span class="journey-time">About ${minutes} min</span></div><div class="journey-meta"><strong>About ${escapeHtml(leg.distance.text)}</strong>${leg.steps.some(step => step.contributedPath) ? '<br>Uses a MariBus walking path.' : route.shortcutNotice ? `<br>${escapeHtml(route.shortcutNotice)}` : ''}</div></article>`);
             } catch (error) {
                     const toRadians = value => value * Math.PI / 180;
                     const dLat = toRadians(toPlace.lat - fromPlace.lat);
@@ -7811,7 +7850,8 @@
                 <button class="start-guidance-button" type="button" aria-label="Start guidance" onclick="startGuidedJourney(${Number(routeIndex)})">GO</button></div>
                 ${tripStrip ? `<div class="journey-steps">${tripStrip}</div>` : ''}
             </section>`;
-            return `${preview}${walkOnly ? '' : `<p class="journey-itinerary-meta">${walkingMinutes} min walking · ${transfers} ${transfers === 1 ? 'transfer' : 'transfers'}</p>`}<div class="google-journey-flow">${displaySteps.map((step, displayIndex) => {
+            const walkNote = displaySteps.some(step => step.contributedPath) ? 'Uses a MariBus walking path.' : route.shortcutNotice;
+            return `${preview}${walkOnly ? (walkNote ? `<p class="journey-itinerary-meta">${escapeHtml(walkNote)}</p>` : '') : `<p class="journey-itinerary-meta">${walkingMinutes} min walking · ${transfers} ${transfers === 1 ? 'transfer' : 'transfers'}</p>`}<div class="google-journey-flow">${displaySteps.map((step, displayIndex) => {
                 const stepIndex = Number(step.sourceStepIndex ?? displayIndex);
                 if (step.travel_mode === google.maps.TravelMode.WALKING) {
                     const nextRide = displaySteps.slice(displayIndex + 1).find(candidate => candidate.travel_mode === google.maps.TravelMode.TRANSIT);

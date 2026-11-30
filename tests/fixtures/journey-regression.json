@@ -50,6 +50,16 @@
     "status": "needs_field_verification"
   },
   {
+    "id": "kv-alam-sutera-connected-shortcut",
+    "region": "klang-valley",
+    "origin": { "name": "Alam Sutera LRT Station", "lat": null, "lng": null, "precision": "station" },
+    "destination": { "name": "Pusat Komuniti Pinggiran Bukit Jalil 2", "lat": null, "lng": null, "precision": "place" },
+    "departure": { "day_type": "weekday", "time": "12:00", "timezone": "Asia/Kuala_Lumpur" },
+    "scenario": ["walking-shortcut", "connected-contributions", "user-reported"],
+    "expected": { "preferred_mode": "walk", "notes": "Select the walking option and verify it uses the saved station crossing and branch toward Jalan Kinrara 6c when both access walks reach the shortcut. Compare with the reported 4.2 km detour." },
+    "status": "needs_field_verification"
+  },
+  {
     "id": "kv-stairs-avoidance",
     "region": "klang-valley",
     "origin": { "name": "Accessible station entrance", "lat": null, "lng": null, "precision": "entrance" },
