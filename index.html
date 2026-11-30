@@ -2782,7 +2782,6 @@
         let guidedJourneyFollowMode = true;
         let guidedJourneyHeadingMode = 'north';
         let guidedRouteSegments = [];
-        let guidedRerouteInFlight = false;
         let guidedLiveStopRequest = null;
 
         function visibleBusBounds() {
@@ -7581,19 +7580,6 @@
             return ahead ? guidedBearing(position, ahead) : (map.native.getHeading?.() || 0);
         }
 
-        function nearestGuidedPathIndex(position, path) {
-            let nearestIndex = 0;
-            let nearestDistance = Number.POSITIVE_INFINITY;
-            path.forEach((point, index) => {
-                const distance = guidedDistanceMetres(position, googleStepPoint(point));
-                if (distance < nearestDistance) {
-                    nearestDistance = distance;
-                    nearestIndex = index;
-                }
-            });
-            return { index:nearestIndex, distance:nearestDistance };
-        }
-
         function nearestGuidedPathPoint(position, path) {
             const points = (path || []).map(googleStepPoint).filter(Boolean);
             if (points.length < 2) return null;
@@ -7611,7 +7597,7 @@
                 const factor = Math.max(0, Math.min(1, (pointX * dx + pointY * dy) / lengthSquared));
                 const candidate = { lat:start.lat + (end.lat - start.lat) * factor, lng:start.lng + (end.lng - start.lng) * factor };
                 const distance = guidedDistanceMetres(position, candidate);
-                if (!nearest || distance < nearest.distance) nearest = { ...candidate, distance };
+                if (!nearest || distance < nearest.distance) nearest = { ...candidate, distance, nextIndex:index };
             }
             return nearest;
         }
@@ -7656,8 +7642,7 @@
         }
 
         function trimCompletedGuidedRoute(position) {
-            if (!guidedJourney || !guidedRouteSegments.length) return Number.POSITIVE_INFINITY;
-            let activeDistance = Number.POSITIVE_INFINITY;
+            if (!guidedJourney) return;
             guidedRouteSegments.forEach(segment => {
                 if (segment.stepIndex < guidedJourney.stageIndex) {
                     segment.outline.setMap(null);
@@ -7680,55 +7665,52 @@
                     segment.routeLine.setPath(segment.path);
                     return;
                 }
-                const nearest = nearestGuidedPathIndex(position, segment.path);
-                activeDistance = nearest.distance;
                 if (guidedJourney.steps[guidedJourney.stageIndex]?.travel_mode === google.maps.TravelMode.WALKING) {
-                    const remainingPath = segment.path.slice(Math.max(0, nearest.index));
-                    const anchoredPath = [new google.maps.LatLng(position.lat, position.lng), ...remainingPath];
+                    const nearest = nearestGuidedPathPoint(position, segment.path);
+                    if (!nearest || nearest.distance > Math.max(22, position.accuracy * 1.5)) return;
+                    const remainingPath = segment.path.slice(nearest.nextIndex);
+                    const anchoredPath = [new google.maps.LatLng(nearest.lat, nearest.lng), ...remainingPath];
                     segment.outline.setPath(anchoredPath);
                     segment.routeLine.setPath(anchoredPath);
                 }
             });
-            return activeDistance;
         }
 
         async function rerouteGuidedJourney(position) {
-            if (!guidedJourney || guidedRerouteInFlight || !guidedJourney.destinationLocation) return;
+            const session = guidedJourney;
+            const stage = session?.stageIndex;
+            const step = session?.steps[stage];
+            if (step?.travel_mode !== google.maps.TravelMode.WALKING || session.rerouteInFlight) return;
+            const destination = googleStepPoint(step.end_location || step.path?.at(-1));
+            if (!destination) return;
             const now = Date.now();
-            if (now - Number(guidedJourney.lastRerouteAt || 0) < 30000) return;
-            guidedRerouteInFlight = true;
-            guidedJourney.lastRerouteAt = now;
-            showMenuNotice('Finding a better route from your location…');
+            if (now - Number(session.lastRerouteAt || 0) < 15000) return;
+            session.rerouteInFlight = true;
+            session.lastRerouteAt = now;
+            const stillWalking = () => guidedJourney === session && session.stageIndex === stage;
             try {
-                const service = new RoutesApiService();
-                const response = await new Promise((resolve, reject) => service.route({
-                    origin:position,
-                    destination:guidedJourney.destinationLocation,
-                    travelMode:google.maps.TravelMode.TRANSIT,
-                    provideRouteAlternatives:true,
-                    transitOptions:{ departureTime:new Date() },
-                }, (result, status) => status === google.maps.DirectionsStatus.OK ? resolve(result) : reject(new Error(status))));
-                const route = response.routes?.[0];
-                const steps = mergeGuidedWalkingSteps(route?.legs?.[0]?.steps || []);
-                if (!steps.length || !guidedJourney) return;
-                window.__mariBusGoogleTransitResponse = response;
-                guidedJourney.routeIndex = 0;
-                guidedJourney.leg = route.legs[0];
-                guidedJourney.steps = steps;
-                guidedJourney.stageIndex = 0;
-                guidedJourney.boardedStageIndex = null;
-                guidedJourney.offRouteSamples = 0;
-                guidedJourney.liveStopKey = '';
-                guidedJourney.liveStops = [];
-                guidedJourney.deviceRideProgress = null;
-                renderGoogleTransitRoute(response, 0, true);
+                const route = await requestGoogleWalkingJourney(position, destination);
+                if (!stillWalking()) return;
+                const [walk] = mergeGuidedWalkingSteps(route?.legs?.[0]?.steps || []);
+                if (!walk || walk.path.length < 2) return;
+                session.steps[stage] = { ...walk, end_location:step.end_location || walk.path.at(-1) };
+                session.offRouteSamples = 0;
+                const segment = guidedRouteSegments.find(item => item.stepIndex === stage);
+                if (segment) {
+                    segment.path = walk.path;
+                    segment.outline.setPath(walk.path);
+                    segment.routeLine.setPath(walk.path);
+                } else {
+                    const [outline, routeLine] = drawJourneyWalkStroke(walk.path);
+                    guidedRouteSegments.push({ stepIndex:stage, path:walk.path, outline, routeLine });
+                    routeDirectionsRenderers.push(outline, routeLine);
+                }
                 renderGuidedJourney();
-                showMenuNotice(response.routes.length > 1 ? `Rerouted · ${response.routes.length} options found` : 'Route updated');
+                showMenuNotice('Walking route updated');
             } catch (error) {
                 console.warn('Guided journey reroute unavailable', error);
-                showMenuNotice('Could not reroute yet · continuing current guidance');
             } finally {
-                guidedRerouteInFlight = false;
+                session.rerouteInFlight = false;
             }
         }
 
@@ -7812,7 +7794,7 @@
             }
             moveGuidedJourneyMarker(next, heading, fixInterval);
             guidedJourneyMarker.setIcon(guidedJourneyBusMarkerIcon());
-            const routeDistance = trimCompletedGuidedRoute(next);
+            trimCompletedGuidedRoute(next);
             const activeStep = guidedJourney.steps[guidedJourney.stageIndex];
             if (activeStep?.travel_mode === google.maps.TravelMode.TRANSIT
                 && guidedJourney.boardedStageIndex === guidedJourney.stageIndex && !guidedJourney.liveRideProgress) {
@@ -7820,13 +7802,16 @@
                     ? { lat:position.coords.latitude, lng:position.coords.longitude, accuracy:next.accuracy } : null;
                 if (stationFix) applyGuidedDeviceStopProgress(guidedDeviceStopProgress(stationFix, activeStep));
             }
-            if (guidedJourney.steps[guidedJourney.stageIndex]?.travel_mode === google.maps.TravelMode.WALKING) {
-                guidedJourney.offRouteSamples = routeDistance > 120 ? Number(guidedJourney.offRouteSamples || 0) + 1 : 0;
-                if (guidedJourney.offRouteSamples >= 3) rerouteGuidedJourney(next);
+            if (activeStep?.travel_mode === google.maps.TravelMode.WALKING) {
+                const distance = nearestGuidedPathPoint(courseFix, activeStep.path)?.distance;
+                const offRoute = next.accuracy <= 35 && distance > Math.max(22, next.accuracy * 1.5);
+                guidedJourney.offRouteSamples = offRoute ? guidedJourney.offRouteSamples + 1 : 0;
+                if (guidedJourney.offRouteSamples >= 2) void rerouteGuidedJourney(courseFix);
             }
             const step = guidedJourney.steps[guidedJourney.stageIndex];
             if (step?.travel_mode === google.maps.TravelMode.WALKING && guidedDistanceMetres(next, googleStepPoint(step.end_location)) < 45) {
                 guidedJourney.stageIndex += 1;
+                guidedJourney.offRouteSamples = 0;
                 renderGuidedJourney();
             }
         }
@@ -7841,8 +7826,7 @@
             }
             stopGuidedJourney(false);
             const destinationPlace = journeySelection.to?.place;
-            const destinationLocation = destinationPlace ? googleDirectionsLocation(destinationPlace) : googleStepPoint(route.legs?.[0]?.end_location);
-            guidedJourney = { routeIndex:Number(routeIndex), leg:route.legs?.[0] || null, steps, stageIndex:0, state:null, stateChangedAt:Date.now(), boardedStageIndex:null, alerted:new Set(), destinationName:destinationPlace?.name || 'your destination', destinationLocation, liveStopKey:'', liveStops:[], deviceRideProgress:null, offRouteSamples:0, lastRerouteAt:0, approachInitialMinutes:null };
+            guidedJourney = { routeIndex:Number(routeIndex), leg:route.legs?.[0] || null, steps, stageIndex:0, state:null, stateChangedAt:Date.now(), boardedStageIndex:null, alerted:new Set(), destinationName:destinationPlace?.name || 'your destination', liveStopKey:'', liveStops:[], deviceRideProgress:null, offRouteSamples:0, lastRerouteAt:0, approachInitialMinutes:null };
             guidedJourneyFollowMode = true;
             // Follow the rider's direction of travel.
             guidedJourneyHeadingMode = 'route';
@@ -7982,7 +7966,6 @@
             guidedJourneyFollowMode = true;
             guidedJourneyHeadingMode = 'north';
             guidedRouteSegments = [];
-            guidedRerouteInFlight = false;
             guidedJourneyMarker?.setMap(null);
             guidedJourneyMarker = null;
             document.getElementById('guided-live-status')?.classList.remove('onboard', 'approaching', 'station-progress-top');
