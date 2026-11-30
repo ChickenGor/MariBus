@@ -1494,6 +1494,7 @@
             }
             #bottom-sheet.detail-mode .sheet-detail-controls button { touch-action:manipulation; }
             #bottom-sheet.detail-mode .sheet-detail-controls .sheet-control-button:last-child { grid-column:2; }
+            #bottom-sheet.detail-mode.journey-itinerary .sheet-detail-controls .sheet-control-button:last-child { grid-column:1; justify-self:start; }
             .sheet-control-button {
                 height:24px; min-height:24px; border:0; border-radius:8px; background:transparent;
                 color:var(--text-main); display:grid; place-items:center; cursor:pointer;
@@ -2425,11 +2426,7 @@
         window.__mariBusMap = map;
         let journeyMapFocused = false;
         let journeyRouteRevision = 0;
-        // Google TransitLayer renders route lines and every stop together. It
-        // cannot be configured as "lines only", so do not put it on the idle
-        // home map: a city-wide field of stop icons is harder to read than a
-        // clean map. Stops remain available from Nearby stops and in a chosen
-        // journey, where they have useful context.
+        // Use Google's native stop and station symbols at neighbourhood zoom.
         const homeTransitLayer = window.google?.maps?.TransitLayer
             ? new google.maps.TransitLayer()
             : null;
@@ -2449,9 +2446,12 @@
                 && !document.body.classList.contains('walking-path-editing')
                 && ['rapid-bus-kl', 'rapid-rail-kl'].includes(agency);
         };
+        const showGoogleHomeTransit = () => Boolean(homeTransitLayer && !journeyMapFocused
+            && !document.body.classList.contains('walking-path-editing')
+            && (map.native.getZoom() ?? 0) >= 15);
         const renderHomeRailStations = () => {
             homeRailStationLayer.clearLayers();
-            if (!homeRailVisible() || (map.native.getZoom() ?? 0) < 14) return;
+            if (showGoogleHomeTransit() || !homeRailVisible() || (map.native.getZoom() ?? 0) < 14) return;
             const stations = new Map(homeRailLines.flatMap(line => line.stations || []).map(stop => [stop.stop_id, stop]));
             for (const stop of stations.values()) {
                 const lat = Number(stop.stop_lat), lng = Number(stop.stop_lon);
@@ -2462,11 +2462,10 @@
                     .addTo(homeRailStationLayer);
             }
         };
-        map.native.addListener('zoom_changed', renderHomeRailStations);
         const renderHomeRailLines = () => {
             homeRailLayer.clearLayers();
             renderHomeRailStations();
-            if (!homeRailVisible()) return;
+            if (showGoogleHomeTransit() || !homeRailVisible()) return;
             homeRailLines.forEach(line => {
                 if (!Array.isArray(line.points) || line.points.length < 2) return;
                 const color = safeRouteColor(line.color, 'rapid-rail-kl');
@@ -2517,9 +2516,11 @@
             return homeRailLoadPromise;
         };
         const updateHomeTransitLayer = () => {
-            homeTransitLayer?.setMap(null);
+            const nativeMap = showGoogleHomeTransit() ? map.native : null;
+            if (homeTransitLayer && homeTransitLayer.getMap() !== nativeMap) homeTransitLayer.setMap(nativeMap);
             renderHomeRailLines();
         };
+        map.native.addListener('zoom_changed', updateHomeTransitLayer);
         window.__mariBusRefreshHomeTransitLayer = updateHomeTransitLayer;
         updateHomeTransitLayer();
         new MutationObserver(updateHomeTransitLayer).observe(document.getElementById('bottom-sheet'), {
@@ -3587,7 +3588,12 @@
             const sheet = document.getElementById('bottom-sheet');
             const isItinerary = title === 'Journey details' || title === 'Route details';
             sheet.classList.toggle('journey-itinerary', isItinerary);
-            sheet.querySelector('.sheet-control-button')?.setAttribute('aria-label', isItinerary ? 'Back to route options' : 'Close journey panel');
+            const sheetControl = sheet.querySelector('.sheet-control-button');
+            sheetControl.setAttribute('aria-label', isItinerary ? 'Back to route options' : 'Close journey panel');
+            sheetControl.querySelector('path').setAttribute('d', isItinerary ? 'm15 5-7 7 7 7' : 'M6 6l12 12M18 6 6 18');
+            const panelClose = sheet.querySelector('.panel-close');
+            panelClose.textContent = isItinerary ? '‹' : '×';
+            panelClose.setAttribute('aria-label', isItinerary ? 'Back to route options' : 'Close journey panel');
             sheet.classList.remove('route-browse-mode');
             document.getElementById('resume-journey-button').classList.remove('visible');
             sheet.classList.add('detail-mode');
