@@ -1994,6 +1994,15 @@
             cursor:not-allowed;
         }
         body.dark-mode.destination-search-open .journey-search-submit:disabled { background:#383838; color:#898989; }
+        .journey-search-actions { display:none; }
+        body.destination-search-open .journey-search-actions { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:8px; width:100%; margin-top:7px; }
+        body.destination-search-open .journey-search-actions > * { width:100%; max-width:none; min-height:44px; margin:0; }
+        body.destination-search-open #header-journey-search .journey-time-controls.time-now { display:none; }
+        @media (max-width:767px) {
+            body.destination-search-open #header-journey-search[data-editing-endpoint] :is(.journey-divider, .journey-time-controls, .journey-search-actions, #journey-swap-button) { display:none !important; }
+            body.destination-search-open #header-journey-search[data-editing-endpoint="from"] #journey-destination-row,
+            body.destination-search-open #header-journey-search[data-editing-endpoint="to"] #journey-origin-row { display:none !important; }
+        }
         body.destination-search-open #destination-search-recents { margin-top:12px; }
         body.destination-search-open .recent-search-heading { color:var(--text-muted); font-size:13px; font-weight:800; }
         body.destination-search-open .recent-search-item { min-height:66px; padding:10px 4px; }
@@ -2052,7 +2061,7 @@
             <svg class="ui-icon" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"></path></svg>
         </button>
         <span class="desktop-brand">MARIBUS</span>
-            <div class="journey-planner-header"><button id="destination-search-close" type="button" onclick="return closeDestinationSearch(event)" aria-label="Back to map" hidden>&larr;&nbsp; Back</button><select id="journey-time-mode" class="journey-timing-mode" aria-label="Travel time preference"><option value="leave_now">Leave now</option><option value="depart_at">Leave at</option><option value="arrive_by">Arrive by</option></select></div>
+            <div class="journey-planner-header"><button id="destination-search-close" type="button" onclick="return backFromDestinationSearch(event)" aria-label="Back" hidden>&larr;&nbsp; Back</button></div>
         <div id="header-journey-search">
             <div id="journey-origin-row" class="journey-input-row">
                 <span class="point-label origin-point-icon" aria-hidden="true"><svg class="ui-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"></circle><circle cx="12" cy="12" r="2.5"></circle></svg></span>
@@ -2060,7 +2069,7 @@
                 <button id="journey-location-button" onclick="useCurrentLocationForJourney()" title="Use current location" aria-label="Use current location"><svg class="ui-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"></circle><circle cx="12" cy="12" r="8"></circle></svg></button>
             </div>
             <div class="journey-divider"></div>
-            <div class="journey-input-row">
+            <div id="journey-destination-row" class="journey-input-row">
                 <span id="destination-prefix" class="point-label"><svg class="ui-icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path></svg></span>
                 <input id="journey-to" autocomplete="off" placeholder="Where to?" aria-label="Destination">
                 <button id="journey-swap-button" type="button" onclick="swapJourneyPoints()" title="Swap starting point and destination" aria-label="Swap starting point and destination"><svg class="ui-icon" viewBox="0 0 24 24"><path d="M4 7h13m0 0-3-3m3 3-3 3M20 17H7m0 0 3-3m-3 3 3 3"></path></svg></button>
@@ -2069,7 +2078,10 @@
                 <input id="journey-date-input" type="date" aria-label="Travel date">
                 <input id="journey-time-input" type="time" aria-label="Travel time">
             </div>
-            <button id="journey-search-submit" class="journey-search-submit" type="button" onclick="planJourneyFromSearch()">Search routes</button>
+            <div class="journey-search-actions">
+                <select id="journey-time-mode" class="journey-timing-mode" aria-label="Travel time preference"><option value="leave_now">Leave now</option><option value="depart_at">Leave at</option><option value="arrive_by">Arrive by</option></select>
+                <button id="journey-search-submit" class="journey-search-submit" type="button" onclick="planJourneyFromSearch()">Search</button>
+            </div>
         </div>
         <section id="destination-search-saved" aria-label="Saved places"></section>
         <section id="destination-search-recents" aria-label="Recent destination searches"></section>
@@ -2858,19 +2870,6 @@
             const hasTo = Boolean(journeySelection.to?.place);
             submit.disabled = !(hasFrom && hasTo);
             if (swap) swap.disabled = !(hasFrom || hasTo);
-            if (hasFrom && hasTo) {
-                submit.textContent = 'Find routes  →';
-                submit.setAttribute('aria-label', 'Find routes');
-            } else if (hasFrom) {
-                submit.textContent = 'Choose destination';
-                submit.setAttribute('aria-label', 'Choose a destination first');
-            } else if (hasTo) {
-                submit.textContent = 'Choose starting point';
-                submit.setAttribute('aria-label', 'Choose a starting point first');
-            } else {
-                submit.textContent = 'Choose starting point and destination';
-                submit.setAttribute('aria-label', 'Choose a starting point and destination');
-            }
         }
 
         function openMobileJourneyPlanner(event) {
@@ -2887,9 +2886,23 @@
             document.getElementById('destination-search-close').hidden = false;
             search.classList.add('expanded');
             activeJourneyField = input.id === 'journey-from' ? 'from' : 'to';
+            if (window.innerWidth < 768 && ['journey-from', 'journey-to'].includes(document.activeElement?.id)) {
+                activeJourneyField = document.activeElement.id === 'journey-from' ? 'from' : 'to';
+                search.dataset.editingEndpoint = activeJourneyField;
+            }
             updateJourneySearchFlow();
             renderDestinationSearchRecents();
-            requestAnimationFrame(() => input.focus({ preventScroll:true }));
+        }
+
+        function backFromDestinationSearch(event) {
+            const search = document.getElementById('header-journey-search');
+            if (!search.dataset.editingEndpoint) return closeDestinationSearch(event);
+            event.preventDefault();
+            document.getElementById(`journey-${search.dataset.editingEndpoint}`).blur();
+            delete search.dataset.editingEndpoint;
+            document.querySelectorAll('.place-suggestions').forEach(list => { list.hidden = true; });
+            renderDestinationSearchRecents();
+            return false;
         }
 
         function closeDestinationSearch(event) {
@@ -2897,7 +2910,10 @@
             event?.stopPropagation();
             document.body.classList.remove('destination-search-open');
             document.getElementById('destination-search-close').hidden = true;
-            document.getElementById('header-journey-search')?.classList.remove('expanded');
+            const search = document.getElementById('header-journey-search');
+            if (search.contains(document.activeElement)) document.activeElement.blur();
+            delete search.dataset.editingEndpoint;
+            search.classList.remove('expanded');
             document.getElementById('destination-search-recents').hidden = true;
             document.querySelectorAll('.place-suggestions').forEach(list => { list.hidden = true; });
             document.getElementById('top-bar')?.classList.remove('search-focused');
@@ -4624,6 +4640,7 @@
                 input.addEventListener('focus', () => {
                     activeJourneyField = kind;
                     if (document.body.classList.contains('destination-search-open')) {
+                        if (window.innerWidth < 768) headerSearch.dataset.editingEndpoint = kind;
                         renderDestinationSearchRecents();
                     }
                 });
@@ -5214,6 +5231,11 @@
 
         function continueJourneyAfterPlaceMatch(kind) {
             updateJourneySearchFlow();
+            const search = document.getElementById('header-journey-search');
+            if (search.dataset.editingEndpoint === kind) {
+                document.getElementById(`journey-${kind}`).blur();
+                delete search.dataset.editingEndpoint;
+            }
             if (kind === 'to') {
                 document.getElementById('header-journey-search').classList.add('expanded');
                 document.getElementById('destination-prefix').textContent = 'B';
@@ -8182,7 +8204,7 @@
             startGuidedJourney, advanceGuidedJourney, recenterGuidedJourney, endGuidedJourney, confirmEndGuidedJourney,
             selectSidebarRegion, toggleLiveVehicles, recenterMapPosition, backFromGuidedJourney,
             headNorthGuidedJourney, setGetOffAlertPreference, toggleGetOffAlertMenu, fetchBuses, retrySmartStop,
-            openMobileJourneyPlanner, closeDestinationSearch, toggleMobileLiveVehicles, openNearbyDepartures
+            openMobileJourneyPlanner, closeDestinationSearch, backFromDestinationSearch, toggleMobileLiveVehicles, openNearbyDepartures
         });
 
         map.on('zoomend', scheduleRouteStopVisibility);
