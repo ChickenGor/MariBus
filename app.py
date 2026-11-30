@@ -1097,7 +1097,7 @@ def get_stop_arrivals(stop_id):
         rows = connection.execute(
             """SELECT st.arrival_time, st.departure_time, st.stop_sequence,
                       t.trip_id, t.service_id, t.trip_headsign, t.direction_id, r.route_id,
-                      r.route_short_name, r.route_long_name
+                      r.route_short_name, r.route_long_name, r.route_color
                FROM stop_times st
                JOIN trips t ON t.agency_id = st.agency_id AND t.trip_id = st.trip_id
                JOIN routes r ON r.agency_id = t.agency_id AND r.route_id = t.route_id
