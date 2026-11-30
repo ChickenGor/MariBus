@@ -6123,6 +6123,61 @@
             }
         }
 
+        function scheduledStopPoint(stop) {
+            if (stop?.stop_lat == null || stop.stop_lon == null) return null;
+            return googleStepPoint({ lat:stop.stop_lat, lng:stop.stop_lon });
+        }
+
+        async function compareShortcutBoardingStops(journeys, from, to, timing) {
+            await waitForWalkingPathNetwork();
+            const { nodes, endpoints } = buildWalkingPathNetwork();
+            const nearShortcut = point => endpoints.some(node => walkingPathDistance(point, nodes[node]) <= 150);
+            if (!endpoints.length) return journeys;
+
+            const boardingWalks = new Map();
+            const nearOrigin = nearShortcut(from);
+            for (const journey of journeys) {
+                if (journey.transfers || boardingWalks.size >= 4) continue;
+                const stop = scheduledStopPoint(journey.from_stop);
+                const id = journey.from_stop?.stop_id;
+                if (stop && id && !boardingWalks.has(id) && (nearOrigin || nearShortcut(stop))) {
+                    boardingWalks.set(id, requestGoogleWalkingJourney(from, stop).catch(() => null));
+                }
+            }
+            if (!boardingWalks.size) return journeys;
+
+            const clockSeconds = time => String(time).split(':').reduce((seconds, part, index) => seconds + Number(part) * [3600, 60, 1][index], 0);
+            const requested = clockSeconds(timing.time);
+            const exitWalks = new Map();
+            const compared = await Promise.all(journeys.map(async journey => {
+                const board = await boardingWalks.get(journey.from_stop?.stop_id);
+                if (!board || journey.transfers) return journey;
+                const exit = scheduledStopPoint(journey.to_stop);
+                if (!exit) return journey;
+                const exitId = journey.to_stop.stop_id;
+                if (!exitWalks.has(exitId)) {
+                    exitWalks.set(exitId, distanceMetres(exit, to) < 10 ? null : requestGoogleWalkingJourney(exit, to, false).catch(() => null));
+                }
+                const exitRoute = await exitWalks.get(exitId);
+                const approach = board.legs?.[0];
+                const egress = exitRoute?.legs?.[0];
+                const approachSeconds = Number(approach?.duration?.value);
+                const exitSeconds = distanceMetres(exit, to) < 10 ? 0 : Number(egress?.duration?.value);
+                const departure = clockSeconds(journey.departure_time);
+                const arrival = clockSeconds(journey.arrival_time);
+                if (![approachSeconds, exitSeconds, departure, arrival, requested].every(Number.isFinite)) return journey;
+                const arriveBy = timing.mode === 'arrive_by';
+                if (arriveBy ? arrival + exitSeconds > requested : requested + approachSeconds > departure) return null;
+                return { ...journey, boardingWalk:board, exitWalk:exitRoute,
+                    walk_minutes:Math.ceil((approachSeconds + exitSeconds) / 60),
+                    walk_distance_m:Number(approach.distance?.value || 0) + Number(egress?.distance?.value || 0),
+                    wait_minutes:arriveBy ? 0 : Math.floor((departure - requested - approachSeconds) / 60),
+                    total_minutes:Math.ceil((arrival + exitSeconds - (arriveBy ? departure - approachSeconds : requested)) / 60),
+                };
+            }));
+            return compared.filter(Boolean);
+        }
+
         async function tryNearbyStopJourneys() {
             const fromPlace = journeySelection.from.place;
             const toPlace = journeySelection.to.place;
@@ -6148,6 +6203,8 @@
                     console.info('No local GTFS journey; checking Google Transit.', { notice:result.notice });
                     return false;
                 }
+                result.data = await compareShortcutBoardingStops(result.data, fromPlace, toPlace, timing);
+                if (!result.data.length) return false;
                 const journeys = rankJourneyOptions(result.data);
                 const recommendedScheduledJourney = journeys[0];
                 const fastestScheduledJourney = [...result.data].sort((a, b) => Number(a.total_minutes || Infinity) - Number(b.total_minutes || Infinity))[0];
@@ -6570,23 +6627,19 @@
         }
 
         async function drawScheduledJourneyWalks(journey, rideEndpoints, revision, bounds) {
-            const stopPoint = stop => {
-                if (stop?.stop_lat == null || stop.stop_lon == null) return null;
-                const lat = Number(stop.stop_lat);
-                const lng = Number(stop.stop_lon);
-                return Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null;
-            };
-            const board = stopPoint(journey.from_stop);
-            const exit = stopPoint(journey.to_stop);
+            const board = scheduledStopPoint(journey.from_stop);
+            const exit = scheduledStopPoint(journey.to_stop);
             const legs = [
                 [journeySelection.from?.place, board],
-                [stopPoint(rideEndpoints[0]?.exit), stopPoint(rideEndpoints[1]?.board)],
+                [scheduledStopPoint(rideEndpoints[0]?.exit), scheduledStopPoint(rideEndpoints[1]?.board)],
                 [exit, journeySelection.to?.place],
             ];
             for (const stop of [board, exit]) if (stop) bounds.extend(stop);
             fitJourneyBounds(bounds, 64, true);
-            const walks = await Promise.all(legs.map(([from, to]) =>
-                from && to && distanceMetres(from, to) >= 10 ? requestGoogleWalkingJourney(from, to, false) : null));
+            const walks = await Promise.all(legs.map(([from, to], index) => {
+                const planned = index === 0 ? journey.boardingWalk : index === 2 ? journey.exitWalk : null;
+                return planned || (from && to && distanceMetres(from, to) >= 10 ? requestGoogleWalkingJourney(from, to, index === 0) : null);
+            }));
             if (revision !== journeyRouteRevision) return;
             for (const walk of walks) {
                 if (!walk) continue;
