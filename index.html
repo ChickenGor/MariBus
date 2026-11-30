@@ -1194,16 +1194,17 @@
         .journey-step-button:active { transform:scale(.99); }
         .google-flow-step:not(:last-child)::after { content:""; position:absolute; top:37px; bottom:-8px; left:16px; width:2px; background:var(--border-color); }
         .journey-detail-summary { display:grid; grid-template-columns:1.35fr 1fr; gap:8px; margin:0 0 14px; }
-        .journey-preview { padding:12px; margin-bottom:8px; border:1px solid var(--border-color); border-radius:14px; background:var(--input-bg); }
-        .journey-preview-top { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; }
+        .journey-preview { padding:12px 0; margin-bottom:6px; border-bottom:1px solid var(--border-color); }
+        .journey-preview-top { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+        .journey-preview-top > div { min-width:0; }
         .journey-preview-top strong { display:block; font-size:20px; }
         .journey-total,.journey-preview-top strong,.journey-detail-summary-main strong,.sheet-header h2,#panel-title {
             font-family:"Space Grotesk",Manrope,sans-serif;
             font-weight:700;
         }
         .journey-preview-top small { color:var(--text-muted); }
-        .journey-preview .start-guidance-button { width:auto; margin:0; padding:10px 14px; }
-        .journey-preview-details > summary { padding:8px 0; cursor:pointer; font-weight:700; }
+        .journey-preview .start-guidance-button { flex:none; width:auto; min-width:64px; margin:0; padding:10px 14px; }
+        .journey-itinerary-meta { margin:8px 0 4px; color:var(--text-muted); font-size:12px; }
         .journey-detail-summary-main,.journey-detail-summary-stat { padding:12px; border:1px solid var(--border-color); border-radius:14px; background:var(--input-bg); }
         .journey-detail-summary-main strong { display:block; color:var(--text-main); font-size:27px; line-height:1; letter-spacing:-.8px; }
         .journey-detail-summary-main span,.journey-detail-summary-stat span { display:block; margin-top:5px; color:var(--text-muted); font-size:10px; font-weight:750; }
@@ -1215,8 +1216,6 @@
         .google-flow-copy strong { font-size:12px; }
         .google-flow-copy span { margin-top:3px; color:var(--text-muted); font-size:11px; line-height:1.35; }
         .google-flow-time { margin-top:5px !important; color:#2563eb !important; font-size:10px !important; font-weight:850; }
-        .journey-details-back { display:inline-flex; align-items:center; gap:6px; min-height:34px; margin:0 0 10px; padding:7px 11px; border:1px solid var(--border-color); border-radius:999px; background:var(--input-bg); color:var(--text-main); font:inherit; font-size:11px; font-weight:850; cursor:pointer; }
-        .journey-details-back:hover { border-color:#2563eb; color:#2563eb; }
         .start-guidance-button { width:100%; margin:0 0 10px; padding:10px 12px; border:0; border-radius:11px; background:#2563eb; color:#fff; font:inherit; font-size:12px; font-weight:850; cursor:pointer; }
         .guided-journey-card { padding:12px; border:1px solid rgba(37,99,235,.28); border-radius:15px; background:rgba(37,99,235,.05); }
         .guided-stage-kicker { color:#2563eb; font-size:10px; font-weight:900; letter-spacing:.6px; text-transform:uppercase; }
@@ -1458,6 +1457,7 @@
             #bottom-sheet.detail-mode.sheet-half { height:60dvh; max-height:60dvh; }
             #bottom-sheet.detail-mode.sheet-expanded { height:90dvh; max-height:90dvh; }
             #bottom-sheet.detail-mode.journey-itinerary.sheet-expanded { height:72dvh; max-height:72dvh; transition:none; }
+            #bottom-sheet.detail-mode.journey-itinerary.sheet-expanded:has(.journey-preview.walk-only) { height:auto; max-height:60dvh; }
             body:has(#bottom-sheet.journey-itinerary.sheet-expanded) #map-view-toggle { visibility:hidden; }
             /* A manually dragged sheet must not inherit the compact 34dvh
                ceiling from detail-mode. Leave a small strip of map visible. */
@@ -1864,7 +1864,6 @@
         .transit-priority button.active { color:var(--ui-accent); }
         .transit-mode-chip.active,.departure-choice:hover,.departure-choice:focus-visible { border-color:var(--ui-accent); color:var(--ui-accent); background:color-mix(in srgb,var(--ui-accent) 7%,var(--sheet-bg)); }
         .journey-step-button.is-focused { box-shadow:inset 3px 0 0 var(--ui-accent); }
-        .journey-details-back:hover { border-color:var(--ui-accent); color:var(--ui-accent); }
         .guided-stage-progress span,.guided-ride-progress-fill,.guided-progress-step.current { background:var(--ui-accent); }
         .guided-alert-fab.active,.guided-alert-menu button.active { border-color:var(--ui-accent); background:var(--ui-accent-soft); color:var(--ui-accent); }
         /* The lime live-location pulse stays distinct from every transit line
@@ -3639,8 +3638,6 @@
             const button = document.getElementById('sheet-size-toggle');
             if (!sheet || !button) return;
             const expanded = sheet.matches('.sheet-half, .sheet-expanded, .sheet-expanded-content');
-            const previewDetails = sheet.querySelector('.journey-preview-details');
-            if (previewDetails && window.innerWidth < 768) previewDetails.open = expanded;
             button.textContent = expanded ? 'Less' : 'More';
             button.setAttribute('aria-label', expanded ? 'Show fewer journey details' : 'Show more journey details');
             button.setAttribute('aria-expanded', String(expanded));
@@ -3686,7 +3683,6 @@
             let activeTarget = null;
             const updateDragDetailDensity = height => {
                 sheet.classList.toggle('sheet-expanded-content', height >= window.innerHeight * .56);
-                if (sheet.querySelector('.journey-preview-details')) updateDetailSheetToggle();
             };
 
             const startDrag = event => {
@@ -6606,7 +6602,7 @@
                 return `<div class="google-flow-step"><span class="google-flow-icon" style="color:${color}">${iconSvg('bus')}</span><div class="google-flow-copy"><strong>Take <span class="journey-route" style="background:${color}">${escapeHtml(label)}</span></strong><span>Board at ${escapeHtml(board)}${rideStopCount ? ` · ${rideStopCount} stops` : ''}<br>Get off at ${escapeHtml(exit)}${leg.headsign ? ` · towards ${escapeHtml(leg.headsign)}` : ''}</span></div></div><details class="extra-stops"><summary>Show stops on this service</summary>${renderJourneyStopList(stops, fromStop, toStop)}</details>${transfer}`;
             }).join('');
             const endingWalk = walkMinutes ? `<div class="google-flow-step"><span class="google-flow-icon">${iconSvg('walk')}</span><div class="google-flow-copy"><strong>Finish on foot</strong><span>Walk to your destination</span></div></div>` : '';
-            return `${summary}<details class="journey-preview-details" open><summary>Trip details</summary><button class="journey-details-back" type="button" onclick="returnToJourneyOptions()">&larr; All route options</button><p class="panel-message">${transfers} ${transfers === 1 ? 'transfer' : 'transfers'}</p><div class="google-journey-flow">${openingWalk}${rides || '<p class="panel-message">Stop-by-stop details are unavailable for this scheduled trip.</p>'}${endingWalk}</div></details>`;
+            return `${summary}<p class="journey-itinerary-meta">${transfers} ${transfers === 1 ? 'transfer' : 'transfers'}</p><div class="google-journey-flow">${openingWalk}${rides || '<p class="panel-message">Stop-by-stop details are unavailable for this scheduled trip.</p>'}${endingWalk}</div>`;
         }
 
         function formatScheduleTime(value) {
@@ -7796,24 +7792,26 @@
             const timeRange = googleRouteTimeRange(route);
             const walkingMinutes = Math.max(0, Math.ceil(googleRouteWalkingSeconds(route) / 60));
             const transitLegs = steps.filter(step => step.travel_mode === google.maps.TravelMode.TRANSIT);
+            const walkOnly = !transitLegs.length;
             const transfers = Math.max(0, transitLegs.length - 1);
-            const tripStrip = displaySteps.map(step => {
+            const tripStrip = walkOnly ? '' : displaySteps.map(step => {
                 if (step.travel_mode === google.maps.TravelMode.WALKING) return journeyWalkLabel(step.duration?.text || '');
                 const line = step.transit?.line;
                 const stops = Number(step.transit?.num_stops || 0);
                 return `<span class="journey-route" style="background:${googleTransitLineColor(step)}">${escapeHtml(line?.short_name || line?.name || 'Transit')}${stops ? ` · ${stops} ${stops === 1 ? 'stop' : 'stops'}` : ''}</span>`;
             }).join('<span aria-hidden="true">&rsaquo;</span>');
-            const preview = `<section class="journey-preview" aria-label="Journey summary">
-                <div class="journey-preview-top"><div><strong>${escapeHtml(leg.duration?.text || 'Journey')}</strong><small>${escapeHtml(timeRange.text || 'Scheduled times unavailable')}</small></div>
+            const preview = `<section class="journey-preview${walkOnly ? ' walk-only' : ''}" aria-label="Journey summary">
+                <div class="journey-preview-top"><div><strong>${escapeHtml(leg.duration?.text || 'Journey')}</strong><small>${escapeHtml(walkOnly ? ['Walking route', leg.distance?.text].filter(Boolean).join(' · ') : timeRange.text || 'Scheduled times unavailable')}</small></div>
                 <button class="start-guidance-button" type="button" aria-label="Start guidance" onclick="startGuidedJourney(${Number(routeIndex)})">GO</button></div>
-                <div class="journey-steps">${tripStrip}</div>
+                ${tripStrip ? `<div class="journey-steps">${tripStrip}</div>` : ''}
             </section>`;
-            return `${preview}<details class="journey-preview-details" open><summary>Trip details</summary><button class="journey-details-back" type="button" onclick="returnToJourneyOptions()">&larr; All route options</button><p class="panel-message">${walkingMinutes} min walking · ${transfers} ${transfers === 1 ? 'transfer' : 'transfers'}</p><div class="google-journey-flow">${displaySteps.map((step, displayIndex) => {
+            return `${preview}${walkOnly ? '' : `<p class="journey-itinerary-meta">${walkingMinutes} min walking · ${transfers} ${transfers === 1 ? 'transfer' : 'transfers'}</p>`}<div class="google-journey-flow">${displaySteps.map((step, displayIndex) => {
                 const stepIndex = Number(step.sourceStepIndex ?? displayIndex);
                 if (step.travel_mode === google.maps.TravelMode.WALKING) {
                     const nextRide = displaySteps.slice(displayIndex + 1).find(candidate => candidate.travel_mode === google.maps.TravelMode.TRANSIT);
                     const walkTarget = nextRide?.transit?.departure_stop?.name || 'your destination';
-                    return `<button class="google-flow-step journey-step-button" type="button" data-route-step="${stepIndex}" aria-pressed="false" onclick="focusJourneyRouteStep(${stepIndex})"><span class="google-flow-icon">${iconSvg('walk')}</span><span class="google-flow-copy"><strong>Walk ${escapeHtml(step.duration?.text || '')}</strong><span>To ${escapeHtml(walkTarget)}${step.distance?.text ? ` · ${escapeHtml(step.distance.text)}` : ''}</span></span></button>`;
+                    const label = walkOnly ? 'Walk to your destination' : `Walk ${step.duration?.text || ''}`.trim();
+                    return `<button class="google-flow-step journey-step-button" type="button" data-route-step="${stepIndex}" aria-pressed="false" onclick="focusJourneyRouteStep(${stepIndex})"><span class="google-flow-icon">${iconSvg('walk')}</span><span class="google-flow-copy"><strong>${escapeHtml(label)}</strong>${walkOnly ? '' : `<span>To ${escapeHtml(walkTarget)}${step.distance?.text ? ` · ${escapeHtml(step.distance.text)}` : ''}</span>`}</span></button>`;
                 }
                 const transit = step.transit || {};
                 const line = transit.line || {};
@@ -7826,7 +7824,7 @@
                 const arrive = transit.arrival_time?.text || '';
                 const schedule = depart && arrive ? `Depart ${depart} · arrive ${arrive}` : depart ? `Departs ${depart}` : arrive ? `Arrives ${arrive}` : '';
                 return `<button class="google-flow-step journey-step-button" type="button" data-route-step="${stepIndex}" aria-pressed="false" onclick="focusJourneyRouteStep(${stepIndex})"><span class="google-flow-icon">${iconSvg(mode.icon)}</span><span class="google-flow-copy"><strong>Ride ${escapeHtml(mode.label)} ${escapeHtml(routeName)}</strong><span>Board at ${escapeHtml(from)}${stopCount ? ` · ${stopCount} stop${stopCount === 1 ? '' : 's'}` : ''}<br>Get off at ${escapeHtml(to)}${transit.headsign ? ` · towards ${escapeHtml(transit.headsign)}` : ''}</span>${schedule ? `<span class="google-flow-time">${escapeHtml(schedule)}</span>` : ''}</span></button>`;
-            }).join('')}</div></details>`;
+            }).join('')}</div>`;
         }
 
         function showGoogleTransitJourneyDetails(response, routeIndex) {
