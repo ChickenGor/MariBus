@@ -1259,16 +1259,18 @@
         .guided-station-rail-head strong { color:var(--text-main); font-size:10px; }
         .guided-station-row { position:relative; display:grid; grid-template-columns:19px minmax(0,1fr); gap:8px; min-height:31px; }
         .guided-station-row:not(:last-child)::before { content:""; position:absolute; top:15px; bottom:-2px; left:8px; width:3px; border-radius:99px; background:var(--border-color); }
-        .guided-station-row.current:not(:last-child)::before { background:linear-gradient(var(--ui-accent) var(--ride-progress), var(--border-color) var(--ride-progress)); }
+        .guided-station-row.current:not(:last-child)::before { background:linear-gradient(var(--station-line) var(--ride-progress,50%), var(--border-color) var(--ride-progress,50%)); }
         .guided-station-node { z-index:1; width:12px; height:12px; margin:2px; border:3px solid var(--sheet-bg); border-radius:50%; background:#9ca3af; box-shadow:0 0 0 1px var(--border-color); }
-        .guided-station-row.complete .guided-station-node { background:#16a34a; }
-        .guided-station-row.current .guided-station-node { background:var(--ui-accent); box-shadow:0 0 0 3px color-mix(in srgb,var(--ui-accent) 20%,transparent); }
-        .guided-station-row.destination .guided-station-node { background:#d81b76; }
+        .guided-station-row.complete .guided-station-node { background:color-mix(in srgb,var(--station-line) 50%,var(--sheet-bg)); }
+        .guided-station-row.current .guided-station-node { background:var(--station-line); box-shadow:0 0 0 3px color-mix(in srgb,var(--station-line) 20%,transparent); }
+        .guided-station-row.destination .guided-station-node { background:var(--sheet-bg); box-shadow:0 0 0 1px var(--station-line); }
         .guided-station-copy { min-width:0; padding-bottom:6px; }
         .guided-station-copy strong,.guided-station-copy small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
         .guided-station-copy strong { color:var(--text-main); font-size:11px; line-height:1.2; }
         .guided-station-copy small { margin-top:1px; color:var(--text-muted); font-size:9px; font-weight:700; }
-        .guided-station-code { display:inline-block; margin-right:4px; padding:1px 4px; border-radius:4px; background:var(--ui-accent); color:#fff; font:850 8px/1.25 Manrope,sans-serif; vertical-align:1px; }
+        .guided-station-code { display:inline-block; margin-right:4px; padding:1px 4px; border-radius:4px; background:var(--station-line); color:var(--station-line-text); font:850 8px/1.25 Manrope,sans-serif; vertical-align:1px; }
+        .guided-station-expand > summary { margin-top:3px; padding:4px 0; cursor:pointer; color:var(--text-main); font-size:10px; font-weight:800; }
+        .guided-station-rail:has(.guided-station-expand[open]) .guided-station-compact { display:none; }
         .guided-station-sign { display:grid; position:relative; gap:2px; }
         .guided-station-sign::before { content:""; position:absolute; top:12px; bottom:12px; left:22px; width:4px; background:var(--station-line); }
         .guided-station-sign-row { position:relative; display:grid; grid-template-columns:48px minmax(0,1fr); align-items:center; gap:9px; min-height:28px; }
@@ -7001,9 +7003,14 @@
             const deviceProgress = guidedJourney?.deviceRideProgress;
             const stopsToExit = Number.isFinite(deviceProgress?.stopsToExit) ? deviceProgress.stopsToExit : stops;
             const fill = onBoard ? Math.max(8, Number(deviceProgress?.progress || 8)) : 0;
+            const color = step.railStationColor || googleTransitLineColor(step);
+            const rgb = color.slice(1).match(/../g).map(channel => parseInt(channel, 16) / 255);
+            const luminance = rgb.map(channel => channel <= .04045 ? channel / 12.92 : ((channel + .055) / 1.055) ** 2.4);
+            const ink = luminance[0] * .2126 + luminance[1] * .7152 + luminance[2] * .0722 > .179 ? '#111' : '#fff';
+            const palette = `--station-line:${color};--station-line-text:${ink}`;
             const splitStationName = label => {
-                const match = String(label).match(/\((([A-Z]{1,4}\d+[A-Z0-9-]*))\)\s*$/i);
-                return { code:match?.[1] || '', name:String(label).replace(/\s*\([A-Z]{1,4}\d+[A-Z0-9-]*\)\s*$/i, '').trim() || label };
+                const match = String(label).match(/\(([A-Z]+\d+[A-Z]?(?:\s*\/\s*[A-Z]+\d+[A-Z]?)*)\)\s*$/i);
+                return { code:match?.[1] || '', name:match ? String(label).slice(0, match.index).trim() : label };
             };
             const stationLabel = label => {
                 const station = splitStationName(label);
@@ -7017,10 +7024,10 @@
                 const stations = step.railStops;
                 const current = deviceProgress?.stationIndex ?? 0;
                 const last = stations.length - 1;
-                const color = step.railStationColor || googleTransitLineColor(step);
-                const rgb = color.slice(1).match(/../g).map(channel => parseInt(channel, 16) / 255);
-                const luminance = rgb.map(channel => channel <= .04045 ? channel / 12.92 : ((channel + .055) / 1.055) ** 2.4);
-                const ink = luminance[0] * .2126 + luminance[1] * .7152 + luminance[2] * .0722 > .179 ? '#111' : '#fff';
+                const compactRow = (station, label, state) => `<div class="guided-station-row ${state}"><span class="guided-station-node"></span><div class="guided-station-copy"><small>${label}</small><strong>${station ? `<span class="guided-station-code">${escapeHtml(station.code)}</span>${escapeHtml(station.name)}` : 'Arrived'}</strong></div></div>`;
+                const compact = compactRow(stations[current], 'Now', 'current')
+                    + (current < last ? compactRow(stations[current + 1], 'On the way to', '') : '')
+                    + compactRow(stations[last], 'Get off at', 'destination');
                 const rows = stations.map((station, index) => {
                     const label = index === current ? (index === last ? 'Get off now' : 'Current station')
                         : index === last ? (index === current + 1 ? 'Next · Get off here' : 'Get off here')
@@ -7030,9 +7037,11 @@
                             <strong class="guided-station-sign-name">${escapeHtml(station.name)}${label ? `<small>${label}</small>` : ''}</strong>
                         </div>`;
                 }).join('');
-                return `<section class="guided-station-rail" aria-label="Station progress"><div class="guided-station-rail-head"><span>Station progress · GPS estimate</span><strong>${escapeHtml(progressText)}</strong></div><div class="guided-station-scroll" tabindex="0" role="region" aria-label="Stations on this ride" data-current-station="${current}"><div class="guided-station-sign" style="--station-line:${color};--station-line-text:${ink}">${rows}</div></div></section>`;
+                return `<section class="guided-station-rail" aria-label="Station progress" style="${palette}"><div class="guided-station-rail-head"><span>Station progress · GPS estimate</span><strong>${escapeHtml(progressText)}</strong></div>
+                    <div class="guided-station-compact">${compact}</div>
+                    <details class="guided-station-expand" data-stage="${guidedJourney.stageIndex}"><summary>All stations</summary><div class="guided-station-scroll" tabindex="0" role="region" aria-label="Stations on this ride" data-current-station="${current}"><div class="guided-station-sign">${rows}</div></div></details></section>`;
             }
-            return `<section class="guided-station-rail" aria-label="Station progress"><div class="guided-station-rail-head"><span>Station progress</span><strong id="guided-ride-progress-state">${escapeHtml(progressText)}</strong></div><div class="guided-station-row complete"><span class="guided-station-node"></span><div class="guided-station-copy"><strong>${stationLabel(board)}</strong><small>Boarding station</small></div></div><div class="guided-station-row current" style="--ride-progress:${Math.max(8, Math.min(94, fill))}%"><span class="guided-station-node"></span><div class="guided-station-copy"><strong id="guided-station-current">${escapeHtml(currentText)}</strong><small id="guided-station-next">${escapeHtml(nextText)}</small></div></div><div class="guided-station-row destination"><span class="guided-station-node"></span><div class="guided-station-copy"><strong>${stationLabel(exit)}</strong><small>Get off here</small></div></div></section>`;
+            return `<section class="guided-station-rail" aria-label="Station progress" style="${palette}"><div class="guided-station-rail-head"><span>Station progress</span><strong id="guided-ride-progress-state">${escapeHtml(progressText)}</strong></div><div class="guided-station-row complete"><span class="guided-station-node"></span><div class="guided-station-copy"><strong>${stationLabel(board)}</strong><small>Boarding station</small></div></div><div class="guided-station-row current" style="--ride-progress:${Math.max(8, Math.min(94, fill))}%"><span class="guided-station-node"></span><div class="guided-station-copy"><strong id="guided-station-current">${escapeHtml(currentText)}</strong><small id="guided-station-next">${escapeHtml(nextText)}</small></div></div><div class="guided-station-row destination"><span class="guided-station-node"></span><div class="guided-station-copy"><strong>${stationLabel(exit)}</strong><small>Get off here</small></div></div></section>`;
         }
 
         function guidedRailStopMatches(stop, label) {
@@ -7399,14 +7408,21 @@
             const showTopStations = onboard && ['metro', 'train', 'monorail', 'tram'].includes(vehicleMode.icon);
             const topStations = document.getElementById('guided-top-stations');
             const oldScroll = topStations.querySelector('.guided-station-scroll');
+            const oldExpand = topStations.querySelector('.guided-station-expand');
             const stationProgress = rideStep ? guidedRideProgressHtml(rideStep) : '';
             topStations.innerHTML = showTopStations ? stationProgress : '';
             topStations.hidden = !showTopStations;
             const newScroll = topStations.querySelector('.guided-station-scroll');
-            if (newScroll) {
+            const newExpand = topStations.querySelector('.guided-station-expand');
+            if (newExpand && oldExpand?.dataset.stage === newExpand.dataset.stage) newExpand.open = oldExpand.open;
+            if (newScroll && newExpand?.open) {
                 const sameStation = oldScroll?.dataset.currentStation === newScroll.dataset.currentStation;
                 const currentRow = newScroll.querySelector('[aria-current="step"]');
                 newScroll.scrollTop = sameStation ? oldScroll.scrollTop : (currentRow?.offsetTop || 0);
+            } else if (newScroll && newExpand) {
+                newExpand.addEventListener('toggle', () => {
+                    if (newExpand.open) newScroll.scrollTop = newScroll.querySelector('[aria-current="step"]')?.offsetTop || 0;
+                }, { once:true });
             }
             document.getElementById('guided-live-status').classList.toggle('station-progress-top', showTopStations);
             document.getElementById('bottom-sheet').classList.toggle('guided-ride-compact', onboard);
