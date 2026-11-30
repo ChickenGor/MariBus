@@ -8235,13 +8235,25 @@
 
         let userLocationMarker;
         let locationRequestPurpose = 'locate';
+        let locatingUser = false;
+
+        function setLocatingUser(active) {
+            locatingUser = active;
+            document.getElementById('map-current-location')?.setAttribute('aria-busy', String(active));
+        }
+
         function locateMe() {
+            if (locatingUser) return;
             locationRequestPurpose = 'locate';
-            map.locate({ setView: true, maxZoom: 15 });
+            setLocatingUser(true);
+            showMenuNotice('Getting your location…');
+            map.locate({ setView:true, maxZoom:15, quickFix:true });
         }
 
         function openNearbyDepartures() {
             locationRequestPurpose = 'nearby';
+            if (locatingUser) return;
+            setLocatingUser(true);
             map.locate({ setView: true, maxZoom: 15 });
         }
 
@@ -8252,6 +8264,7 @@
         }
 
         map.on('locationfound', function (e) {
+            setLocatingUser(false);
             // Keep location visible but compact: a live marker is clearer than a
             // popup that obscures the nearby-departures map.
             if (userLocationMarker) {
@@ -8311,10 +8324,13 @@
             if (locationRequestPurpose === 'nearby') {
                 locationRequestPurpose = 'locate';
                 loadNearbyDepartures(e.latlng.lat, e.latlng.lng);
+            } else {
+                showMenuNotice('You are here');
             }
         });
 
         map.on('locationerror', function (e) {
+            setLocatingUser(false);
             const wasRequestingNearby = locationRequestPurpose === 'nearby';
             locationRequestPurpose = 'locate';
             if (wasRequestingNearby) {

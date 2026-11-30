@@ -116,11 +116,21 @@
         getZoom() { return this.native.getZoom(); }
         locate(options) {
             if (!navigator.geolocation) return this.locationHandlers.locationerror?.({ message:'Geolocation unavailable' });
-            navigator.geolocation.getCurrentPosition(position => {
+            const found = position => {
                 const latlng = new LatLngWrapper({ lat:position.coords.latitude, lng:position.coords.longitude });
                 if (options?.setView) this.setView([latlng.lat, latlng.lng], options.maxZoom || 15);
                 this.locationHandlers.locationfound?.({ latlng, accuracy:position.coords.accuracy });
-            }, error => this.locationHandlers.locationerror?.(error), { enableHighAccuracy:true, timeout:10000 });
+            };
+            const failed = error => this.locationHandlers.locationerror?.(error);
+            const precise = () => navigator.geolocation.getCurrentPosition(found, failed, { enableHighAccuracy:true, timeout:10000, maximumAge:15000 });
+            if (!options?.quickFix) return precise();
+            navigator.geolocation.getCurrentPosition(position => {
+                if (Number.isFinite(position.coords.accuracy) && position.coords.accuracy <= 100) found(position);
+                else precise();
+            }, error => {
+                if (error.code === 1) failed(error);
+                else precise();
+            }, { enableHighAccuracy:false, timeout:2200, maximumAge:15000 });
         }
     }
 
