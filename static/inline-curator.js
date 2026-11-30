@@ -11,6 +11,7 @@ let previousMapType;
 const networkEndpoints = [];
 const networkSegments = [];
 const networkLayers = [];
+let walkingNetworkRequest = 0;
 
 function status(message) { $('#inline-curator-status').textContent = message; }
 const entranceTypes = ['entrance', 'mall_entrance', 'mall_exit'];
@@ -146,18 +147,25 @@ function clearWalkingPathNetwork() {
   networkSegments.length = 0;
 }
 async function loadWalkingPathNetwork(refresh = false) {
+  const request = ++walkingNetworkRequest;
   try {
-    if (refresh) clearWalkingPathNetwork();
     const snapshot = await getDocs(collection(db, 'walkingPaths'));
+    if (request !== walkingNetworkRequest) return;
     window.__mariBusWalkingPaths = snapshot.docs.map(item => ({ id:item.id, ...item.data() }));
     window.dispatchEvent(new Event('maribus-walking-paths-ready'));
-    snapshot.forEach(item => drawNetworkPath(item.data(), item.id));
-    renderEndpointChecks();
-    if (refresh && !drawing) status(snapshot.size ? `${snapshot.size} saved path${snapshot.size === 1 ? '' : 's'} ready to connect.` : 'No saved paths found yet.');
+    renderSavedWalkingPaths();
+    if (refresh && !drawing && !$('#inline-curator').hidden) status(snapshot.size ? `${snapshot.size} saved path${snapshot.size === 1 ? '' : 's'} ready to connect.` : 'No saved paths found yet.');
   } catch (error) {
+    if (request !== walkingNetworkRequest) return;
     console.warn('Could not load walking path network', error);
     if (refresh && !drawing) status(`Could not load saved paths (${error?.code || 'unknown error'}).`);
   }
+}
+function renderSavedWalkingPaths() {
+  clearWalkingPathNetwork();
+  if ($('#inline-curator').hidden) return;
+  (window.__mariBusWalkingPaths || []).forEach(path => drawNetworkPath(path, path.id));
+  renderEndpointChecks();
 }
 function snapToNetwork(point) {
   let closest = null, closestDistance = 8;
@@ -323,6 +331,7 @@ function setOpen(open) {
     previousMapType = undefined;
   }
   editor.hidden = !open;
+  renderSavedWalkingPaths();
   document.body.classList.toggle('walking-path-editing', open);
   $('#curate-route-main').setAttribute('aria-expanded', String(open));
   $('#curate-route-main').classList.toggle('active', open);

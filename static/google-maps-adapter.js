@@ -116,21 +116,28 @@
         getZoom() { return this.native.getZoom(); }
         locate(options) {
             if (!navigator.geolocation) return this.locationHandlers.locationerror?.({ message:'Geolocation unavailable' });
+            let settled = false;
             const found = position => {
+                if (settled) return;
+                settled = true;
                 const latlng = new LatLngWrapper({ lat:position.coords.latitude, lng:position.coords.longitude });
-                if (options?.setView) this.setView([latlng.lat, latlng.lng], options.maxZoom || 15);
                 this.locationHandlers.locationfound?.({ latlng, accuracy:position.coords.accuracy });
+                if (options?.setView) this.setView([latlng.lat, latlng.lng], options.maxZoom || 15);
             };
-            const failed = error => this.locationHandlers.locationerror?.(error);
-            const precise = () => navigator.geolocation.getCurrentPosition(found, failed, { enableHighAccuracy:true, timeout:10000, maximumAge:15000 });
-            if (!options?.quickFix) return precise();
+            let pending = options?.quickFix ? 2 : 1;
+            const failed = error => {
+                if (settled) return;
+                pending--;
+                if (pending > 0 && error.code !== 1) return;
+                settled = true;
+                this.locationHandlers.locationerror?.(error);
+            };
+            navigator.geolocation.getCurrentPosition(found, failed, { enableHighAccuracy:true, timeout:10000, maximumAge:15000 });
+            if (!options?.quickFix) return;
             navigator.geolocation.getCurrentPosition(position => {
                 if (Number.isFinite(position.coords.accuracy) && position.coords.accuracy <= 100) found(position);
-                else precise();
-            }, error => {
-                if (error.code === 1) failed(error);
-                else precise();
-            }, { enableHighAccuracy:false, timeout:2200, maximumAge:15000 });
+                else failed({ message:'Quick location fix was too imprecise' });
+            }, failed, { enableHighAccuracy:false, timeout:2200, maximumAge:15000 });
         }
     }
 
@@ -178,11 +185,7 @@
                 return { url:`data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`, scaledSize:new google.maps.Size(68,68), anchor:new google.maps.Point(34,34) };
             }
             if (kind === 'user-location') {
-                // This is a person, not a destination. Keep it visually
-                // distinct from route pins and let the pulse communicate that
-                // it is a live GPS position.
-                const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="58" height="58" viewBox="0 0 58 58"><circle cx="29" cy="29" r="24" fill="#2563eb" fill-opacity=".12"><animate attributeName="r" values="14;27;14" dur="2.4s" repeatCount="indefinite"/><animate attributeName="fill-opacity" values=".28;0;.28" dur="2.4s" repeatCount="indefinite"/></circle><circle cx="29" cy="29" r="15" fill="#2563eb" fill-opacity=".18"/><circle cx="29" cy="29" r="9" fill="#2563eb" stroke="#fff" stroke-width="3"/><circle cx="29" cy="29" r="3" fill="#dbeafe"/></svg>`;
-                return { url:`data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`, scaledSize:new google.maps.Size(58,58), anchor:new google.maps.Point(29,29) };
+                return { path:google.maps.SymbolPath.CIRCLE, scale:9, fillColor:'#2563eb', fillOpacity:1, strokeColor:'#fff', strokeWeight:3 };
             }
             const pillWidth = Math.max(46, Math.min(104, text.length * 8 + 22));
             const pillSvg = text ? `<svg xmlns="http://www.w3.org/2000/svg" width="${pillWidth}" height="34" viewBox="0 0 ${pillWidth} 34"><rect x="1" y="1" width="${pillWidth - 2}" height="32" rx="16" fill="${markerColor}" stroke="white" stroke-width="2"/><text x="50%" y="22" text-anchor="middle" font-family="Manrope,Arial,sans-serif" font-size="12" font-weight="800" fill="white">${String(text).replace(/[&<>"']/g, '')}</text></svg>` : '';
@@ -198,7 +201,7 @@
                 map:nativeMap, position:this.point,
                 icon:this.nativeIcon(),
                 title:this.options.title || '',
-                zIndex:Number(this.options.zIndexOffset || 0) || undefined,
+                zIndex:this.options.icon?.kind === 'user-location' ? google.maps.Marker.MAX_ZINDEX + 1000 : (Number(this.options.zIndexOffset || 0) || undefined),
             });
             this.native.addListener('click', () => { this.openPopup(); this.clickHandlers.forEach(handler => handler()); });
         }
