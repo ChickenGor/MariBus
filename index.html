@@ -2417,7 +2417,7 @@
         window.__mariBusSyncSystemBars(document.body.classList.contains('dark-mode'));
     </script>
     <script type="module" src="/static/sidebar-auth.js"></script>
-    <script type="module" src="/static/inline-curator.js"></script>
+    <script type="module" src="/static/inline-curator.js?v=246ed12"></script>
     <script type="module" src="/static/route-saver.js"></script>
     <script type="module" src="/static/public-config.js"></script>
     <script src="/static/transit-services.js"></script>
@@ -6788,20 +6788,26 @@
         function mergeGuidedWalkingSteps(steps) {
             return (steps || []).reduce((merged, step) => {
                 const previous = merged[merged.length - 1];
-                if (step?.travel_mode === google.maps.TravelMode.WALKING
-                    && previous?.travel_mode === google.maps.TravelMode.WALKING) {
+                const walking = step?.travel_mode === google.maps.TravelMode.WALKING;
+                const metresForStep = walking ? Number(step.distance?.value) || pathDistance((step.path || []).map(googleStepPoint).filter(Boolean)) : 0;
+                if (walking && previous?.travel_mode === google.maps.TravelMode.WALKING) {
                     const seconds = Number(previous.duration?.value || 0) + Number(step.duration?.value || 0);
-                    const metres = Number(previous.distance?.value || 0) + Number(step.distance?.value || 0);
+                    const metres = Number(previous.distance?.value || 0) + metresForStep;
                     previous.duration = { value:seconds, text:formatJourneyDuration(seconds / 60) };
-                    previous.distance = { value:metres, text:metres >= 1000 ? `${(metres / 1000).toFixed(1)} km` : `${Math.round(metres)} m` };
+                    previous.distance = guidedWalkingDistance(metres);
                     previous.path = [...(previous.path || []), ...(step.path || []).slice(1)];
                     previous.end_location = step.end_location || previous.end_location;
                     previous.mergedWalk = true;
                     return merged;
                 }
-                merged.push({ ...step, path:[...(step?.path || [])] });
+                merged.push({ ...step, ...(walking ? { distance:guidedWalkingDistance(metresForStep) } : {}), path:[...(step?.path || [])] });
                 return merged;
             }, []);
+        }
+
+        function guidedWalkingDistance(metres) {
+            if (!Number.isFinite(metres) || metres < 1) return undefined;
+            return { value:metres, text:metres >= 1000 ? `${(metres / 1000).toFixed(1)} km` : `${Math.round(metres)} m` };
         }
 
         function googleTransitVehicleMode(vehicle = {}) {
