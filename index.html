@@ -7289,6 +7289,13 @@
             }).join('<span aria-hidden="true">›</span>');
         }
 
+        function guidedRailDirection(transit) {
+            if (!transit?.line?.vehicle?.type) return '';
+            const mode = googleTransitVehicleMode(transit.line.vehicle);
+            if (!['metro', 'train', 'monorail', 'tram'].includes(mode.icon)) return '';
+            return String(transit.headsign || '').trim().replace(/^(?:towards?|to)\s+/i, '');
+        }
+
         function guidedStageDetails() {
             const step = guidedJourney?.steps?.[guidedJourney.stageIndex];
             if (!step) return null;
@@ -7298,10 +7305,13 @@
                 const transfer = !finalStage && guidedJourney.steps.slice(0, guidedJourney.stageIndex).some(item => item.travel_mode === google.maps.TravelMode.TRANSIT);
                 const nextLine = nextTransit?.transit?.line?.short_name;
                 const nextDirection = nextTransit?.transit?.headsign;
+                const railDirection = guidedRailDirection(nextTransit?.transit);
+                const boardingHint = railDirection ? `Follow signs for trains towards ${railDirection}`
+                    : nextLine && `Board ${nextLine}${nextDirection ? ` towards ${nextDirection}` : ''}`;
                 return {
                     kind:transfer ? 'transfer' : 'walk', kicker:finalStage ? 'Final walk' : transfer ? 'Transfer' : 'Walk to stop',
                     title:finalStage ? `Walk to ${guidedJourney.destinationName}` : `Walk to ${nextTransit?.transit?.departure_stop?.name || 'boarding station'}`,
-                    meta:[step.duration?.text, step.distance?.text, nextLine && `Board ${nextLine}${nextDirection ? ` towards ${nextDirection}` : ''}`, step.instructions && plainGoogleInstruction(step.instructions)].filter(Boolean).join(' · '),
+                    meta:[boardingHint, step.duration?.text, step.distance?.text, step.instructions && plainGoogleInstruction(step.instructions)].filter(Boolean).join(' · '),
                     action:finalStage ? 'Finish journey' : "I've arrived",
                 };
             }
@@ -7311,6 +7321,12 @@
                 const approaching = guidedJourney.state === GUIDED_JOURNEY_STATE.BUS_APPROACHING;
                 const live = guidedLiveBusEstimate()?.closest;
                 const liveMeta = live ? `Arrives ~${formatGuidedArrivalTime(live.minutes)} · in ${formatGuidedDuration(live.minutes)} · ${live.vehicle.vehicleId || 'Live bus'} · LIVE` : null;
+                const railDirection = guidedRailDirection(step.transit);
+                if (railDirection) return {
+                    kind:'wait', kicker:'Wait for train', title:`Board the ${line.short_name || line.name ? `${routeName} ` : ''}train towards ${railDirection}`,
+                    meta:[step.transit?.departure_stop?.name, step.transit?.departure_time?.text && `Scheduled ${step.transit.departure_time.text}`].filter(Boolean).join(' · '),
+                    action:`I'm on ${line.short_name || 'the train'}`,
+                };
                 return { kind:'wait', kicker:approaching ? 'Bus approaching' : 'Wait for service', title:`Board ${routeName} at ${step.transit?.departure_stop?.name || 'the station'}`, meta:`${liveMeta || (step.transit?.departure_time?.text ? `Scheduled ${step.transit.departure_time.text}` : 'Live location unavailable')}${step.transit?.headsign ? ` · towards ${step.transit.headsign}` : ''}`, action:`I'm on ${routeName}` };
             }
             const getOffNow = guidedJourney.state === GUIDED_JOURNEY_STATE.GET_OFF_NOW;
