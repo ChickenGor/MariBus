@@ -2228,11 +2228,13 @@
             <button id="inline-curator-add-point" type="button" hidden>Add point</button>
             <button id="inline-curator-undo" type="button" disabled>Undo point</button>
             <button id="inline-curator-reference" type="button" aria-pressed="false">Show Google walk</button>
+            <button id="inline-curator-test" type="button">Test shortcut</button>
             <button id="inline-curator-imagery" type="button" aria-pressed="false">Clear satellite view</button>
             <button id="inline-curator-save" type="button">Publish path</button>
             <button id="inline-curator-delete" type="button" hidden>Delete path</button>
             <button id="inline-curator-close" type="button">Exit edit mode</button>
         </div>
+        <div id="inline-curator-endpoints" class="inline-curator-details" hidden></div>
         <div id="inline-curator-status" role="status"></div>
     </aside>
     <div id="walking-path-target" aria-hidden="true"></div>
@@ -5795,6 +5797,25 @@
             }
             return direct;
         }
+
+        window.__mariBusTestWalkingShortcut = async (from, to) => {
+            const [baseline, planned] = await Promise.all([
+                requestWalkingRoute(from, to, false),
+                requestGoogleWalkingJourney(from, to),
+            ]);
+            const summarise = route => {
+                const leg = route?.legs?.[0];
+                if (!leg) return null;
+                return {
+                    path:(route.overview_path || []).map(googleStepPoint).filter(Boolean).map(point => [point.lat, point.lng]),
+                    distance:leg.distance.text,
+                    duration:leg.duration.text,
+                    usesShortcut:leg.steps.some(step => step.contributedPath),
+                    notice:route.shortcutNotice || '',
+                };
+            };
+            return { baseline:summarise(baseline), planned:summarise(planned) };
+        };
 
         class RoutesApiService {
             async route(request, callback) {

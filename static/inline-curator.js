@@ -6,6 +6,7 @@ let map, db, drawing = false, points = [], line, referenceLine, markers = [], pa
 let junctions = [];
 let entranceType = 'entrance';
 let referenceRequest = 0;
+let referencePoints = [], shortcutLine, shortcutTestRequest = 0;
 let previousMapType;
 const networkEndpoints = [];
 const networkSegments = [];
@@ -53,6 +54,7 @@ function clearDrawing() {
   refreshFeatureControls();
   line?.remove(); line = null;
   hideWalkingReference();
+  resetShortcutTest();
   markers.forEach(marker => marker.remove()); markers = [];
   $('#inline-curator-draw').textContent = 'Start drawing';
   $('#inline-curator-add-point').hidden = true;
@@ -81,8 +83,14 @@ function redraw() {
   refreshFeatureControls();
   if (points.length > 1) line = L.polyline(points, { ...style, opacity:.95 }).addTo(map);
   markers.forEach(marker => marker.remove());
-  markers = points.map((point, index) => L.circleMarker(point, { radius:index ? 4 : 7, color:'#fff', weight:2, fillColor:index === 0 ? '#2563eb' : index === points.length - 1 ? '#d81b76' : '#0f766e', fillOpacity:1 }).addTo(map));
+  markers = points.map((point, index) => {
+    const first = index === 0, last = index === points.length - 1;
+    return L.circleMarker(point, { radius:first || last ? 7 : 4, color:'#fff', weight:2,
+      fillColor:first ? '#2563eb' : last ? '#d81b76' : '#0f766e', fillOpacity:1,
+      title:first ? 'Path start' : last ? 'Path end' : 'Path point' }).addTo(map);
+  });
   $('#inline-curator-undo').disabled = points.length === 0;
+  renderEndpointChecks();
 }
 function asPoint(value) {
   if (Array.isArray(value)) return [Number(value[0]), Number(value[1])];
@@ -95,6 +103,7 @@ function distanceMetres(a, b) {
   return 2 * earth * Math.atan2(Math.sqrt(part), Math.sqrt(1 - part));
 }
 function selectNetworkPath(id, data) {
+  resetShortcutTest();
   const savedPoints = (data.points || []).map(value => ({ point:asPoint(value), junction:value?.junctionPathId || '' }))
     .filter(({ point:[lat, lng] }) => Number.isFinite(lat) && Number.isFinite(lng));
   points = savedPoints.map(item => item.point);
@@ -143,6 +152,7 @@ async function loadWalkingPathNetwork(refresh = false) {
     window.__mariBusWalkingPaths = snapshot.docs.map(item => ({ id:item.id, ...item.data() }));
     window.dispatchEvent(new Event('maribus-walking-paths-ready'));
     snapshot.forEach(item => drawNetworkPath(item.data(), item.id));
+    renderEndpointChecks();
     if (refresh && !drawing) status(snapshot.size ? `${snapshot.size} saved path${snapshot.size === 1 ? '' : 's'} ready to connect.` : 'No saved paths found yet.');
   } catch (error) {
     console.warn('Could not load walking path network', error);
@@ -174,13 +184,84 @@ function snapToNetwork(point) {
 function previewConnection() {
   // Keep the centre target static. The confirmed point snaps when Add point is pressed.
 }
+function segmentDistance(point, start, end) {
+  const scale = Math.cos(point[0] * Math.PI / 180);
+  const x = (end[1] - start[1]) * scale, y = end[0] - start[0];
+  const lengthSquared = x * x + y * y;
+  const fraction = lengthSquared ? Math.max(0, Math.min(1, ((point[1] - start[1]) * scale * x + (point[0] - start[0]) * y) / lengthSquared)) : 0;
+  return distanceMetres(point, [start[0] + fraction * y, start[1] + fraction * (end[1] - start[1])]);
+}
+
+function renderEndpointChecks() {
+  const box = $('#inline-curator-endpoints');
+  box.hidden = points.length < 2 || isPointFeature();
+  box.replaceChildren();
+  if (box.hidden) return;
+  for (const [label, index] of [['Start', 0], ['End', points.length - 1]]) {
+    const point = points[index], target = junctions[index];
+    const joined = networkEndpoints.some(item => item.id !== pathId && distanceMetres(point, item.point) <= 5)
+      || networkSegments.some(segment => segment.id !== pathId && (
+        distanceMetres(point, segment.start) <= 5 || distanceMetres(point, segment.end) <= 5
+        || (segment.id === target && segmentDistance(point, segment.start, segment.end) <= .25)
+      ));
+    const nearGoogle = referencePoints.some((end, i) => i > 0 && segmentDistance(point, referencePoints[i - 1], end) <= 8);
+    const row = document.createElement('div');
+    row.textContent = `${label}: ${joined ? 'Joined to a saved path' : nearGoogle ? 'Near Google’s walking line · connection unconfirmed' : referencePoints.length ? 'No nearby connection found' : 'Show Google walk to check nearby connections'}`;
+    box.append(row);
+  }
+}
+
+function resetShortcutTest() {
+  shortcutTestRequest++;
+  shortcutLine?.remove();
+  shortcutLine = null;
+  $('#inline-curator-test').disabled = false;
+}
+
+async function testWalkingShortcut() {
+  const [from, to] = window.__mariBusGetWalkingReferenceEndpoints?.() || [];
+  if (![from, to].every(point => Number.isFinite(point?.lat) && Number.isFinite(point?.lng))) {
+    return status('Select a starting point and destination in the planner before testing a shortcut.');
+  }
+  if (!window.__mariBusTestWalkingShortcut) return status('The planner is still loading.');
+  resetShortcutTest();
+  const request = shortcutTestRequest;
+  $('#inline-curator-test').disabled = true;
+  status('Testing the trip with saved MariBus paths…');
+  try {
+    const { baseline, planned } = await window.__mariBusTestWalkingShortcut(from, to);
+    if (request !== shortcutTestRequest) return;
+    if (baseline?.path.length > 1) {
+      hideWalkingReference();
+      referencePoints = baseline.path;
+      referenceLine = L.polyline(referencePoints, { color:'#64748b', weight:4, opacity:.58 }).addTo(map);
+      const button = $('#inline-curator-reference');
+      button.textContent = 'Hide Google walk';
+      button.setAttribute('aria-pressed', 'true');
+      renderEndpointChecks();
+    }
+    if (planned?.usesShortcut && planned.path.length > 1) {
+      shortcutLine = L.polyline(planned.path, { color:'#c65c2e', weight:5, opacity:.9 }).addTo(map);
+    }
+    const google = baseline ? `Google: ${baseline.distance} · ${baseline.duration}.` : 'Google walk unavailable.';
+    const result = planned?.usesShortcut ? ` MariBus (orange): ${planned.distance} · ${planned.duration}.`
+      : planned ? ` Google route kept. ${planned.notice || 'No saved shortcut qualified.'}` : ' No usable walking route found.';
+    status(google + result);
+  } catch (error) {
+    if (request === shortcutTestRequest) status('Could not complete the shortcut test. Try again.');
+  } finally {
+    if (request === shortcutTestRequest) $('#inline-curator-test').disabled = false;
+  }
+}
 function hideWalkingReference() {
   referenceRequest++;
   referenceLine?.remove();
   referenceLine = null;
+  referencePoints = [];
   const button = $('#inline-curator-reference');
   button.textContent = 'Show Google walk';
   button.setAttribute('aria-pressed', 'false');
+  renderEndpointChecks();
 }
 
 async function showGoogleWalkingReference() {
@@ -209,7 +290,9 @@ async function showGoogleWalkingReference() {
     if (!response.ok || !data.success || !encoded) throw new Error('No walking reference');
     const roadPoints = decodePolyline(encoded);
     if (roadPoints.length < 2) throw new Error('Walking route is empty');
+    referencePoints = roadPoints;
     referenceLine = L.polyline(roadPoints, { color:'#64748b', weight:4, opacity:.58 }).addTo(map);
+    renderEndpointChecks();
     status('Grey line: Google walking route. Your drawn path stays visible.');
   } catch (error) {
     if (request !== referenceRequest) return;
@@ -360,6 +443,7 @@ async function initialize() {
   $('#inline-curator-draw').addEventListener('click', startDrawing);
   $('#inline-curator-add-point').addEventListener('click', addPointAtMapCentre);
   $('#inline-curator-reference').addEventListener('click', showGoogleWalkingReference);
+  $('#inline-curator-test').addEventListener('click', testWalkingShortcut);
   $('#inline-curator-imagery').addEventListener('click', event => {
     setClearImagery(event.currentTarget.getAttribute('aria-pressed') !== 'true');
   });
