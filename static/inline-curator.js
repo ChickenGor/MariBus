@@ -4,14 +4,28 @@ import { getFirestore, collection, deleteDoc, doc, getDocs, serverTimestamp, set
 const $ = selector => document.querySelector(selector);
 let map, db, drawing = false, points = [], line, referenceLine, markers = [], pathId;
 let junctions = [];
+let entranceType = 'entrance';
 let previousMapType;
 const networkEndpoints = [];
 const networkSegments = [];
 const networkLayers = [];
 
 function status(message) { $('#inline-curator-status').textContent = message; }
-function isPointFeature() { return ['mall_entrance', 'mall_exit'].includes($('#inline-curator-type').value); }
+const entranceTypes = ['entrance', 'mall_entrance', 'mall_exit'];
+const pathPurposes = ['station', 'mall', 'shortcut'];
+function isPointFeature() { return $('[name="walking-feature"]:checked').value === 'entrance'; }
 function minimumPoints() { return isPointFeature() ? 1 : 2; }
+function pathAttributes() {
+  return [...document.querySelectorAll('.inline-curator-attributes input:checked')].map(input => input.value);
+}
+function selectedPathType() {
+  return isPointFeature() ? entranceType : pathAttributes()[0] || $('#inline-curator-purpose').value || 'footpath';
+}
+function refreshFeatureControls() {
+  $('.inline-curator-details').hidden = isPointFeature();
+  $('#inline-curator-name').placeholder = isPointFeature() ? 'Optional label, e.g. Entrance C' : 'Optional name, e.g. mall shortcut';
+  $('.inline-curator-kind').disabled = points.length > 0;
+}
 function pathStyle(type) {
   const styles = {
     footpath:{ color:'#67bfc4', weight:8 },
@@ -19,6 +33,7 @@ function pathStyle(type) {
     pedestrian_bridge:{ color:'#2563eb', weight:10 },
     stairs:{ color:'#f59e0b', weight:9 },
     escalator:{ color:'#8b5cf6', weight:9 },
+    entrance:{ color:'#d81b76', weight:8 },
     mall_entrance:{ color:'#d81b76', weight:8 },
     mall_exit:{ color:'#d81b76', weight:8 },
     mall:{ color:'#0f766e', weight:9 }, station:{ color:'#475569', weight:9 }, shortcut:{ color:'#22c55e', weight:8 },
@@ -29,6 +44,12 @@ function clearDrawing() {
   drawing = false;
   points = [];
   junctions = [];
+  entranceType = 'entrance';
+  $('[name="walking-feature"][value="path"]').checked = true;
+  $('#inline-curator-purpose').value = '';
+  document.querySelectorAll('.inline-curator-attributes input').forEach(input => { input.checked = false; });
+  $('.inline-curator-details').open = false;
+  refreshFeatureControls();
   line?.remove(); line = null;
   referenceLine?.remove(); referenceLine = null;
   markers.forEach(marker => marker.remove()); markers = [];
@@ -56,7 +77,8 @@ function decodePolyline(encoded) {
 }
 function redraw() {
   line?.remove();
-  const style = pathStyle($('#inline-curator-type').value);
+  const style = pathStyle(selectedPathType());
+  refreshFeatureControls();
   if (points.length > 1) line = L.polyline(points, { ...style, opacity:.95 }).addTo(map);
   markers.forEach(marker => marker.remove());
   markers = points.map((point, index) => L.circleMarker(point, { radius:index ? 4 : 7, color:'#fff', weight:2, fillColor:index === 0 ? '#2563eb' : index === points.length - 1 ? '#d81b76' : '#0f766e', fillOpacity:1 }).addTo(map));
@@ -82,7 +104,11 @@ function selectNetworkPath(id, data) {
   pathId = id;
   $('#inline-curator-delete').hidden = false;
   $('#inline-curator-name').value = data.name || '';
-  $('#inline-curator-type').value = data.pathType || 'footpath';
+  entranceType = entranceTypes.includes(data.pathType) ? data.pathType : 'entrance';
+  $(`[name="walking-feature"][value="${entranceTypes.includes(data.pathType) ? 'entrance' : 'path'}"]`).checked = true;
+  const attributes = Array.isArray(data.pathAttributes) ? data.pathAttributes : [data.pathType];
+  document.querySelectorAll('.inline-curator-attributes input').forEach(input => { input.checked = attributes.includes(input.value); });
+  $('#inline-curator-purpose').value = data.pathPurpose || (pathPurposes.includes(data.pathType) ? data.pathType : '');
   drawing = false;
   redraw();
   status('Path selected. Adjust points or type, then Publish path to save your changes.');
@@ -226,6 +252,7 @@ function startDrawing() {
 }
 function addPointAtMapCentre() {
   if (!drawing) return;
+  if (isPointFeature() && points.length) return status('Undo the existing point to place a different entrance.');
   const centre = map?.native?.getCenter?.();
   const lat = centre?.lat?.(), lng = centre?.lng?.();
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) return status('Map location is still loading. Try again in a moment.');
@@ -244,7 +271,9 @@ async function save() {
     const id = pathId || `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '') || 'walking-path'}-${Date.now().toString(36)}`;
     await setDoc(doc(db, 'walkingPaths', id), {
       name:name || 'Unnamed walking path',
-      pathType:$('#inline-curator-type').value,
+      pathType:selectedPathType(),
+      pathAttributes:isPointFeature() ? [] : pathAttributes(),
+      pathPurpose:isPointFeature() ? '' : $('#inline-curator-purpose').value,
       status:'published',
       // Firestore does not support nested arrays, so each coordinate is stored
       // as a named object instead of [lat, lng].
@@ -318,7 +347,8 @@ async function initialize() {
   $('#inline-curator-save').addEventListener('click', save);
   $('#inline-curator-delete').addEventListener('click', deleteSelectedPath);
   $('#inline-curator-close').addEventListener('click', () => setOpen(false));
-  $('#inline-curator-type').addEventListener('change', redraw);
+  $('.inline-curator-kind').addEventListener('change', redraw);
+  $('.inline-curator-details').addEventListener('change', redraw);
   map.native?.addListener?.('idle', previewConnection);
 }
 
