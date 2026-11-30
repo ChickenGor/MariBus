@@ -434,7 +434,7 @@
         #inline-curator-close { color:var(--text-main); background:var(--input-bg); }
         #inline-curator-status { min-height:18px; margin-top:10px; font-size:12px; color:var(--text-muted); }
         #inline-curator.drawing { top:auto; bottom:152px; padding:12px; }
-        #inline-curator.drawing h2,#inline-curator.drawing .inline-curator-field,#inline-curator.drawing #inline-curator-save,#inline-curator.drawing #inline-curator-publish,#inline-curator.drawing #inline-curator-reference,#inline-curator.drawing #inline-curator-close { display:none; }
+        #inline-curator.drawing h2,#inline-curator.drawing .inline-curator-field,#inline-curator.drawing #inline-curator-save,#inline-curator.drawing #inline-curator-publish,#inline-curator.drawing #inline-curator-close { display:none; }
         #inline-curator.drawing p { margin-bottom:8px; }
         body.walking-path-editing #mobile-map-dock { display:none !important; }
         /* Contributing is a deliberate, separate task. Keep the rider's
@@ -2227,7 +2227,7 @@
             <button id="inline-curator-draw" type="button">Start drawing</button>
             <button id="inline-curator-add-point" type="button" hidden>Add point</button>
             <button id="inline-curator-undo" type="button" disabled>Undo point</button>
-            <button id="inline-curator-reference" type="button" disabled>Show Google walk</button>
+            <button id="inline-curator-reference" type="button" aria-pressed="false">Show Google walk</button>
             <button id="inline-curator-imagery" type="button" aria-pressed="false">Clear satellite view</button>
             <button id="inline-curator-save" type="button">Publish path</button>
             <button id="inline-curator-delete" type="button" hidden>Delete path</button>
@@ -2742,6 +2742,7 @@
         let liveRefreshPartial = false;
         let liveFetchInFlight = false;
         const journeySelection = { from: null, to: null };
+        window.__mariBusGetWalkingReferenceEndpoints = () => [journeySelection.from?.place, journeySelection.to?.place];
         // The full-screen planner has two independent fields. Remember which
         // one the rider is editing so recents can be used as either A or B.
         let activeJourneyField = 'from';

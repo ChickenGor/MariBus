@@ -5,6 +5,7 @@ const $ = selector => document.querySelector(selector);
 let map, db, drawing = false, points = [], line, referenceLine, markers = [], pathId;
 let junctions = [];
 let entranceType = 'entrance';
+let referenceRequest = 0;
 let previousMapType;
 const networkEndpoints = [];
 const networkSegments = [];
@@ -51,13 +52,12 @@ function clearDrawing() {
   $('.inline-curator-details').open = false;
   refreshFeatureControls();
   line?.remove(); line = null;
-  referenceLine?.remove(); referenceLine = null;
+  hideWalkingReference();
   markers.forEach(marker => marker.remove()); markers = [];
   $('#inline-curator-draw').textContent = 'Start drawing';
   $('#inline-curator-add-point').hidden = true;
   $('#inline-curator-delete').hidden = true;
   $('#inline-curator-undo').disabled = true;
-  $('#inline-curator-reference').disabled = true;
   $('#inline-curator').classList.remove('drawing');
   document.body.classList.remove('drawing-walking-path');
   map?.native?.setOptions?.({ draggable:true });
@@ -83,7 +83,6 @@ function redraw() {
   markers.forEach(marker => marker.remove());
   markers = points.map((point, index) => L.circleMarker(point, { radius:index ? 4 : 7, color:'#fff', weight:2, fillColor:index === 0 ? '#2563eb' : index === points.length - 1 ? '#d81b76' : '#0f766e', fillOpacity:1 }).addTo(map));
   $('#inline-curator-undo').disabled = points.length === 0;
-  $('#inline-curator-reference').disabled = points.length < 2 || isPointFeature();
 }
 function asPoint(value) {
   if (Array.isArray(value)) return [Number(value[0]), Number(value[1])];
@@ -175,21 +174,46 @@ function snapToNetwork(point) {
 function previewConnection() {
   // Keep the centre target static. The confirmed point snaps when Add point is pressed.
 }
+function hideWalkingReference() {
+  referenceRequest++;
+  referenceLine?.remove();
+  referenceLine = null;
+  const button = $('#inline-curator-reference');
+  button.textContent = 'Show Google walk';
+  button.setAttribute('aria-pressed', 'false');
+}
+
 async function showGoogleWalkingReference() {
-  if (points.length < 2) return status('Add a start and end point first.');
-  status('Finding Google’s available walking road…');
+  const button = $('#inline-curator-reference');
+  if (button.getAttribute('aria-pressed') === 'true') {
+    hideWalkingReference();
+    status('Google walking reference hidden.');
+    return;
+  }
+  const [tripOrigin, tripDestination] = window.__mariBusGetWalkingReferenceEndpoints?.() || [];
+  const hasTrip = [tripOrigin, tripDestination].every(point => Number.isFinite(point?.lat) && Number.isFinite(point?.lng));
+  if (!hasTrip && points.length < 2) return status('Choose a trip first or add two points to preview the Google walk.');
+  const origin = hasTrip ? { lat:tripOrigin.lat, lng:tripOrigin.lng } : { lat:points[0][0], lng:points[0][1] };
+  const destination = hasTrip ? { lat:tripDestination.lat, lng:tripDestination.lng } : { lat:points.at(-1)[0], lng:points.at(-1)[1] };
+  const request = ++referenceRequest;
+  button.textContent = 'Hide Google walk';
+  button.setAttribute('aria-pressed', 'true');
+  status('Finding Google’s walking route…');
   try {
     const response = await fetch('/api/directions', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({
-      origin:{lat:points[0][0],lng:points[0][1]}, destination:{lat:points.at(-1)[0],lng:points.at(-1)[1]}, travel_mode:'WALK'
+      origin, destination, travel_mode:'WALK'
     }) });
     const data = await response.json();
-    const encoded = data.routes?.[0]?.polyline?.encodedPolyline;
-    if (!response.ok || !encoded) throw new Error('No walking reference');
+    if (request !== referenceRequest) return;
+    const encoded = data.data?.[0]?.polyline?.encodedPolyline;
+    if (!response.ok || !data.success || !encoded) throw new Error('No walking reference');
     const roadPoints = decodePolyline(encoded);
-    referenceLine?.remove();
-    referenceLine = L.polyline(roadPoints, { color:'#64748b', weight:5, opacity:.78, dashArray:'8 8' }).addTo(map);
-    status('Dashed grey line: Google walking route. Green line: your added path.');
+    if (roadPoints.length < 2) throw new Error('Walking route is empty');
+    referenceLine = L.polyline(roadPoints, { color:'#64748b', weight:4, opacity:.58 }).addTo(map);
+    status('Grey line: Google walking route. Your drawn path stays visible.');
   } catch (error) {
+    if (request !== referenceRequest) return;
+    hideWalkingReference();
     console.warn('Google walking reference unavailable', error);
     status('Google has no usable walking reference here. You can still draw the real path.');
   }
