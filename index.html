@@ -1995,10 +1995,22 @@
         }
         body.dark-mode.destination-search-open .journey-search-submit:disabled { background:#383838; color:#898989; }
         .journey-search-actions { display:none; }
+        .journey-search-filters { display:none; }
         body.destination-search-open .journey-search-actions { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:8px; width:100%; margin-top:7px; }
         body.destination-search-open .journey-search-actions > * { width:100%; max-width:none; min-height:44px; margin:0; }
         body.destination-search-open #header-journey-search .journey-time-controls.time-now { display:none; }
         @media (max-width:767px) {
+            body.destination-search-open #top-bar:has(#header-journey-search[data-editing-endpoint]) .journey-search-filters {
+                display:flex; min-width:0; flex:1; gap:5px; overflow-x:auto; scrollbar-width:none; padding:2px;
+            }
+            .journey-search-filters button {
+                display:flex; flex:0 0 auto; align-items:center; gap:4px; min-height:34px; padding:0 8px;
+                border:1px solid var(--border-color); border-radius:999px; background:var(--input-bg);
+                color:var(--text-main); font:750 11px Manrope,sans-serif; white-space:nowrap; cursor:pointer;
+            }
+            .journey-search-filters button[aria-pressed="true"] { background:var(--text-main); color:var(--sheet-bg); }
+            .journey-search-filters .ui-icon { width:13px; height:13px; }
+            body.destination-search-open #destination-search-close { flex-shrink:0; }
             body.destination-search-open #header-journey-search[data-editing-endpoint] :is(.journey-divider, .journey-time-controls, .journey-search-actions, #journey-swap-button) { display:none !important; }
             body.destination-search-open #header-journey-search[data-editing-endpoint="from"] #journey-destination-row,
             body.destination-search-open #header-journey-search[data-editing-endpoint="to"] #journey-origin-row { display:none !important; }
@@ -2061,7 +2073,7 @@
             <svg class="ui-icon" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"></path></svg>
         </button>
         <span class="desktop-brand">MARIBUS</span>
-            <div class="journey-planner-header"><button id="destination-search-close" type="button" onclick="return backFromDestinationSearch(event)" aria-label="Back" hidden>&larr;&nbsp; Back</button></div>
+            <div class="journey-planner-header"><button id="destination-search-close" type="button" onclick="return backFromDestinationSearch(event)" aria-label="Back" hidden>&larr;&nbsp; Back</button><div class="journey-search-filters" role="group" aria-label="Filter search results"></div></div>
         <div id="header-journey-search">
             <div id="journey-origin-row" class="journey-input-row">
                 <span class="point-label origin-point-icon" aria-hidden="true"><svg class="ui-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"></circle><circle cx="12" cy="12" r="2.5"></circle></svg></span>
@@ -3709,6 +3721,7 @@
         function iconSvg(name, className = 'ui-icon') {
             const paths = {
                 search:'<circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path>',
+                pin:'<path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0Z"></path><circle cx="12" cy="10" r="2"></circle>',
                 mall:'<path d="M5 8h14l1 13H4L5 8Z"></path><path d="M9 10V6a3 3 0 0 1 6 0v4"></path>',
                 moon:'<path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5 8.5 8.5 0 1 0 20.5 14.2Z"></path>',
                 sun:'<circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"></path>',
@@ -4619,6 +4632,22 @@
             setJourneyTimeToNow();
             const topBar = document.getElementById('top-bar');
             const headerSearch = document.getElementById('header-journey-search');
+            const filterBar = topBar.querySelector('.journey-search-filters');
+            const filterOptions = [['all', 'search', 'All'], ['place', 'pin', 'Places'], ['rail', 'metro', 'Rail'], ['bus', 'bus', 'Bus stops']];
+            filterBar.innerHTML = filterOptions.map(([value, icon, label]) =>
+                `<button type="button" data-search-filter="${value}" aria-pressed="${value === 'all'}">${iconSvg(icon)}${label}</button>`).join('');
+            let searchFilter = 'all';
+            function setSearchFilter(value) {
+                searchFilter = value;
+                filterBar.querySelectorAll('button').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.searchFilter === value)));
+                if (value === 'all') filterBar.scrollLeft = 0;
+            }
+            filterBar.addEventListener('click', event => {
+                const button = event.target.closest('[data-search-filter]');
+                if (!button) return;
+                setSearchFilter(button.dataset.searchFilter);
+                topBar.dispatchEvent(new Event('journey-search-filter'));
+            });
             ['journey-date-input', 'journey-time-input', 'journey-time-mode'].forEach(id => {
                 document.getElementById(id).addEventListener('change', journeyTiming);
             });
@@ -4640,7 +4669,10 @@
                 input.addEventListener('focus', () => {
                     activeJourneyField = kind;
                     if (document.body.classList.contains('destination-search-open')) {
-                        if (window.innerWidth < 768) headerSearch.dataset.editingEndpoint = kind;
+                        if (window.innerWidth < 768) {
+                            if (headerSearch.dataset.editingEndpoint !== kind) setSearchFilter('all');
+                            headerSearch.dataset.editingEndpoint = kind;
+                        }
                         renderDestinationSearchRecents();
                     }
                 });
@@ -4726,8 +4758,14 @@
                     return [...others.slice(0, 4 - reserved.length), ...reserved];
                 };
                 const renderSuggestions = () => {
+                    const isDestinationSearch = document.body.classList.contains('destination-search-open');
+                    if (isDestinationSearch && window.innerWidth < 768 && headerSearch.dataset.editingEndpoint !== kind) {
+                        suggestionList.hidden = true;
+                        return;
+                    }
+                    const filter = isDestinationSearch && headerSearch.dataset.editingEndpoint === kind ? searchFilter : 'all';
                     const items = [];
-                    if (transitLineCode) {
+                    if (transitLineCode && filter === 'all') {
                         const button = document.createElement('button');
                         button.type = 'button'; button.className = 'route-search-result';
                         button.innerHTML = `<span class="search-result-row"><span class="search-result-icon transit">${iconSvg('bus')}</span><span class="search-result-copy"><strong>${escapeHtml(transitLineCode)}</strong><small>Transit line · view stops and direction</small></span></span>`;
@@ -4738,7 +4776,11 @@
                         });
                         items.push(button);
                     }
-                    items.push(...stopSuggestions.map(stop => {
+                    if (filter !== 'place') items.push(...stopSuggestions.filter(stop => {
+                        if (filter === 'all') return true;
+                        const rail = stop.source_agency === 'ktmb' || (stop.source_agency === 'rapid-rail-kl' && !/^BRT/i.test(stop.stop_id));
+                        return filter === (rail ? 'rail' : 'bus');
+                    }).map(stop => {
                         const isRail = stop.source_agency === 'rapid-rail-kl' || stop.source_agency === 'ktmb';
                         const stationCode = stop.source_agency === 'rapid-rail-kl' ? stop.stop_id : '';
                         const transitLabel = /^(?:SP|AG|KJ)\d/i.test(stationCode) ? 'LRT station'
@@ -4752,7 +4794,7 @@
                         button.addEventListener('click', () => void chooseStopSuggestion(stop));
                         return button;
                     }));
-                    items.push(...suggestions.slice(0, 5).flatMap(item => {
+                    if (filter === 'all' || filter === 'place') items.push(...suggestions.slice(0, 5).flatMap(item => {
                         const prediction = item.placePrediction; if (!prediction) return [];
                         const isMall = prediction.types?.includes('shopping_mall');
                         const button = document.createElement('button'); button.type = 'button';
@@ -4760,7 +4802,12 @@
                         button.addEventListener('click', () => void chooseSuggestion(prediction));
                         return [button];
                     }));
-                    const isDestinationSearch = document.body.classList.contains('destination-search-open');
+                    if (!items.length && filter !== 'all' && input.value.trim().length >= 3) {
+                        const empty = document.createElement('p');
+                        empty.className = 'panel-message';
+                        empty.textContent = 'No matches in this category.';
+                        items.push(empty);
+                    }
                     // On the full-screen planner, keep results in normal layout
                     // flow directly below the form. Fixed offsets are unreliable
                     // across Chrome, WebViews and the on-screen keyboard.
@@ -4770,9 +4817,15 @@
                     suggestionList.hidden = !items.length;
                     if (isDestinationSearch) {
                         const recents = document.getElementById('destination-search-recents');
-                        if (recents) recents.hidden = items.length > 0;
+                        const saved = document.getElementById('destination-search-saved');
+                        const stopsOnly = filter === 'rail' || filter === 'bus';
+                        if (recents) recents.hidden = items.length > 0 || stopsOnly;
+                        if (saved) saved.hidden = Boolean(input.value.trim()) || stopsOnly;
                     }
                 };
+                topBar.addEventListener('journey-search-filter', () => {
+                    if (headerSearch.dataset.editingEndpoint === kind) renderSuggestions();
+                });
                 const fetchSuggestions = async () => {
                     const query = input.value.trim();
                     const currentRequest = ++requestId;
@@ -4821,6 +4874,10 @@
                         return;
                     }
                     await pendingSuggestionRequest;
+                    if (headerSearch.dataset.editingEndpoint === kind && searchFilter !== 'all') {
+                        suggestionList.querySelector('button')?.click();
+                        return;
+                    }
                     if (transitLineCode) {
                         suggestionList.hidden = true;
                         closeDestinationSearch();
