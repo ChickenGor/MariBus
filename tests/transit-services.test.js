@@ -34,3 +34,11 @@ assert.equal(services.walkingArrivalCandidate({ ...arrival, endpointDistance:35 
 assert.equal(services.walkingArrivalCandidate({ ...arrival, remainingDistance:180 }), false);
 assert.equal(services.walkingArrivalCandidate({ ...arrival, pathDistance:25 }), false);
 assert.equal(services.walkingArrivalCandidate({ ...arrival, remainingDistance:NaN }), false);
+const cache = new services.StaticApiCache();
+const cachedArrivals = cache.rebaseArrivals({ cache_info:{}, data:[
+  { arrival_at:new Date(Date.now() + 600000).toISOString() },
+  { arrival_at:new Date(Date.now() - 120000).toISOString() },
+  { arrival_time:'25:00:00' },
+] });
+assert.equal(cachedArrivals.data.length, 1);
+assert.equal(cachedArrivals.data[0].minutes, 10);

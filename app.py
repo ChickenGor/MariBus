@@ -9,9 +9,15 @@ import tempfile
 import time
 from collections import deque
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from functools import wraps
 from threading import Lock
+
+MALAYSIA_TIME = timezone(timedelta(hours=8))
+
+
+def malaysia_now():
+    return datetime.now(MALAYSIA_TIME)
 
 import requests
 from flask import Flask, has_request_context, jsonify, redirect, request, send_file
@@ -1087,13 +1093,13 @@ def one_transfer_journeys(connection, agency, origin_map, destination_map, activ
 def get_stop_arrivals(stop_id):
     agency = request.args.get("agency", "rapid-bus-kl")
     limit = min(max(request.args.get("limit", 8, type=int), 1), 30)
-    now = datetime.now()
-    current_seconds = now.hour * 3600 + now.minute * 60 + now.second
+    now = malaysia_now()
 
     with db_connection() as connection:
         if not table_exists(connection, "stop_times"):
             return jsonify({"success": False, "error": "Rebuild gtfs_static.db to enable arrivals"}), 503
-        active_services = active_service_ids(connection, agency, now.date())
+        service_dates = [now.date() + timedelta(days=offset) for offset in (-1, 0, 1)]
+        services_by_date = {day: active_service_ids(connection, agency, day) for day in service_dates}
         rows = connection.execute(
             """SELECT st.arrival_time, st.departure_time, st.stop_sequence,
                       t.trip_id, t.service_id, t.trip_headsign, t.direction_id, r.route_id,
@@ -1106,20 +1112,23 @@ def get_stop_arrivals(stop_id):
         ).fetchall()
 
     arrivals = []
-    for row in rows:
-        if row["service_id"] not in active_services:
-            continue
-        seconds = gtfs_seconds(row["arrival_time"] or row["departure_time"])
-        if seconds is None:
-            continue
-        wait_seconds = seconds - current_seconds
-        if wait_seconds < -60:
-            wait_seconds += 24 * 3600
-        if -60 <= wait_seconds <= 24 * 3600:
-            item = dict(row)
-            item["minutes"] = max(0, math.ceil(wait_seconds / 60))
-            item["realtime"] = False
-            arrivals.append(item)
+    for service_date, active_services in services_by_date.items():
+        midnight = datetime.combine(service_date, datetime.min.time(), tzinfo=MALAYSIA_TIME)
+        for row in rows:
+            if row["service_id"] not in active_services:
+                continue
+            seconds = gtfs_seconds(row["arrival_time"] or row["departure_time"])
+            if seconds is None:
+                continue
+            arrival = midnight + timedelta(seconds=seconds)
+            wait_seconds = (arrival - now).total_seconds()
+            if -60 <= wait_seconds <= 24 * 3600:
+                item = dict(row)
+                item["service_date"] = service_date.isoformat()
+                item["arrival_at"] = arrival.isoformat()
+                item["minutes"] = max(0, math.ceil(wait_seconds / 60))
+                item["realtime"] = False
+                arrivals.append(item)
     arrivals.sort(key=lambda item: item["minutes"])
     return jsonify({"success": True, "data": arrivals[:limit], "notice": "Scheduled times"})
 
@@ -1397,12 +1406,12 @@ def plan_journey():
         return jsonify({"success": False, "error": "Choose two different stops"}), 400
 
     try:
-        service_date = datetime.strptime(date_text, "%Y-%m-%d").date() if date_text else datetime.now().date()
+        service_date = datetime.strptime(date_text, "%Y-%m-%d").date() if date_text else malaysia_now().date()
         if departure_text:
             departure_clock = datetime.strptime(departure_text, "%H:%M")
             requested_seconds = departure_clock.hour * 3600 + departure_clock.minute * 60
         else:
-            now = datetime.now()
+            now = malaysia_now()
             requested_seconds = now.hour * 3600 + now.minute * 60 + now.second
     except ValueError:
         return jsonify({"success": False, "error": "Use YYYY-MM-DD and HH:MM formats"}), 400
@@ -1496,8 +1505,8 @@ def plan_nearby_journey():
     }
     if any(lat is None or lon is None for lat, lon in coordinates.values()):
         return jsonify({"success": False, "error": "Origin and destination coordinates are required"}), 400
-    date_text = request.args.get("date") or datetime.now().strftime("%Y-%m-%d")
-    time_text = request.args.get("departure_time") or datetime.now().strftime("%H:%M")
+    date_text = request.args.get("date") or malaysia_now().strftime("%Y-%m-%d")
+    time_text = request.args.get("departure_time") or malaysia_now().strftime("%H:%M")
     try:
         service_date = datetime.strptime(date_text, "%Y-%m-%d").date()
         clock = datetime.strptime(time_text, "%H:%M")
@@ -1665,8 +1674,8 @@ def plan_multimodal_journey():
     destination = coordinate_argument("to")
     if not origin or not destination:
         return jsonify({"success": False, "error": "Valid origin and destination coordinates are required"}), 400
-    date_text = request.args.get("date") or datetime.now().strftime("%Y-%m-%d")
-    time_text = request.args.get("departure_time") or datetime.now().strftime("%H:%M")
+    date_text = request.args.get("date") or malaysia_now().strftime("%Y-%m-%d")
+    time_text = request.args.get("departure_time") or malaysia_now().strftime("%H:%M")
     try:
         datetime.strptime(f"{date_text} {time_text}", "%Y-%m-%d %H:%M")
     except ValueError:

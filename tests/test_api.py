@@ -1,12 +1,33 @@
 import os
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import patch, MagicMock
+from datetime import datetime, date
 
 import app as maribus
 
 
 class MariBusApiTests(unittest.TestCase):
+    def test_arrivals_use_each_service_calendar_and_previous_day_extended_time(self):
+        now = datetime(2026, 12, 1, 0, 10, tzinfo=maribus.MALAYSIA_TIME)
+        rows = [
+            {"service_id": "yesterday", "arrival_time": "24:20:00", "departure_time": "24:20:00"},
+            {"service_id": "today", "arrival_time": "00:30:00", "departure_time": "00:30:00"},
+            {"service_id": "tomorrow", "arrival_time": "00:05:00", "departure_time": "00:05:00"},
+        ]
+        connection = MagicMock()
+        connection.execute.return_value.fetchall.return_value = rows
+        database = MagicMock()
+        database.__enter__.return_value = connection
+        calendars = {date(2026, 11, 30): {"yesterday"}, date(2026, 12, 1): {"today"}, date(2026, 12, 2): {"tomorrow"}}
+        with patch.object(maribus, "malaysia_now", return_value=now), patch.object(maribus, "db_connection", return_value=database), patch.object(maribus, "table_exists", return_value=True), patch.object(maribus, "active_service_ids", side_effect=lambda connection, agency, day: calendars[day]):
+            response = self.client.get('/api/stops/test/arrivals')
+        self.assertEqual(response.status_code, 200)
+        arrivals = response.get_json()["data"]
+        self.assertEqual([item["minutes"] for item in arrivals], [10, 20, 1435])
+        self.assertEqual(arrivals[0]["service_date"], "2026-11-30")
+        self.assertTrue(arrivals[0]["arrival_at"].endswith("+08:00"))
+
     @classmethod
     def setUpClass(cls):
         cls.original_database_path = maribus.DATABASE_PATH

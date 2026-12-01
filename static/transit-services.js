@@ -48,8 +48,7 @@
     }
     rebaseArrivals(result){
       if(!result?.cache_info||!Array.isArray(result.data))return result;
-      const now=new Date(),currentSeconds=now.getHours()*3600+now.getMinutes()*60+now.getSeconds();
-      result.data=result.data.map(item=>{const parts=String(item.arrival_time||item.departure_time||'').split(':').map(Number);if(parts.length!==3||parts.some(value=>!Number.isFinite(value)))return item;const waitSeconds=parts[0]*3600+parts[1]*60+parts[2]-currentSeconds;return waitSeconds< -60?null:{...item,minutes:Math.max(0,Math.ceil(waitSeconds/60))};}).filter(Boolean);return result;
+      result.data=result.data.map(item=>{const arrival=Date.parse(item.arrival_at);if(Number.isFinite(arrival)){const waitSeconds=(arrival-Date.now())/1000;return waitSeconds < -60?null:{...item,minutes:Math.max(0,Math.ceil(waitSeconds/60))};}return null;}).filter(Boolean);return result;
     }
   }
 
