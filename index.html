@@ -5952,8 +5952,8 @@
             const preference = journeyRankingPreference;
             const arriveBy = journeyTiming().mode === 'arrive_by';
             const clockMinutes = value => {
-                const match = String(value || '').match(/(\d{1,2}):(\d{2})/);
-                return match ? Number(match[1]) * 60 + Number(match[2]) : null;
+                const seconds = gtfsClientSeconds(value);
+                return Number.isFinite(seconds) ? seconds / 60 : null;
             };
             const scoreOption = option => {
                 const duration = Math.max(1, Number(option.total_minutes ?? option.durationMinutes ?? Infinity));
@@ -6190,8 +6190,8 @@
         }
 
         function gtfsClientSeconds(value) {
-            const parts = String(value || '').split(':').map(Number);
-            return parts.length >= 2 && parts.length <= 3 ? parts[0] * 3600 + parts[1] * 60 + (parts[2] || 0) : NaN;
+            const match = /^(-?)(\d+):([0-5]\d)(?::([0-5]\d))?$/.exec(String(value || ''));
+            return match ? (match[1] ? -1 : 1) * (Number(match[2]) * 3600 + Number(match[3]) * 60 + Number(match[4] || 0)) : NaN;
         }
 
         async function planJourney() {
@@ -6298,7 +6298,7 @@
             }
             if (!boardingWalks.size) return journeys;
 
-            const clockSeconds = time => String(time).split(':').reduce((seconds, part, index) => seconds + Number(part) * [3600, 60, 1][index], 0);
+            const clockSeconds = gtfsClientSeconds;
             const requested = clockSeconds(timing.time);
             const exitWalks = new Map();
             const compared = await Promise.all(journeys.map(async journey => {
@@ -6956,10 +6956,13 @@
 
         function formatScheduleTime(value) {
             const time = String(value ?? '').trim();
-            const match = /^(\d{1,3}):([0-5]\d)(?::[0-5]\d)?$/.exec(time);
-            if (!match) return time;
-            const hour = Number(match[1]) % 24;
-            return `${hour % 12 || 12}:${match[2]} ${hour < 12 ? 'am' : 'pm'}`;
+            const seconds = gtfsClientSeconds(time);
+            if (!Number.isFinite(seconds)) return time;
+            const normalized = ((seconds % 86400) + 86400) % 86400;
+            const hour = Math.floor(normalized / 3600);
+            const minute = String(Math.floor(normalized % 3600 / 60)).padStart(2, '0');
+            const day = seconds < 0 ? ' (previous day)' : seconds >= 86400 ? ' (next day)' : '';
+            return `${hour % 12 || 12}:${minute} ${hour < 12 ? 'am' : 'pm'}${day}`;
         }
 
         function isPavilionShuttle(...labels) {

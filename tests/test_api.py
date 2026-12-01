@@ -30,6 +30,14 @@ class MariBusApiTests(unittest.TestCase):
         self.assertEqual({row['trip_id'] for row in rows}, {'late', 'early'})
         self.assertEqual(next(row for row in rows if row['trip_id'] == 'early')['departure_time'], '24:20:00')
         self.assertIn('extended', {row['trip_id'] for row in early})
+        with patch.object(maribus, 'active_service_ids', side_effect=lambda connection, agency, day: calendars[day]):
+            # A deadline shortly after midnight must inspect yesterday's calendar.
+            calendars[day - maribus.timedelta(days=1)] = {'today'}
+            overnight = maribus.service_day_journey_rows(connection, sql, [*services, '-04:30:00', '00:30:00'], 'test', day, services)
+        previous = next(row for row in overnight if row['trip_id'] == 'late')
+        self.assertEqual(previous['departure_time'], '-00:05:00')
+        self.assertEqual(maribus.gtfs_seconds(previous['departure_time']), -300)
+        self.assertEqual(maribus.gtfs_seconds(previous['arrival_time']), 900)
 
     def test_arrivals_use_each_service_calendar_and_previous_day_extended_time(self):
         now = datetime(2026, 12, 1, 0, 10, tzinfo=maribus.MALAYSIA_TIME)

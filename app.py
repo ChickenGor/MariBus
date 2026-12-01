@@ -858,8 +858,12 @@ def get_stops():
 
 def gtfs_seconds(value):
     try:
-        hours, minutes, seconds = map(int, value.split(":"))
-        return hours * 3600 + minutes * 60 + seconds
+        negative = value.startswith("-")
+        parts = list(map(int, value.lstrip("-").split(":")))
+        if len(parts) == 2:
+            parts.append(0)
+        hours, minutes, seconds = parts
+        return (-1 if negative else 1) * (hours * 3600 + minutes * 60 + seconds)
     except (AttributeError, TypeError, ValueError):
         return None
 
@@ -901,7 +905,9 @@ def active_service_ids(connection, agency, service_date):
 
 
 def format_gtfs_seconds(seconds):
-    return f"{seconds // 3600:02d}:{(seconds % 3600) // 60:02d}"
+    sign = "-" if seconds < 0 else ""
+    seconds = abs(seconds)
+    return f"{sign}{seconds // 3600:02d}:{(seconds % 3600) // 60:02d}"
 
 
 def nearby_stops(connection, agency, latitude, longitude, limit=6, radius_km=5):
@@ -946,7 +952,7 @@ def service_day_journey_rows(connection, sql, params, agency, service_date, acti
             continue
         query = sql.replace(f"t.service_id IN ({marks})", f"t.service_id IN ({','.join('?' for _ in services)})")
         def clock(seconds):
-            return f"{seconds // 3600:02d}:{(seconds % 3600) // 60:02d}:{seconds % 60:02d}"
+            return f"{format_gtfs_seconds(seconds)}:{abs(seconds) % 60:02d}"
         parameters = [*prefix, *services, clock(shifted_start), clock(shifted_end)]
         for row in connection.execute(query, parameters).fetchall():
             item = dict(row)
@@ -1550,8 +1556,8 @@ def plan_nearby_journey():
         requested_seconds = clock.hour * 3600 + clock.minute * 60
     except ValueError:
         return jsonify({"success": False, "error": "Use YYYY-MM-DD and HH:MM formats"}), 400
-    window_start_seconds = requested_seconds if time_mode == "depart_at" else max(0, requested_seconds - 5 * 3600)
-    window_start = f"{window_start_seconds // 3600:02d}:{(window_start_seconds % 3600) // 60:02d}:00"
+    window_start_seconds = requested_seconds if time_mode == "depart_at" else requested_seconds - 5 * 3600
+    window_start = f"{format_gtfs_seconds(window_start_seconds)}:00"
     window_end_seconds = requested_seconds + 5 * 3600 if time_mode == "depart_at" else requested_seconds
     window_end = f"{window_end_seconds // 3600:02d}:{(window_end_seconds % 3600) // 60:02d}:59"
 
