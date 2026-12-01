@@ -12,6 +12,60 @@ const networkEndpoints = [];
 const networkSegments = [];
 const networkLayers = [];
 let walkingNetworkRequest = 0;
+let recordingWatch = null, recordingLastFix = null, recordingStarted = 0, recordedDraft = false;
+
+function stopRecording(message = 'Recording stopped. Review the line, trim unwanted ends, then publish when ready.') {
+  if (recordingWatch !== null) navigator.geolocation.clearWatch(recordingWatch);
+  recordingWatch = null;
+  $('#inline-curator-record').textContent = 'Record my walk';
+  $('#inline-curator-record').setAttribute('aria-pressed', 'false');
+  ['draw', 'save', 'undo', 'trim-start', 'trim-end', 'delete', 'reference', 'test'].forEach(id => {
+    $(`#inline-curator-${id}`).disabled = false;
+  });
+  $('#inline-curator-undo').disabled = !points.length;
+  if (message) status(message);
+}
+
+function recordWalk() {
+  if (recordingWatch !== null) return stopRecording();
+  if (!navigator.geolocation) return status('Location recording is unavailable on this device.');
+  if (points.length) return status('Finish or clear your current path before starting a recording.');
+  clearDrawing();
+  pathId = undefined;
+  recordedDraft = true;
+  recordingLastFix = null;
+  recordingStarted = Date.now();
+  $('#inline-curator-record').textContent = 'Stop recording';
+  $('#inline-curator-record').setAttribute('aria-pressed', 'true');
+  ['draw', 'save', 'undo', 'trim-start', 'trim-end', 'delete', 'reference', 'test'].forEach(id => {
+    $(`#inline-curator-${id}`).disabled = true;
+  });
+  status('Recording draft. Keep this page open while walking. Waiting for accurate GPS…');
+  recordingWatch = navigator.geolocation.watchPosition(fix => {
+    if (recordingWatch === null || $('#inline-curator').hidden) return;
+    const { latitude, longitude, accuracy } = fix.coords;
+    if (![latitude, longitude, accuracy].every(Number.isFinite) || fix.timestamp < recordingStarted || accuracy > 20) {
+      status('GPS is weak. Recording paused until accuracy improves.');
+      return;
+    }
+    const point = [latitude, longitude];
+    if (recordingLastFix) {
+      const elapsed = (fix.timestamp - recordingLastFix.timestamp) / 1000;
+      if (elapsed <= 0) return;
+      if (elapsed > 45) return stopRecording('GPS recording has a gap. Review this draft and record the next section separately.');
+      const distance = distanceMetres(point, recordingLastFix.point);
+      if (distance > Math.max(20, elapsed * 3)) return stopRecording('GPS jumped. Recording stopped so you can review the draft.');
+      if (distance < 6) { recordingLastFix.timestamp = fix.timestamp; return; }
+    }
+    points.push(point);
+    junctions.push(null);
+    recordingLastFix = { point, timestamp:fix.timestamp };
+    redraw();
+    $('#inline-curator-undo').disabled = true;
+    status(`Recording draft · ${points.length} points · GPS accuracy ${Math.round(accuracy)} m. Keep this page open.`);
+  }, () => stopRecording('Location unavailable. Allow precise location to record your walk.'),
+  { enableHighAccuracy:true, maximumAge:0, timeout:20000 });
+}
 
 function status(message) { $('#inline-curator-status').textContent = message; }
 const entranceTypes = ['entrance', 'mall_entrance', 'mall_exit'];
@@ -44,6 +98,8 @@ function pathStyle(type) {
   return styles[type] || styles.footpath;
 }
 function clearDrawing() {
+  stopRecording('');
+  recordedDraft = false;
   drawing = false;
   points = [];
   junctions = [];
@@ -91,6 +147,8 @@ function redraw() {
       title:first ? 'Path start' : last ? 'Path end' : 'Path point' }).addTo(map);
   });
   $('#inline-curator-undo').disabled = points.length === 0;
+  $('#inline-curator-trim-start').hidden = !recordedDraft;
+  $('#inline-curator-trim-end').hidden = !recordedDraft;
   renderEndpointChecks();
 }
 function asPoint(value) {
@@ -104,6 +162,7 @@ function distanceMetres(a, b) {
   return 2 * earth * Math.atan2(Math.sqrt(part), Math.sqrt(1 - part));
 }
 function selectNetworkPath(id, data) {
+  if (recordingWatch !== null) return;
   resetShortcutTest();
   const savedPoints = (data.points || []).map(value => ({ point:asPoint(value), junction:value?.junctionPathId || '' }))
     .filter(({ point:[lat, lng] }) => Number.isFinite(lat) && Number.isFinite(lng));
@@ -380,6 +439,7 @@ function addPointAtMapCentre() {
     : `${points.length} point${points.length === 1 ? '' : 's'} added. Move the map and add another point, or finish drawing.`);
 }
 async function save() {
+  if (recordingWatch !== null) return status('Stop recording and review the draft before publishing.');
   const name = $('#inline-curator-name').value.trim();
   if (points.length < minimumPoints()) return status(isPointFeature() ? 'Add the entrance or exit point first.' : 'Draw at least two points for the walking path.');
   if (!db) return status('Map contributions are still loading. Try again in a moment.');
@@ -450,6 +510,42 @@ async function initialize() {
   window.dispatchEvent(new Event('maribus-contributor-ready'));
   $('#curate-route-main').addEventListener('click', openContributorMode);
   $('#inline-curator-draw').addEventListener('click', startDrawing);
+  $('#inline-curator-record').addEventListener('click', recordWalk);
+  $('#inline-curator-draft').addEventListener('click', () => {
+    if (recordingWatch !== null) return status('Stop recording before saving the draft.');
+    try {
+      localStorage.setItem('maribus-walking-draft', JSON.stringify({ points, junctions, name:$('#inline-curator-name').value }));
+      status('Draft saved on this device. Use Restore draft to reopen it.');
+    } catch { status('Device storage is unavailable. Keep this page open to review the draft.'); }
+  });
+  $('#inline-curator-restore').addEventListener('click', () => {
+    if (recordingWatch !== null || points.length) return status('Finish or clear the current path before restoring a draft.');
+    try {
+      const draft = JSON.parse(localStorage.getItem('maribus-walking-draft'));
+      if (!Array.isArray(draft?.points) || !draft.points.every(point => Array.isArray(point) && point.length === 2 && point.every(Number.isFinite))) return status('No saved draft found.');
+      clearDrawing();
+      pathId = undefined;
+      recordedDraft = true;
+      points = draft.points;
+      junctions = draft.junctions || points.map(() => null);
+      $('#inline-curator-name').value = draft.name || '';
+      redraw();
+      status('Draft restored. Review the route and connections before publishing.');
+    } catch { status('Could not restore the saved draft.'); }
+  });
+  for (const end of ['start', 'end']) {
+    $(`#inline-curator-trim-${end}`).addEventListener('click', () => {
+      if (recordingWatch !== null) return;
+      if (end === 'start') { points.shift(); junctions.shift(); }
+      else { points.pop(); junctions.pop(); }
+      redraw();
+      status('Draft trimmed. Review both ends and their connections before publishing.');
+    });
+  }
+  window.addEventListener('pagehide', () => stopRecording(''));
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && recordingWatch !== null) stopRecording('Recording paused when the page was hidden. Review this draft before continuing.');
+  });
   $('#inline-curator-add-point').addEventListener('click', addPointAtMapCentre);
   $('#inline-curator-reference').addEventListener('click', showGoogleWalkingReference);
   $('#inline-curator-test').addEventListener('click', testWalkingShortcut);

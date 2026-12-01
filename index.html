@@ -2228,6 +2228,11 @@
         </details>
         <div class="inline-curator-actions">
             <button id="inline-curator-draw" type="button">Start drawing</button>
+            <button id="inline-curator-record" type="button" aria-pressed="false">Record my walk</button>
+            <button id="inline-curator-draft" type="button">Save draft on device</button>
+            <button id="inline-curator-restore" type="button">Restore draft</button>
+            <button id="inline-curator-trim-start" type="button" hidden>Trim start</button>
+            <button id="inline-curator-trim-end" type="button" hidden>Trim end</button>
             <button id="inline-curator-add-point" type="button" hidden>Add point</button>
             <button id="inline-curator-undo" type="button" disabled>Undo point</button>
             <button id="inline-curator-reference" type="button" aria-pressed="false">Show Google walk</button>
@@ -2417,7 +2422,7 @@
         window.__mariBusSyncSystemBars(document.body.classList.contains('dark-mode'));
     </script>
     <script type="module" src="/static/sidebar-auth.js"></script>
-    <script type="module" src="/static/inline-curator.js?v=246ed12"></script>
+    <script type="module" src="/static/inline-curator.js?v=walk-recording-1"></script>
     <script type="module" src="/static/route-saver.js"></script>
     <script type="module" src="/static/public-config.js"></script>
     <script src="/static/transit-services.js"></script>
