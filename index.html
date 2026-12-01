@@ -7860,8 +7860,9 @@
         }
 
         function guidedJourneyBusMarkerIcon() {
-            const walking = guidedJourney?.steps?.[guidedJourney.stageIndex]?.travel_mode === google.maps.TravelMode.WALKING;
-            if (walking) {
+            const onBoard = guidedJourney?.steps?.[guidedJourney.stageIndex]?.travel_mode === google.maps.TravelMode.TRANSIT
+                && guidedJourney.boardedStageIndex === guidedJourney.stageIndex;
+            if (!onBoard) {
                 const walkingSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="42" height="42" viewBox="0 0 42 42"><circle cx="21" cy="21" r="17" fill="#2563eb" fill-opacity=".16"/><circle cx="21" cy="21" r="10" fill="#2563eb" stroke="#fff" stroke-width="3"/><circle cx="21" cy="21" r="3" fill="#fff"/></svg>`;
                 return { url:`data:image/svg+xml;charset=UTF-8,${encodeURIComponent(walkingSvg)}`, scaledSize:new google.maps.Size(42,42), anchor:new google.maps.Point(21,21) };
             }
