@@ -1170,7 +1170,7 @@ def get_route(route_id):
             return jsonify({"success": False, "error": "Route not found"}), 404
 
         stops = connection.execute(
-            """SELECT s.stop_id, s.stop_name, s.stop_lat, s.stop_lon, st.stop_sequence
+            """SELECT s.stop_id, s.stop_name, s.stop_lat, s.stop_lon, st.stop_sequence, st.arrival_time, st.departure_time
                FROM stop_times st JOIN stops s
                ON s.agency_id = st.agency_id AND s.stop_id = st.stop_id
                WHERE st.agency_id = ? AND st.trip_id = ? ORDER BY st.stop_sequence""",

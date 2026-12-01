@@ -2095,6 +2095,7 @@
                 <button id="journey-location-button" onclick="useCurrentLocationForJourney()" title="Use current location" aria-label="Use current location"><svg class="ui-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"></circle><circle cx="12" cy="12" r="8"></circle></svg></button>
             </div>
             <div class="journey-divider"></div>
+            <button type="button" class="route-action" onclick="openOnboardSearch()">Already on board</button>
             <div id="journey-destination-row" class="journey-input-row">
                 <span id="destination-prefix" class="point-label"><svg class="ui-icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path></svg></span>
                 <input id="journey-to" autocomplete="off" placeholder="Where to?" aria-label="Destination">
@@ -6049,7 +6050,105 @@
             </article>`;
         }
 
+        let onboardSearch = null;
+        async function openOnboardSearch() {
+            onboardSearch = { agency:document.getElementById('agency-select').value };
+            openTransitPanel('Already on board', 'Choose the operator in the main menu, then confirm your line and direction.', `<label>Bus or train line<input id="onboard-line" placeholder="e.g. SPL or 600" autocomplete="off"></label><button type="button" class="route-action" onclick="findOnboardService()">Find service</button><div id="onboard-choices" role="status"></div>`);
+        }
+
+        async function findOnboardService() {
+            const session = onboardSearch;
+            const holder = document.getElementById('onboard-choices');
+            const code = document.getElementById('onboard-line')?.value.trim();
+            if (!code || !session) return;
+            holder.textContent = 'Finding directions…';
+            try {
+                const params = new URLSearchParams({ agency:session.agency, q:code });
+                const result = await cachedApiJson(`${API_BASE}/api/routes/search?${params}`);
+                if (onboardSearch !== session || !holder.isConnected) return;
+                session.choices = result.data || [];
+                holder.innerHTML = session.choices.map((route, index) => `<button type="button" class="route-action" onclick="chooseOnboardService(${index})">${escapeHtml(route.route_short_name)} towards ${escapeHtml(route.trip_headsign || route.route_long_name)}</button>`).join('') || 'No services found for this operator.';
+            } catch { if (holder.isConnected) holder.textContent = 'Could not load services. Please try again.'; }
+        }
+
+        async function chooseOnboardService(index) {
+            const session = onboardSearch;
+            const choice = session?.choices?.[index];
+            if (!choice) return;
+            const holder = document.getElementById('onboard-choices');
+            holder.textContent = 'Getting your location and stop sequence…';
+            try {
+                const params = new URLSearchParams({ agency:session.agency, trip_id:choice.trip_id });
+                const [result, position] = await Promise.all([
+                    cachedApiJson(`${API_BASE}/api/routes/${encodeURIComponent(choice.route_id)}?${params}`),
+                    new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy:true, timeout:15000, maximumAge:5000 })),
+                ]);
+                if (onboardSearch !== session || !holder.isConnected) return;
+                session.route = result.data;
+                session.position = { lat:position.coords.latitude, lng:position.coords.longitude };
+                const stops = result.data?.stops || [];
+                let nearest = 0;
+                stops.forEach((stop, i) => { if (guidedDistanceMetres(session.position, scheduledStopPoint(stop)) < guidedDistanceMetres(session.position, scheduledStopPoint(stops[nearest]))) nearest = i; });
+                holder.innerHTML = `<label>Confirm the last station or stop you reached<select id="onboard-stop">${stops.slice(0, -1).map((stop, i) => `<option value="${i}" ${i === nearest ? 'selected' : ''}>${escapeHtml(stop.stop_name)}</option>`).join('')}</select></label><button type="button" class="route-action" onclick="confirmOnboardOrigin()">Use this service</button>`;
+            } catch { if (holder.isConnected) holder.textContent = 'Could not get your location or service. Allow location access and try again.'; }
+        }
+
+        function confirmOnboardOrigin() {
+            const session = onboardSearch;
+            session.stopIndex = Number(document.getElementById('onboard-stop').value);
+            const route = session.route.route;
+            const name = `On ${route.route_short_name} towards ${session.route.trip.trip_headsign}`;
+            journeySelection.from = { place:{ ...session.position, name }, stop_name:name, onboard:session };
+            document.getElementById('journey-from').value = name;
+            showMenuNotice('Service confirmed. Enter your destination and press Search.');
+            document.getElementById('journey-to').focus();
+        }
+
+        async function planOnboardJourney(session, destination) {
+            openTransitPanel('Calculating your arrival', 'Estimated using the selected service timetable', '<p role="status">Comparing stops ahead and onward connections…</p>');
+            const stops = session.route.stops;
+            const origin = stops[session.stopIndex];
+            const startSeconds = gtfsClientSeconds(origin.departure_time || origin.arrival_time);
+            const ahead = stops.slice(session.stopIndex + 1).map((stop, index) => ({ stop, index:session.stopIndex + index + 1 }));
+            ahead.sort((a, b) => guidedDistanceMetres(scheduledStopPoint(a.stop), destination) - guidedDistanceMetres(scheduledStopPoint(b.stop), destination));
+            const candidates = [];
+            for (const { stop, index } of ahead.slice(0, 4)) {
+                const rideSeconds = gtfsClientSeconds(stop.arrival_time) - startSeconds;
+                if (!Number.isFinite(rideSeconds) || rideSeconds < 0) continue;
+                const point = scheduledStopPoint(stop);
+                const arrival = new Date(Date.now() + rideSeconds * 1000);
+                const walking = await requestGoogleWalkingJourney(point, destination);
+                const transit = await new Promise(resolve => new RoutesApiService().route({ origin:point, destination, travelMode:google.maps.TravelMode.TRANSIT, transitOptions:{ departureTime:arrival } }, (response, status) => resolve(status === google.maps.DirectionsStatus.OK ? response?.routes?.[0] : null)));
+                for (const tail of [walking, transit].filter(Boolean)) {
+                    const tailLeg = tail.legs?.[0];
+                    if (!tailLeg) continue;
+                    const seconds = rideSeconds + Number(tailLeg.duration?.value || 0);
+                    candidates.push({ stop, seconds, rideSeconds, tail, index });
+                }
+            }
+            if (journeySelection.from?.onboard !== session || journeySelection.to?.place !== destination) return;
+            candidates.sort((a, b) => a.seconds - b.seconds);
+            const best = candidates[0];
+            if (!best) return openTransitPanel('ETA unavailable', '', '<p>Could not calculate an onward journey for this service.</p>');
+            const stopPath = stops.slice(session.stopIndex, best.index + 1).map(scheduledStopPoint);
+            const path = stopPath.map(point => new google.maps.LatLng(point.lat, point.lng));
+            const ride = { travel_mode:google.maps.TravelMode.TRANSIT, path, start_location:path[0], end_location:path.at(-1), duration:{ value:best.rideSeconds }, transit:{ line:{ short_name:session.route.route.route_short_name, color:safeRouteColor(session.route.route.route_color), vehicle:{ type:session.agency === 'rapid-rail-kl' ? 'METRO_RAIL' : 'BUS' } }, headsign:session.route.trip.trip_headsign, departure_stop:{ name:origin.stop_name, location:path[0] }, arrival_stop:{ name:best.stop.stop_name, location:path.at(-1) }, num_stops:best.index - session.stopIndex } };
+            const arrival = new Date(Date.now() + best.seconds * 1000);
+            const route = { alreadyOnboard:true, overview_path:[...path, ...(best.tail.overview_path || [])], legs:[{ duration:{ value:best.seconds, text:formatJourneyDuration(best.seconds / 60) }, arrival_time:{ value:arrival, text:`${formatGuidedArrivalTime(best.seconds / 60)} estimated` }, steps:[ride, ...best.tail.legs[0].steps] }] };
+            const response = { routes:[route] };
+            window.__mariBusGoogleTransitResponse = response;
+            renderGoogleTransitRoute(response, 0);
+            showGoogleTransitJourneyDetails(response, 0);
+            showMenuNotice(`Estimated arrival ${formatGuidedArrivalTime(best.seconds / 60)} · Get off at ${best.stop.stop_name}`);
+        }
+
+        function gtfsClientSeconds(value) {
+            const parts = String(value || '').split(':').map(Number);
+            return parts.length === 3 ? parts[0] * 3600 + parts[1] * 60 + parts[2] : NaN;
+        }
+
         async function planJourney() {
+            if (journeySelection.from?.onboard && journeySelection.to?.place) return planOnboardJourney(journeySelection.from.onboard, journeySelection.to.place);
             if (!journeySelection.from || !journeySelection.to) {
                 openTransitPanel('Choose your stops', '', '<p class="panel-message">Select both stops from the search suggestions.</p>');
                 return;
@@ -8024,6 +8123,10 @@
             const destinationPlace = journeySelection.to?.place;
             guidedJourney = { routeIndex:Number(routeIndex), leg:route.legs?.[0] || null, steps, stageIndex:0, state:null, stateChangedAt:Date.now(), boardedStageIndex:null, alerted:new Set(), destinationName:destinationPlace?.name || 'your destination', liveStopKey:'', liveStops:[], deviceRideProgress:null, offRouteSamples:0, lastRerouteAt:0, approachInitialMinutes:null };
             guidedJourney.freshnessTimer = setInterval(updateGuidedLiveStatus, 5000);
+            if (route.alreadyOnboard) {
+                guidedJourney.boardedStageIndex = 0;
+                void loadGuidedRailStops(steps[0]);
+            }
             guidedJourneyFollowMode = true;
             // Follow the rider's direction of travel.
             guidedJourneyHeadingMode = 'route';
