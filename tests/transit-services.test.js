@@ -35,6 +35,10 @@ assert.equal(services.walkingArrivalCandidate({ ...arrival, remainingDistance:18
 assert.equal(services.walkingArrivalCandidate({ ...arrival, pathDistance:25 }), false);
 assert.equal(services.walkingArrivalCandidate({ ...arrival, remainingDistance:NaN }), false);
 const cache = new services.StaticApiCache();
+assert.equal(services.canMakeTransfer(180, 3600, 3900), true);
+assert.equal(services.canMakeTransfer(181, 3600, 3900), false);
+assert.equal(services.canMakeTransfer(120, 90000, 90300), true);
+assert.equal(services.canMakeTransfer(NaN, 3600, 3900), false);
 const cachedArrivals = cache.rebaseArrivals({ cache_info:{}, data:[
   { arrival_at:new Date(Date.now() + 600000).toISOString() },
   { arrival_at:new Date(Date.now() - 120000).toISOString() },

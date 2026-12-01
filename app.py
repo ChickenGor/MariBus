@@ -976,6 +976,7 @@ def one_transfer_journeys(connection, agency, origin_map, destination_map, activ
         f"SELECT stop_id, stop_name, stop_lat, stop_lon FROM stops WHERE agency_id=? AND stop_id IN ({transfer_stop_marks})",
         [agency, *transfer_ids],
     ).fetchall())
+    transfer_alighting_stops = {stop["stop_id"]: stop for stop in first_transfer_stops}
     all_stops = rows_to_dicts(connection.execute(
         "SELECT stop_id, stop_name, stop_lat, stop_lon FROM stops WHERE agency_id=?", (agency,)
     ).fetchall())
@@ -1066,6 +1067,8 @@ def one_transfer_journeys(connection, agency, origin_map, destination_map, activ
                     "board_stop_id": second["transfer_stop_id"],
                     "stop_name": second["transfer_stop_name"],
                     "walk_distance_m": transfer_match["distance_m"],
+                    "from_stop": transfer_alighting_stops[first["transfer_stop_id"]],
+                    "to_stop": transfer_match["stop"],
                 },
                 "route_id": first["route_id"], "route_short_name": first["route_short_name"] or "Route",
                 "route_color": first["route_color"] or "2563EB", "headsign": second["trip_headsign"] or "",

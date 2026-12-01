@@ -6184,6 +6184,44 @@
             return compared.filter(Boolean);
         }
 
+        async function verifyTransferWalks(journeys) {
+            const walks = new Map();
+            const verified = [];
+            for (const journey of journeys) {
+                if (!journey.transfers) { verified.push(journey); continue; }
+                const transfer = journey.transfer_stop;
+                const from = scheduledStopPoint(transfer?.from_stop);
+                const to = scheduledStopPoint(transfer?.to_stop);
+                if (!from || !to || journey.legs?.length !== 2) continue;
+                const key = `${transfer.stop_id}:${transfer.board_stop_id}`;
+                if (!walks.has(key)) walks.set(key, requestGoogleWalkingJourney(from, to).catch(() => null));
+                const walk = await walks.get(key);
+                const leg = walk?.legs?.[0];
+                if (!leg) continue;
+                const seconds = Number(leg.duration?.value);
+                const timeSeconds = value => {
+                    const parts = String(value || '').split(':').map(Number);
+                    return parts.length === 3 ? parts[0] * 3600 + parts[1] * 60 + parts[2] : NaN;
+                };
+                const arrives = timeSeconds(journey.legs[0].arrival_time);
+                const departs = timeSeconds(journey.legs[1].departure_time);
+                if (!window.MariBusTransitServices.canMakeTransfer(seconds, arrives, departs)) continue;
+                const oldDistance = Number(transfer.walk_distance_m || 0);
+                const metres = Number(leg.distance?.value);
+                if (!Number.isFinite(metres)) continue;
+                const initialWalkSeconds = journey.boardingWalk?.legs?.[0]?.duration?.value
+                    ?? Number(journey.from_stop.distance_m || 0) / 1.3;
+                const finalWalkSeconds = journey.exitWalk?.legs?.[0]?.duration?.value
+                    ?? Number(journey.to_stop.distance_m || 0) / 1.3;
+                verified.push({ ...journey, transferWalk:walk,
+                    walk_minutes:Math.ceil((initialWalkSeconds + seconds + finalWalkSeconds) / 60),
+                    walk_distance_m:Math.max(0, journey.walk_distance_m - oldDistance + metres),
+                    transfer_wait_minutes:Math.floor((departs - arrives - seconds) / 60),
+                });
+            }
+            return verified;
+        }
+
         async function measureNearbyWalkingAccess(place, agency, leaving) {
             const params = new URLSearchParams({ agency, lat:place.lat, lng:place.lng, radius_km:'5', limit:'24' });
             const result = await cachedApiJson(`${API_BASE}/api/stops?${params}`);
@@ -6254,6 +6292,8 @@
                         journey.exitWalk = access[1].routes.get(journey.to_stop?.stop_id);
                     });
                 } else result.data = await compareShortcutBoardingStops(result.data, fromPlace, toPlace, timing);
+                result.data = await verifyTransferWalks(result.data);
+                if (journeySelection.from.place !== fromPlace || journeySelection.to.place !== toPlace) return true;
                 if (!result.data.length) return false;
                 const journeys = rankJourneyOptions(result.data);
                 const recommendedScheduledJourney = journeys[0];
@@ -6687,7 +6727,7 @@
             for (const stop of [board, exit]) if (stop) bounds.extend(stop);
             fitJourneyBounds(bounds, 64, true);
             const walks = await Promise.all(legs.map(([from, to], index) => {
-                const planned = index === 0 ? journey.boardingWalk : index === 2 ? journey.exitWalk : null;
+                const planned = index === 0 ? journey.boardingWalk : index === 1 ? journey.transferWalk : journey.exitWalk;
                 return planned || (from && to && distanceMetres(from, to) >= 10 ? requestGoogleWalkingJourney(from, to, index === 0) : null);
             }));
             if (revision !== journeyRouteRevision) return;

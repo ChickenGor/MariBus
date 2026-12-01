@@ -52,6 +52,11 @@
     }
   }
 
+  function canMakeTransfer(walkingSeconds, arrivalSeconds, departureSeconds) {
+    return [walkingSeconds, arrivalSeconds, departureSeconds].every(Number.isFinite)
+      && walkingSeconds >= 0 && arrivalSeconds + walkingSeconds + 120 <= departureSeconds;
+  }
+
   function walkingArrivalCandidate({ accuracy, endpointDistance, pathDistance, remainingDistance }) {
     return [accuracy, endpointDistance, pathDistance, remainingDistance].every(Number.isFinite)
       && accuracy >= 0 && accuracy <= 15 && endpointDistance <= 15
@@ -69,5 +74,5 @@
     return Number.isFinite(observed) && now - observed >= -30000 && now - observed <= 90000;
   }
 
-  window.MariBusTransitServices=Object.freeze({JourneyState,formatDuration,adviseLeaveNow,occupancy,StaticApiCache,isFreshVehicle,canReachDeparture,walkingArrivalCandidate});
+  window.MariBusTransitServices=Object.freeze({JourneyState,formatDuration,adviseLeaveNow,occupancy,StaticApiCache,isFreshVehicle,canReachDeparture,walkingArrivalCandidate,canMakeTransfer});
 })();
