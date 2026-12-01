@@ -6076,6 +6076,7 @@
             const session = onboardSearch;
             const choice = session?.choices?.[index];
             if (!choice) return;
+            session.choice = choice;
             const holder = document.getElementById('onboard-choices');
             holder.textContent = 'Getting your location and stop sequence…';
             try {
@@ -6084,7 +6085,7 @@
                     cachedApiJson(`${API_BASE}/api/routes/${encodeURIComponent(choice.route_id)}?${params}`),
                     new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy:true, timeout:15000, maximumAge:5000 })),
                 ]);
-                if (onboardSearch !== session || !holder.isConnected) return;
+                if (onboardSearch !== session || session.choice !== choice || !holder.isConnected) return;
                 session.route = result.data;
                 session.position = { lat:position.coords.latitude, lng:position.coords.longitude };
                 const stops = result.data?.stops || [];
@@ -6096,11 +6097,13 @@
 
         function confirmOnboardOrigin() {
             const session = onboardSearch;
+            if (!session?.route?.stops?.length || !document.getElementById('onboard-stop')) return;
             session.stopIndex = Number(document.getElementById('onboard-stop').value);
             const route = session.route.route;
             const name = `On ${route.route_short_name} towards ${session.route.trip.trip_headsign}`;
             journeySelection.from = { place:{ ...session.position, name }, stop_name:name, onboard:session };
             document.getElementById('journey-from').value = name;
+            updateJourneySearchFlow();
             showMenuNotice('Service confirmed. Enter your destination and press Search.');
             document.getElementById('journey-to').focus();
         }
@@ -6117,6 +6120,7 @@
             if (!current()) return;
             const stops = session.route.stops;
             const origin = stops[session.stopIndex];
+            if (!origin || !stops[session.stopIndex + 1]) return openTransitPanel('Confirm your position', '', '<p>Choose a stop before the end of the route.</p>');
             const startSeconds = gtfsClientSeconds(origin.departure_time || origin.arrival_time);
             const nextStop = stops[session.stopIndex + 1];
             const live = Object.values(busLiveDataDict).filter(vehicle => vehicle.sourceAgency === session.agency
@@ -6144,7 +6148,7 @@
             const worker = async () => {
             while (queue.length && current()) {
                 const { stop, index } = queue.shift();
-                const rideSeconds = Math.max(0, gtfsClientSeconds(stop.arrival_time) - startSeconds - elapsed);
+                const rideSeconds = gtfsClientSeconds(stop.arrival_time) - startSeconds - elapsed;
                 if (!Number.isFinite(rideSeconds) || rideSeconds < 0) continue;
                 const point = scheduledStopPoint(stop);
                 const arrival = new Date(plannedAt + rideSeconds * 1000);
@@ -6153,7 +6157,16 @@
                 for (const tail of [walking, transit].filter(Boolean)) {
                     const tailLeg = tail.legs?.[0];
                     if (!tailLeg) continue;
-                    const seconds = rideSeconds + Number(tailLeg.duration?.value || 0);
+                    const onwardSteps = tailLeg.steps || [];
+                    const firstTransit = onwardSteps.findIndex(step => step.travel_mode === google.maps.TravelMode.TRANSIT);
+                    if (firstTransit >= 0) {
+                        const approachSeconds = onwardSteps.slice(0, firstTransit).reduce((sum, step) => sum + Number(step.duration?.value || 0), 0);
+                        const departs = onwardSteps[firstTransit].transit?.departure_time?.value?.getTime?.();
+                        if (window.MariBusTransitServices.canReachDeparture(approachSeconds, departs, arrival.getTime()) !== true) continue;
+                    }
+                    const onwardSeconds = Number(tailLeg.duration?.value);
+                    if (!Number.isFinite(onwardSeconds) || onwardSeconds < 0) continue;
+                    const seconds = rideSeconds + onwardSeconds;
                     candidates.push({ stop, seconds, rideSeconds, tail, index });
                 }
             }
@@ -6169,6 +6182,7 @@
             const arrival = new Date(plannedAt + best.seconds * 1000);
             const route = { alreadyOnboard:true, overview_path:[...path, ...(best.tail.overview_path || [])], legs:[{ duration:{ value:best.seconds, text:formatJourneyDuration(best.seconds / 60) }, arrival_time:{ value:arrival, text:`${formatGuidedArrivalTime(best.seconds / 60)} estimated` }, steps:[ride, ...best.tail.legs[0].steps] }] };
             const response = { routes:[route] };
+            focusJourneyMap();
             window.__mariBusGoogleTransitResponse = response;
             renderGoogleTransitRoute(response, 0);
             showGoogleTransitJourneyDetails(response, 0);
