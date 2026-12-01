@@ -7250,15 +7250,15 @@
         function guidedDeviceStopProgress(position, step) {
             if (step?.railStops?.length) {
                 const stations = step.railStops;
-                const previous = guidedJourney.deviceRideProgress?.stationIndex ?? 0;
-                let stationIndex = previous;
+                let stationIndex = 0;
                 const projection = closestWalkingPathIndex(step.railProgressPath || [], position);
                 if (projection.distance <= 65 && position.accuracy <= 55) {
-                    for (let index = previous + 1; index < stations.length - 1; index++) {
+                    for (let index = 1; index < stations.length - 1; index++) {
                         const station = step.railStationPositions?.[index];
                         if (station?.distance <= 65 && projection.metres >= station.metres + 35) stationIndex = index;
                     }
                 }
+                if (projection.distance > 90 || position.accuracy > 55) return null;
                 let closest = 110 - Math.max(0, position.accuracy - 30);
                 for (let index = stationIndex + 1; index < stations.length; index++) {
                     const distance = guidedDistanceMetres(position, stations[index]);
@@ -7299,10 +7299,13 @@
         function applyGuidedDeviceStopProgress(progress) {
             if (!guidedJourney || !progress) return;
             const previous = guidedJourney.deviceRideProgress;
-            if (previous?.stopsToExit === 0) return;
+            const confirmation = window.MariBusTransitServices.confirmStopProgress(previous, progress, guidedJourney.pendingDeviceProgress, guidedJourneyLastPosition?.timestamp || Date.now());
+            guidedJourney.pendingDeviceProgress = confirmation.pending;
+            progress = confirmation.progress;
             guidedJourney.deviceRideProgress = progress;
             if (progress.stopsToExit === 0) setGuidedJourneyState(GUIDED_JOURNEY_STATE.GET_OFF_NOW);
             else if (progress.stopsToExit === 1) setGuidedJourneyState(GUIDED_JOURNEY_STATE.APPROACHING_DESTINATION);
+            else setGuidedJourneyState(GUIDED_JOURNEY_STATE.ON_BUS);
             const state = document.getElementById('guided-ride-progress-state');
             const current = document.getElementById('guided-station-current');
             const next = document.getElementById('guided-station-next');
@@ -7554,14 +7557,19 @@
                 const vehicle = estimate.closest.vehicle;
                 if (onboard) {
                     loadGuidedLiveStops(vehicle);
-                    const progress = guidedOnboardStopProgress(vehicle);
+                    let progress = guidedOnboardStopProgress(vehicle);
                     if (progress) {
                         const previous = guidedJourney.liveRideProgress;
-                        if (previous && progress.stationIndex < previous.stationIndex) return;
+                        const rawTimestamp = Number(vehicle.timestamp);
+                        const timestamp = rawTimestamp < 1e12 ? rawTimestamp * 1000 : rawTimestamp;
+                        const confirmation = window.MariBusTransitServices.confirmStopProgress(previous, progress, guidedJourney.pendingLiveProgress, timestamp);
+                        guidedJourney.pendingLiveProgress = confirmation.pending;
+                        progress = confirmation.progress;
                         guidedJourney.liveRideProgress = progress;
                         guidedJourney.liveTrackingLost = false;
                         if (progress.stopsToExit === 0) setGuidedJourneyState(GUIDED_JOURNEY_STATE.GET_OFF_NOW);
                         else if (progress.stopsToExit === 1) setGuidedJourneyState(GUIDED_JOURNEY_STATE.APPROACHING_DESTINATION);
+                        else setGuidedJourneyState(GUIDED_JOURNEY_STATE.ON_BUS);
                         if (previous?.stationIndex !== progress.stationIndex) { renderGuidedJourney(); return; }
                         if (progress.stopsToExit === 0) document.getElementById('panel-title').textContent = 'Get off now';
                         else if (progress.stopsToExit === 1) document.getElementById('panel-title').textContent = 'Your stop is next';
@@ -8062,6 +8070,8 @@
                 guidedJourney.vehicleTrips = new Map();
                 guidedJourney.deviceRideProgress = null;
                 guidedJourney.liveRideProgress = null;
+                guidedJourney.pendingDeviceProgress = null;
+                guidedJourney.pendingLiveProgress = null;
                 guidedJourney.liveStops = [];
                 guidedJourney.liveStopKey = '';
                 guidedLiveStopRequest = null;

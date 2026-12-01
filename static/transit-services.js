@@ -52,6 +52,13 @@
     }
   }
 
+  function confirmStopProgress(previous, candidate, pending, timestamp) {
+    if (!previous || candidate.stopsToExit === previous.stopsToExit) return { progress:candidate, pending:null };
+    const next = pending?.stopsToExit === candidate.stopsToExit ? pending : { stopsToExit:candidate.stopsToExit, since:timestamp, last:timestamp, count:0 };
+    if (timestamp > next.last || next.count === 0) { next.count += 1; next.last = timestamp; }
+    return next.count >= 2 && timestamp - next.since >= 5000 ? { progress:candidate, pending:null } : { progress:previous, pending:next };
+  }
+
   function canMakeTransfer(walkingSeconds, arrivalSeconds, departureSeconds) {
     return [walkingSeconds, arrivalSeconds, departureSeconds].every(Number.isFinite)
       && walkingSeconds >= 0 && arrivalSeconds + walkingSeconds + 120 <= departureSeconds;
@@ -74,5 +81,5 @@
     return Number.isFinite(observed) && now - observed >= -30000 && now - observed <= 90000;
   }
 
-  window.MariBusTransitServices=Object.freeze({JourneyState,formatDuration,adviseLeaveNow,occupancy,StaticApiCache,isFreshVehicle,canReachDeparture,walkingArrivalCandidate,canMakeTransfer});
+  window.MariBusTransitServices=Object.freeze({JourneyState,formatDuration,adviseLeaveNow,occupancy,StaticApiCache,isFreshVehicle,canReachDeparture,walkingArrivalCandidate,canMakeTransfer,confirmStopProgress});
 })();

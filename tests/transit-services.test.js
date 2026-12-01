@@ -35,6 +35,15 @@ assert.equal(services.walkingArrivalCandidate({ ...arrival, remainingDistance:18
 assert.equal(services.walkingArrivalCandidate({ ...arrival, pathDistance:25 }), false);
 assert.equal(services.walkingArrivalCandidate({ ...arrival, remainingDistance:NaN }), false);
 const cache = new services.StaticApiCache();
+const beforeStop = { stopsToExit:2 };
+const mistakenExit = { stopsToExit:0 };
+let confirmed = services.confirmStopProgress(beforeStop, mistakenExit, null, 1000);
+assert.equal(confirmed.progress.stopsToExit, 2);
+confirmed = services.confirmStopProgress(beforeStop, mistakenExit, confirmed.pending, 7000);
+assert.equal(confirmed.progress.stopsToExit, 0);
+let corrected = services.confirmStopProgress(mistakenExit, beforeStop, null, 8000);
+corrected = services.confirmStopProgress(mistakenExit, beforeStop, corrected.pending, 14000);
+assert.equal(corrected.progress.stopsToExit, 2);
 assert.equal(services.canMakeTransfer(180, 3600, 3900), true);
 assert.equal(services.canMakeTransfer(181, 3600, 3900), false);
 assert.equal(services.canMakeTransfer(120, 90000, 90300), true);
