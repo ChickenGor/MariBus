@@ -7335,6 +7335,26 @@
             return { kind:'ride', kicker:getOffNow ? 'Get off now' : approachingExit ? 'Your stop is next' : 'On board', title:getOffNow ? destination : nextStation ? `Next: ${nextStation}` : `Get off at ${destination}`, meta:`${routeName}${step.transit?.num_stops ? ` · ${step.transit.num_stops} stops` : ''}${step.transit?.arrival_time?.text ? ` · arrive ${step.transit.arrival_time.text}` : ''}`, action:getOffNow ? 'I got off' : 'Get off / Continue' };
         }
 
+        async function validateGuidedVehicleTrip(vehicle, session, step) {
+            const key = `${vehicle.sourceAgency}:${vehicle.routeId}:${vehicle.tripId}`;
+            session.vehicleTrips ||= new Map();
+            if (session.vehicleTrips.has(key) || !vehicle.sourceAgency || !vehicle.routeId || !vehicle.tripId) return;
+            const record = { valid:false, stops:[] };
+            session.vehicleTrips.set(key, record);
+            try {
+                const params = new URLSearchParams({ agency:vehicle.sourceAgency, trip_id:vehicle.tripId });
+                const result = await cachedApiJson(`${API_BASE}/api/routes/${encodeURIComponent(vehicle.routeId)}?${params}`);
+                if (!result.success || result.data?.trip?.trip_id !== vehicle.tripId) throw new Error('Trip could not be verified');
+                record.stops = result.data.stops || [];
+                const board = guidedStopIndex(record.stops, step.transit.departure_stop);
+                const exit = guidedStopIndex(record.stops, step.transit.arrival_stop, board + 1);
+                record.valid = board >= 0 && exit > board;
+                if (guidedJourney === session && session.steps[session.stageIndex] === step) updateGuidedLiveStatus();
+            } catch (error) {
+                session.vehicleTrips.delete(key);
+            }
+        }
+
         function guidedLiveBusEstimate() {
             if (!guidedJourney) return null;
             const transitStep = guidedJourney.steps.slice(guidedJourney.stageIndex).find(step => step.travel_mode === google.maps.TravelMode.TRANSIT);
@@ -7345,6 +7365,15 @@
             if (!routeName || !boardPoint) return { routeName:routeName || 'Bus', station };
             const estimates = Object.values(busLiveDataDict)
                 .filter(vehicle => String(vehicle.routeShortName || '').trim().toUpperCase() === routeName)
+                .filter(vehicle => {
+                    const key = `${vehicle.sourceAgency}:${vehicle.routeId}:${vehicle.tripId}`;
+                    if (guidedJourney.boardedStageIndex === guidedJourney.stageIndex) {
+                        const locked = guidedJourney.boardedVehicle;
+                        return Boolean(locked && locked.vehicleId === vehicle.vehicleId && locked.key === key);
+                    }
+                    void validateGuidedVehicleTrip(vehicle, guidedJourney, transitStep);
+                    return guidedJourney.vehicleTrips?.get(key)?.valid === true;
+                })
                 .map(vehicle => {
                     const distance = distanceMetres({ lat:vehicle.latitude, lng:vehicle.longitude }, boardPoint);
                     const speedMetresPerSecond = Math.max(4.5, Number(vehicle.speedKmh || 22) / 3.6);
@@ -7857,6 +7886,10 @@
             if (!guidedJourney) return;
             const step = guidedJourney.steps[guidedJourney.stageIndex];
             if (step?.travel_mode === google.maps.TravelMode.TRANSIT && guidedJourney.boardedStageIndex !== guidedJourney.stageIndex) {
+                const candidate = guidedLiveBusEstimate()?.closest?.vehicle;
+                const rider = guidedJourneyLastPosition;
+                const nearby = candidate && rider && guidedDistanceMetres(rider, { lat:candidate.latitude, lng:candidate.longitude }) <= 150;
+                guidedJourney.boardedVehicle = nearby ? { vehicleId:candidate.vehicleId, key:`${candidate.sourceAgency}:${candidate.routeId}:${candidate.tripId}` } : null;
                 setGuidedJourneyState(GUIDED_JOURNEY_STATE.BOARDING);
                 guidedJourney.boardedStageIndex = guidedJourney.stageIndex;
                 setGuidedJourneyState(GUIDED_JOURNEY_STATE.ON_BUS);
@@ -7864,6 +7897,8 @@
             } else {
                 guidedJourney.stageIndex += 1;
                 guidedJourney.boardedStageIndex = null;
+                guidedJourney.boardedVehicle = null;
+                guidedJourney.vehicleTrips = new Map();
                 guidedJourney.deviceRideProgress = null;
                 guidedJourney.liveRideProgress = null;
                 guidedJourney.liveStops = [];
