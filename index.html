@@ -6051,6 +6051,7 @@
         }
 
         let onboardSearch = null;
+        let onboardPlanRevision = 0;
         async function openOnboardSearch() {
             onboardSearch = { agency:document.getElementById('agency-select').value };
             openTransitPanel('Already on board', 'Choose the operator in the main menu, then confirm your line and direction.', `<label>Bus or train line<input id="onboard-line" placeholder="e.g. SPL or 600" autocomplete="off"></label><button type="button" class="route-action" onclick="findOnboardService()">Find service</button><div id="onboard-choices" role="status"></div>`);
@@ -6105,19 +6106,49 @@
         }
 
         async function planOnboardJourney(session, destination) {
+            const revision = ++onboardPlanRevision;
+            const current = () => revision === onboardPlanRevision && journeySelection.from?.onboard === session && journeySelection.to?.place === destination;
             openTransitPanel('Calculating your arrival', 'Estimated using the selected service timetable', '<p role="status">Comparing stops ahead and onward connections…</p>');
+            try {
+                const fix = await new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy:true, maximumAge:5000, timeout:10000 }));
+                if (!current()) return;
+                if (fix.coords.accuracy <= 35) session.position = { lat:fix.coords.latitude, lng:fix.coords.longitude };
+            } catch { /* Retain the rider-confirmed stop if GPS cannot be refreshed. */ }
+            if (!current()) return;
             const stops = session.route.stops;
             const origin = stops[session.stopIndex];
             const startSeconds = gtfsClientSeconds(origin.departure_time || origin.arrival_time);
+            const nextStop = stops[session.stopIndex + 1];
+            const live = Object.values(busLiveDataDict).filter(vehicle => vehicle.sourceAgency === session.agency
+                && vehicle.tripId === session.route.trip.trip_id && vehicle.routeId === session.route.route.route_id
+                && window.MariBusTransitServices.isFreshVehicle(vehicle.timestamp)
+                && guidedDistanceMetres(session.position, { lat:vehicle.latitude, lng:vehicle.longitude }) <= 100);
+            const position = live.length === 1 ? { lat:live[0].latitude, lng:live[0].longitude } : session.position;
+            const segment = [scheduledStopPoint(origin), scheduledStopPoint(nextStop)].filter(Boolean);
+            const projection = nearestGuidedPathPoint(position, segment);
+            const segmentLength = segment.length === 2 ? guidedDistanceMetres(segment[0], segment[1]) : 0;
+            const fraction = projection && projection.distance <= 80 && segmentLength > 0
+                ? Math.min(1, guidedDistanceMetres(segment[0], projection) / segmentLength) : 0;
+            const segmentSeconds = gtfsClientSeconds(nextStop?.arrival_time) - startSeconds;
+            const elapsed = Number.isFinite(segmentSeconds) && segmentSeconds >= 0 ? fraction * segmentSeconds : 0;
+            const plannedAt = Date.now();
             const ahead = stops.slice(session.stopIndex + 1).map((stop, index) => ({ stop, index:session.stopIndex + index + 1 }));
             ahead.sort((a, b) => guidedDistanceMetres(scheduledStopPoint(a.stop), destination) - guidedDistanceMetres(scheduledStopPoint(b.stop), destination));
+            const selected = new Map(ahead.slice(0, 6).map(item => [item.index, item]));
+            for (let sample = 0; sample < 6 && ahead.length; sample++) {
+                const index = session.stopIndex + 1 + Math.round(sample * (ahead.length - 1) / 5);
+                selected.set(index, { stop:stops[index], index });
+            }
             const candidates = [];
-            for (const { stop, index } of ahead.slice(0, 4)) {
-                const rideSeconds = gtfsClientSeconds(stop.arrival_time) - startSeconds;
+            const queue = [...selected.values()];
+            const worker = async () => {
+            while (queue.length && current()) {
+                const { stop, index } = queue.shift();
+                const rideSeconds = Math.max(0, gtfsClientSeconds(stop.arrival_time) - startSeconds - elapsed);
                 if (!Number.isFinite(rideSeconds) || rideSeconds < 0) continue;
                 const point = scheduledStopPoint(stop);
-                const arrival = new Date(Date.now() + rideSeconds * 1000);
-                const walking = await requestGoogleWalkingJourney(point, destination);
+                const arrival = new Date(plannedAt + rideSeconds * 1000);
+                const walking = await requestGoogleWalkingJourney(point, destination).catch(() => null);
                 const transit = await new Promise(resolve => new RoutesApiService().route({ origin:point, destination, travelMode:google.maps.TravelMode.TRANSIT, transitOptions:{ departureTime:arrival } }, (response, status) => resolve(status === google.maps.DirectionsStatus.OK ? response?.routes?.[0] : null)));
                 for (const tail of [walking, transit].filter(Boolean)) {
                     const tailLeg = tail.legs?.[0];
@@ -6126,14 +6157,16 @@
                     candidates.push({ stop, seconds, rideSeconds, tail, index });
                 }
             }
-            if (journeySelection.from?.onboard !== session || journeySelection.to?.place !== destination) return;
+            };
+            await Promise.all([worker(), worker(), worker()]);
+            if (!current()) return;
             candidates.sort((a, b) => a.seconds - b.seconds);
             const best = candidates[0];
             if (!best) return openTransitPanel('ETA unavailable', '', '<p>Could not calculate an onward journey for this service.</p>');
-            const stopPath = stops.slice(session.stopIndex, best.index + 1).map(scheduledStopPoint);
+            const stopPath = [position, ...stops.slice(session.stopIndex + 1, best.index + 1).map(scheduledStopPoint)];
             const path = stopPath.map(point => new google.maps.LatLng(point.lat, point.lng));
             const ride = { travel_mode:google.maps.TravelMode.TRANSIT, path, start_location:path[0], end_location:path.at(-1), duration:{ value:best.rideSeconds }, transit:{ line:{ short_name:session.route.route.route_short_name, color:safeRouteColor(session.route.route.route_color), vehicle:{ type:session.agency === 'rapid-rail-kl' ? 'METRO_RAIL' : 'BUS' } }, headsign:session.route.trip.trip_headsign, departure_stop:{ name:origin.stop_name, location:path[0] }, arrival_stop:{ name:best.stop.stop_name, location:path.at(-1) }, num_stops:best.index - session.stopIndex } };
-            const arrival = new Date(Date.now() + best.seconds * 1000);
+            const arrival = new Date(plannedAt + best.seconds * 1000);
             const route = { alreadyOnboard:true, overview_path:[...path, ...(best.tail.overview_path || [])], legs:[{ duration:{ value:best.seconds, text:formatJourneyDuration(best.seconds / 60) }, arrival_time:{ value:arrival, text:`${formatGuidedArrivalTime(best.seconds / 60)} estimated` }, steps:[ride, ...best.tail.legs[0].steps] }] };
             const response = { routes:[route] };
             window.__mariBusGoogleTransitResponse = response;
