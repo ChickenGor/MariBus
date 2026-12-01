@@ -7365,6 +7365,7 @@
             if (!routeName || !boardPoint) return { routeName:routeName || 'Bus', station };
             const estimates = Object.values(busLiveDataDict)
                 .filter(vehicle => String(vehicle.routeShortName || '').trim().toUpperCase() === routeName)
+                .filter(vehicle => window.MariBusTransitServices.isFreshVehicle(vehicle.timestamp))
                 .filter(vehicle => {
                     const key = `${vehicle.sourceAgency}:${vehicle.routeId}:${vehicle.tripId}`;
                     if (guidedJourney.boardedStageIndex === guidedJourney.stageIndex) {
@@ -7427,7 +7428,7 @@
             const segmentProgress = nextIndex === currentIndex ? 1 : Math.max(0, Math.min(1, currentDistance / Math.max(1, currentDistance + nextDistance)));
             return {
                 stationIndex:currentIndex,
-                stations:stops.map(stop => ({ name:readableStopName(stop.stop_name), code:stop.stop_code || '' })),
+                stations:stops.map(stop => ({ ...scheduledStopPoint(stop), name:readableStopName(stop.stop_name), code:stop.stop_code || '' })),
                 nextName:readableStopName(stops[nextIndex]?.stop_name),
                 previous:stops[previousIndex]?.stop_name || 'Previous',
                 current:stops[currentIndex]?.stop_name || 'Current stop',
@@ -7440,6 +7441,17 @@
 
         function updateGuidedLiveStatus() {
             const estimate = guidedLiveBusEstimate();
+            if (guidedJourney?.liveRideProgress && !estimate?.closest) {
+                if (!guidedJourney.deviceRideProgress) guidedJourney.deviceRideProgress = guidedJourney.liveRideProgress;
+                const step = guidedJourney.steps[guidedJourney.stageIndex];
+                step.railStops = guidedJourney.liveRideProgress.stations;
+                step.railProgressPath = Array.from(step.path || []).map(googleStepPoint).filter(Boolean);
+                step.railStationPositions = step.railStops.map(stop => closestWalkingPathIndex(step.railProgressPath, stop));
+                guidedJourney.liveRideProgress = null;
+                guidedJourney.liveTrackingLost = true;
+                renderGuidedJourney();
+                return;
+            }
             const status = document.getElementById('guided-live-status');
             const title = document.getElementById('guided-live-title');
             const detail = document.getElementById('guided-live-detail');
@@ -7468,6 +7480,7 @@
                         const previous = guidedJourney.liveRideProgress;
                         if (previous && progress.stationIndex < previous.stationIndex) return;
                         guidedJourney.liveRideProgress = progress;
+                        guidedJourney.liveTrackingLost = false;
                         if (progress.stopsToExit === 0) setGuidedJourneyState(GUIDED_JOURNEY_STATE.GET_OFF_NOW);
                         else if (progress.stopsToExit === 1) setGuidedJourneyState(GUIDED_JOURNEY_STATE.APPROACHING_DESTINATION);
                         if (previous?.stationIndex !== progress.stationIndex) { renderGuidedJourney(); return; }
@@ -7523,7 +7536,7 @@
                 status.classList.remove('approaching');
                 title.textContent = `${estimate.routeName} live location unavailable`;
                 const scheduled = currentStep?.transit?.departure_time?.text;
-                detail.textContent = scheduled ? `Scheduled departure: ${scheduled}` : `Check the timetable for ${estimate.station}`;
+                detail.textContent = onboard ? (guidedJourneyLastPosition && Date.now() - guidedJourneyLastPosition.timestamp < 30000 ? 'Using your phone location · GPS estimate' : 'Waiting for a fresh location update') : scheduled ? `Scheduled departure: ${scheduled}` : `Check the timetable for ${estimate.station}`;
             }
         }
 
@@ -7856,6 +7869,7 @@
             stopGuidedJourney(false);
             const destinationPlace = journeySelection.to?.place;
             guidedJourney = { routeIndex:Number(routeIndex), leg:route.legs?.[0] || null, steps, stageIndex:0, state:null, stateChangedAt:Date.now(), boardedStageIndex:null, alerted:new Set(), destinationName:destinationPlace?.name || 'your destination', liveStopKey:'', liveStops:[], deviceRideProgress:null, offRouteSamples:0, lastRerouteAt:0, approachInitialMinutes:null };
+            guidedJourney.freshnessTimer = setInterval(updateGuidedLiveStatus, 5000);
             guidedJourneyFollowMode = true;
             // Follow the rider's direction of travel.
             guidedJourneyHeadingMode = 'route';
@@ -7991,6 +8005,7 @@
         }
 
         function stopGuidedJourney(resetCamera = true) {
+            if (guidedJourney?.freshnessTimer) clearInterval(guidedJourney.freshnessTimer);
             if (guidedJourneyWatchId !== null) navigator.geolocation?.clearWatch?.(guidedJourneyWatchId);
             if (guidedJourneyMarkerFrame) cancelAnimationFrame(guidedJourneyMarkerFrame);
             guidedJourneyWatchId = null;

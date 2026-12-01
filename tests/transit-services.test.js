@@ -15,4 +15,12 @@ assert.equal(services.adviseLeaveNow({ walkingSeconds:600, busMinutes:NaN }).ton
 assert.equal(services.occupancy('MANY_SEATS_AVAILABLE').label, 'Seats available');
 assert.equal(services.occupancy('UNSUPPORTED_VALUE'), null);
 
+const observed = 1800000000000;
+assert.equal(services.isFreshVehicle(observed / 1000, observed + 89999), true);
+assert.equal(services.isFreshVehicle(observed, observed + 90001), false);
+assert.equal(services.isFreshVehicle(new Date(observed).toISOString(), observed), true);
+assert.equal(services.isFreshVehicle(null, observed), false);
+assert.equal(services.isFreshVehicle('invalid', observed), false);
+assert.equal(services.isFreshVehicle(observed + 60000, observed), false);
+
 console.log('Transit service tests passed');

@@ -53,5 +53,11 @@
     }
   }
 
-  window.MariBusTransitServices=Object.freeze({JourneyState,formatDuration,adviseLeaveNow,occupancy,StaticApiCache});
+  function isFreshVehicle(timestamp, now = Date.now()) {
+    const numeric = Number(timestamp);
+    const observed = numeric > 0 ? (numeric < 1e12 ? numeric * 1000 : numeric) : Date.parse(timestamp);
+    return Number.isFinite(observed) && now - observed >= -30000 && now - observed <= 90000;
+  }
+
+  window.MariBusTransitServices=Object.freeze({JourneyState,formatDuration,adviseLeaveNow,occupancy,StaticApiCache,isFreshVehicle});
 })();
