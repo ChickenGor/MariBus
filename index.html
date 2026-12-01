@@ -6191,7 +6191,7 @@
 
         function gtfsClientSeconds(value) {
             const parts = String(value || '').split(':').map(Number);
-            return parts.length === 3 ? parts[0] * 3600 + parts[1] * 60 + parts[2] : NaN;
+            return parts.length >= 2 && parts.length <= 3 ? parts[0] * 3600 + parts[1] * 60 + (parts[2] || 0) : NaN;
         }
 
         async function planJourney() {
@@ -6347,7 +6347,7 @@
                 const seconds = Number(leg.duration?.value);
                 const timeSeconds = value => {
                     const parts = String(value || '').split(':').map(Number);
-                    return parts.length === 3 ? parts[0] * 3600 + parts[1] * 60 + parts[2] : NaN;
+                    return parts.length >= 2 && parts.length <= 3 ? parts[0] * 3600 + parts[1] * 60 + (parts[2] || 0) : NaN;
                 };
                 const arrives = timeSeconds(journey.legs[0].arrival_time);
                 const departs = timeSeconds(journey.legs[1].departure_time);

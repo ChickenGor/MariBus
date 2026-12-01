@@ -1,5 +1,6 @@
 import os
 import tempfile
+import sqlite3
 import unittest
 from unittest.mock import patch, MagicMock
 from datetime import datetime, date
@@ -8,6 +9,28 @@ import app as maribus
 
 
 class MariBusApiTests(unittest.TestCase):
+    def test_journey_rows_cross_service_dates_without_reusing_calendar(self):
+        connection = sqlite3.connect(':memory:')
+        connection.row_factory = sqlite3.Row
+        self.addCleanup(connection.close)
+        connection.execute('CREATE TABLE trips (trip_id TEXT, service_id TEXT, departure_time TEXT, arrival_time TEXT)')
+        connection.executemany('INSERT INTO trips VALUES (?, ?, ?, ?)', [
+            ('late', 'today', '23:55:00', '24:15:00'),
+            ('early', 'tomorrow', '00:20:00', '00:40:00'),
+            ('wrong-calendar', 'today', '00:25:00', '00:45:00'),
+            ('extended', 'yesterday', '24:20:00', '24:40:00'),
+        ])
+        day = date(2026, 12, 1)
+        calendars = {day: {'today'}, day + maribus.timedelta(days=1): {'tomorrow'}, day - maribus.timedelta(days=1): {'yesterday'}}
+        sql = 'SELECT * FROM trips t WHERE t.service_id IN (?,?,?) AND t.departure_time BETWEEN ? AND ?'
+        services = ['today', 'tomorrow', 'yesterday']
+        with patch.object(maribus, 'active_service_ids', side_effect=lambda connection, agency, day: calendars[day]):
+            rows = maribus.service_day_journey_rows(connection, sql, [*services, '23:50:00', '28:50:00'], 'test', day, services)
+            early = maribus.service_day_journey_rows(connection, sql, [*services, '00:10:00', '05:10:00'], 'test', day, services)
+        self.assertEqual({row['trip_id'] for row in rows}, {'late', 'early'})
+        self.assertEqual(next(row for row in rows if row['trip_id'] == 'early')['departure_time'], '24:20:00')
+        self.assertIn('extended', {row['trip_id'] for row in early})
+
     def test_arrivals_use_each_service_calendar_and_previous_day_extended_time(self):
         now = datetime(2026, 12, 1, 0, 10, tzinfo=maribus.MALAYSIA_TIME)
         rows = [

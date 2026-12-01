@@ -901,7 +901,6 @@ def active_service_ids(connection, agency, service_date):
 
 
 def format_gtfs_seconds(seconds):
-    seconds %= 24 * 3600
     return f"{seconds // 3600:02d}:{(seconds % 3600) // 60:02d}"
 
 
@@ -929,14 +928,45 @@ def nearby_stops(connection, agency, latitude, longitude, limit=6, radius_km=5):
     return results[:limit]
 
 
-def one_transfer_journeys(connection, agency, origin_map, destination_map, active_services, requested_seconds):
+def service_day_journey_rows(connection, sql, params, agency, service_date, active_services):
+    """Read trips from adjacent calendars on the requested day's clock."""
+    rows = []
+    prefix = params[:-(len(active_services) + 2)]
+    start = gtfs_seconds(params[-2])
+    end = gtfs_seconds(params[-1])
+    marks = ",".join("?" for _ in active_services)
+    for offset in (-1, 0, 1):
+        day = service_date + timedelta(days=offset)
+        services = active_service_ids(connection, agency, day)
+        if not services:
+            continue
+        shifted_start = max(0, start - offset * 86400)
+        shifted_end = end - offset * 86400
+        if shifted_end < shifted_start:
+            continue
+        query = sql.replace(f"t.service_id IN ({marks})", f"t.service_id IN ({','.join('?' for _ in services)})")
+        def clock(seconds):
+            return f"{seconds // 3600:02d}:{(seconds % 3600) // 60:02d}:{seconds % 60:02d}"
+        parameters = [*prefix, *services, clock(shifted_start), clock(shifted_end)]
+        for row in connection.execute(query, parameters).fetchall():
+            item = dict(row)
+            for key in ("departure_time", "arrival_time"):
+                seconds = gtfs_seconds(item.get(key))
+                if seconds is not None:
+                    item[key] = clock(seconds + offset * 86400)
+            item["service_date"] = day.isoformat()
+            rows.append(item)
+    return rows
+
+
+def one_transfer_journeys(connection, agency, origin_map, destination_map, active_services, requested_seconds, service_date):
     """Find practical same-stop transfers without requiring a separate routing server."""
     window_start = f"{requested_seconds // 3600:02d}:{(requested_seconds % 3600) // 60:02d}:00"
     window_end_seconds = requested_seconds + 5 * 3600
     window_end = f"{window_end_seconds // 3600:02d}:{(window_end_seconds % 3600) // 60:02d}:59"
     origin_marks = ",".join("?" for _ in origin_map)
     service_marks = ",".join("?" for _ in active_services)
-    first_rows = connection.execute(
+    first_rows = service_day_journey_rows(connection,
         f"""SELECT board.stop_id AS origin_stop_id, alight.stop_id AS transfer_stop_id,
                    board.departure_time, alight.arrival_time, t.trip_id, t.trip_headsign, t.direction_id,
                    r.route_id, r.route_short_name, r.route_long_name, r.route_color
@@ -949,7 +979,8 @@ def one_transfer_journeys(connection, agency, origin_map, destination_map, activ
               AND t.service_id IN ({service_marks})
               AND board.departure_time BETWEEN ? AND ?""",
         [agency, *origin_map, *active_services, window_start, window_end],
-    ).fetchall()
+        agency, service_date, active_services,
+    )
     first_candidates = []
     for row in first_rows:
         departure = gtfs_seconds(row["departure_time"])
@@ -1002,7 +1033,7 @@ def one_transfer_journeys(connection, agency, origin_map, destination_map, activ
     for offset in range(0, len(second_board_ids), 700):
         transfer_chunk = second_board_ids[offset:offset + 700]
         transfer_marks = ",".join("?" for _ in transfer_chunk)
-        second_rows.extend(connection.execute(
+        second_rows.extend(service_day_journey_rows(connection,
             f"""SELECT board.stop_id AS transfer_stop_id, alight.stop_id AS destination_stop_id,
                        board.departure_time, alight.arrival_time, t.trip_id, t.trip_headsign, t.direction_id,
                        r.route_id, r.route_short_name, r.route_long_name, r.route_color,
@@ -1017,7 +1048,8 @@ def one_transfer_journeys(connection, agency, origin_map, destination_map, activ
                   AND alight.stop_id IN ({destination_marks}) AND t.service_id IN ({service_marks})
                   AND board.departure_time BETWEEN ? AND ?""",
             [agency, *transfer_chunk, *destination_map, *active_services, window_start, window_end],
-        ).fetchall())
+            agency, service_date, active_services,
+        ))
 
     seconds_by_transfer = {}
     for row in second_rows:
@@ -1433,12 +1465,12 @@ def plan_journey():
         if len(stop_rows) != 2:
             return jsonify({"success": False, "error": "One or both stops were not found"}), 404
         stop_names = {row["stop_id"]: row["stop_name"] for row in stop_rows}
-        active_services = active_service_ids(connection, agency, service_date)
+        active_services = set().union(*(active_service_ids(connection, agency, service_date + timedelta(days=offset)) for offset in (-1, 0, 1)))
         if not active_services:
             return jsonify({"success": True, "data": [], "notice": "No scheduled service on this date"})
 
         placeholders = ",".join("?" for _ in active_services)
-        rows = connection.execute(
+        rows = service_day_journey_rows(connection,
             f"""SELECT t.trip_id, t.service_id, t.trip_headsign, t.direction_id,
                        r.route_id, r.route_short_name, r.route_long_name, r.route_color,
                        origin.departure_time, origin.stop_sequence AS origin_sequence,
@@ -1453,7 +1485,8 @@ def plan_journey():
                     AND t.service_id IN ({placeholders})
                     AND origin.departure_time BETWEEN ? AND ?""",
             [agency, from_stop, to_stop, *active_services, window_start, window_end],
-        ).fetchall()
+            agency, service_date, active_services,
+        )
 
     journeys = []
     seen = set()
@@ -1471,6 +1504,7 @@ def plan_journey():
         seen.add(signature)
         journeys.append({
             "trip_id": row["trip_id"],
+            "service_date": row["service_date"],
             "route_id": row["route_id"],
             "route_short_name": row["route_short_name"] or "Route",
             "route_long_name": row["route_long_name"] or "",
@@ -1551,7 +1585,7 @@ def plan_nearby_journey():
             return jsonify({"success": True, "data": [], "notice": "No selected-operator stops were found within 5 km of the starting point"})
         if not destinations:
             return jsonify({"success": True, "data": [], "notice": "No selected-operator stops were found within 5 km of the destination"})
-        active_services = active_service_ids(connection, agency, service_date)
+        active_services = set().union(*(active_service_ids(connection, agency, service_date + timedelta(days=offset)) for offset in (-1, 0, 1)))
         if not active_services:
             return jsonify({"success": True, "data": [], "notice": "No scheduled service on this date"})
         origin_map = {item["stop_id"]: item for item in origins}
@@ -1559,7 +1593,7 @@ def plan_nearby_journey():
         origin_marks = ",".join("?" for _ in origins)
         destination_marks = ",".join("?" for _ in destinations)
         service_marks = ",".join("?" for _ in active_services)
-        rows = connection.execute(
+        rows = service_day_journey_rows(connection,
             f"""SELECT origin.stop_id AS origin_stop_id, destination.stop_id AS destination_stop_id,
                        origin.departure_time, destination.arrival_time,
                        CAST(destination.stop_sequence AS INTEGER) - CAST(origin.stop_sequence AS INTEGER) AS stop_count,
@@ -1575,11 +1609,12 @@ def plan_nearby_journey():
                   AND destination.stop_id IN ({destination_marks}) AND t.service_id IN ({service_marks})
                   AND origin.departure_time BETWEEN ? AND ?""",
             [agency, *origin_map, *destination_map, *active_services, window_start, window_end],
-        ).fetchall()
+            agency, service_date, active_services,
+        )
         transfer_origin_map = {item["stop_id"]: item for item in origins[:6]}
         transfer_destination_map = {item["stop_id"]: item for item in destinations[:6]}
         transfer_results = [] if time_mode == "arrive_by" else one_transfer_journeys(
-            connection, agency, transfer_origin_map, transfer_destination_map, active_services, requested_seconds
+            connection, agency, transfer_origin_map, transfer_destination_map, active_services, requested_seconds, service_date
         )
 
     journeys, seen = [], set()
