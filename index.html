@@ -7594,7 +7594,6 @@
                 ? Math.max(1, Math.ceil((arrivalDate.getTime() - Date.now()) / 60000))
                 : null;
             const remainingText = guidedJourney.connectionWarning ? 'Arrival being updated' : remainingMinutes ? `${formatGuidedDuration(remainingMinutes)} remaining` : (leg?.duration?.text || 'In progress');
-            const needsStageAction = details.kind !== 'walk';
             const alertPreference = getOffAlertPreference();
             document.getElementById('panel-content').innerHTML = `<div class="guided-nav-card ${rideStep ? 'has-alert-control' : ''}">
                 <div class="guided-nav-route"><div class="guided-nav-route-steps" aria-label="Journey progress">${routeSteps}</div><button class="guided-nav-close" type="button" onclick="backFromGuidedJourney()" aria-label="Back to journey details">&times;</button></div>
@@ -7602,7 +7601,7 @@
                 ${guidedJourney.connectionWarning ? `<p role="status">${escapeHtml(guidedJourney.connectionWarning)}</p>` : ''}
                 ${rideStep ? guidedAlertControlHtml(alertPreference) : ''}
                 ${showTopStations ? '' : stationProgress}
-                ${needsStageAction ? `<button class="guided-nav-stage-action" type="button" onclick="advanceGuidedJourney()">${escapeHtml(details.action)}</button>` : ''}
+                <button class="guided-nav-stage-action" type="button" onclick="advanceGuidedJourney()">${escapeHtml(details.action)}</button>
                 <div class="guided-nav-footer">
                     <button class="guided-nav-end" type="button" onclick="confirmEndGuidedJourney()">End</button>
                     <span></span>
@@ -7737,6 +7736,7 @@
                 const [walk] = mergeGuidedWalkingSteps(route?.legs?.[0]?.steps || []);
                 if (!walk || walk.path.length < 2) return;
                 session.steps[stage] = { ...walk, end_location:step.end_location || walk.path.at(-1) };
+                session.walkArrival = null;
                 session.offRouteSamples = 0;
                 const segment = guidedRouteSegments.find(item => item.stepIndex === stage);
                 if (segment) {
@@ -7905,10 +7905,22 @@
                 if (guidedJourney.offRouteSamples >= 2) void rerouteGuidedJourney(courseFix);
             }
             const step = guidedJourney.steps[guidedJourney.stageIndex];
-            if (step?.travel_mode === google.maps.TravelMode.WALKING && guidedDistanceMetres(next, googleStepPoint(step.end_location)) < 45) {
-                guidedJourney.stageIndex += 1;
-                guidedJourney.offRouteSamples = 0;
-                renderGuidedJourney();
+            if (step?.travel_mode === google.maps.TravelMode.WALKING) {
+                const projection = nearestGuidedPathPoint(courseFix, step.path);
+                const remaining = projection ? pathDistance([projection, ...step.path.slice(projection.nextIndex).map(googleStepPoint)].filter(Boolean)) : Infinity;
+                const candidate = window.MariBusTransitServices.walkingArrivalCandidate({
+                    accuracy:next.accuracy,
+                    endpointDistance:guidedDistanceMetres(courseFix, googleStepPoint(step.end_location)),
+                    pathDistance:projection?.distance, remainingDistance:remaining,
+                });
+                const previous = guidedJourney.walkArrival;
+                guidedJourney.walkArrival = candidate ? (previous?.stage === guidedJourney.stageIndex ? previous : { stage:guidedJourney.stageIndex, since:next.timestamp, count:0 }) : null;
+                const arrival = guidedJourney.walkArrival;
+                if (arrival && next.timestamp > (arrival.lastTimestamp || 0)) {
+                    arrival.count += 1;
+                    arrival.lastTimestamp = next.timestamp;
+                    if (arrival.count >= 3 && next.timestamp - arrival.since >= 5000) advanceGuidedJourney();
+                }
             }
         }
 
@@ -7964,6 +7976,7 @@
                 void loadGuidedRailStops(step);
             } else {
                 guidedJourney.stageIndex += 1;
+                guidedJourney.walkArrival = null;
                 guidedJourney.boardedStageIndex = null;
                 guidedJourney.boardedVehicle = null;
                 guidedJourney.vehicleTrips = new Map();

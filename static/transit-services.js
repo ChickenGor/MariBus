@@ -53,6 +53,12 @@
     }
   }
 
+  function walkingArrivalCandidate({ accuracy, endpointDistance, pathDistance, remainingDistance }) {
+    return [accuracy, endpointDistance, pathDistance, remainingDistance].every(Number.isFinite)
+      && accuracy >= 0 && accuracy <= 15 && endpointDistance <= 15
+      && pathDistance <= 12 && remainingDistance <= 20;
+  }
+
   function canReachDeparture(walkingSeconds, departureMs, now = Date.now()) {
     if (!Number.isFinite(departureMs) || !Number.isFinite(walkingSeconds)) return null;
     return now + (walkingSeconds + 60) * 1000 <= departureMs;
@@ -64,5 +70,5 @@
     return Number.isFinite(observed) && now - observed >= -30000 && now - observed <= 90000;
   }
 
-  window.MariBusTransitServices=Object.freeze({JourneyState,formatDuration,adviseLeaveNow,occupancy,StaticApiCache,isFreshVehicle,canReachDeparture});
+  window.MariBusTransitServices=Object.freeze({JourneyState,formatDuration,adviseLeaveNow,occupancy,StaticApiCache,isFreshVehicle,canReachDeparture,walkingArrivalCandidate});
 })();
