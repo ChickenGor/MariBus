@@ -7590,15 +7590,16 @@
             const leg = guidedJourney.leg;
             const arrivalTime = leg?.arrival_time?.text || '';
             const arrivalDate = leg?.arrival_time?.value;
-            const remainingMinutes = arrivalDate?.getTime
+            const remainingMinutes = !guidedJourney.connectionWarning && arrivalDate?.getTime
                 ? Math.max(1, Math.ceil((arrivalDate.getTime() - Date.now()) / 60000))
                 : null;
-            const remainingText = remainingMinutes ? `${formatGuidedDuration(remainingMinutes)} remaining` : (leg?.duration?.text || 'In progress');
+            const remainingText = guidedJourney.connectionWarning ? 'Arrival being updated' : remainingMinutes ? `${formatGuidedDuration(remainingMinutes)} remaining` : (leg?.duration?.text || 'In progress');
             const needsStageAction = details.kind !== 'walk';
             const alertPreference = getOffAlertPreference();
             document.getElementById('panel-content').innerHTML = `<div class="guided-nav-card ${rideStep ? 'has-alert-control' : ''}">
                 <div class="guided-nav-route"><div class="guided-nav-route-steps" aria-label="Journey progress">${routeSteps}</div><button class="guided-nav-close" type="button" onclick="backFromGuidedJourney()" aria-label="Back to journey details">&times;</button></div>
                 <div class="guided-nav-current"><strong>${escapeHtml(details.title)}</strong><small>${escapeHtml(details.meta)}</small></div>
+                ${guidedJourney.connectionWarning ? `<p role="status">${escapeHtml(guidedJourney.connectionWarning)}</p>` : ''}
                 ${rideStep ? guidedAlertControlHtml(alertPreference) : ''}
                 ${showTopStations ? '' : stationProgress}
                 ${needsStageAction ? `<button class="guided-nav-stage-action" type="button" onclick="advanceGuidedJourney()">${escapeHtml(details.action)}</button>` : ''}
@@ -7749,11 +7750,64 @@
                 }
                 renderGuidedJourney();
                 showMenuNotice('Walking route updated');
+                await recheckGuidedConnection(session, stage, position, walk);
             } catch (error) {
                 console.warn('Guided journey reroute unavailable', error);
             } finally {
                 session.rerouteInFlight = false;
             }
+        }
+
+        async function recheckGuidedConnection(session, stage, position, walk) {
+            const nextRide = session.steps.slice(stage + 1).find(step => step.travel_mode === google.maps.TravelMode.TRANSIT);
+            const seconds = Number(walk.duration?.value);
+            if (!nextRide) {
+                const arrival = new Date(Date.now() + seconds * 1000);
+                session.leg = { ...session.leg, arrival_time:{ value:arrival, text:formatGuidedArrivalTime(seconds / 60) }, duration:walk.duration };
+                session.connectionWarning = '';
+                renderGuidedJourney();
+                return;
+            }
+            const departure = nextRide.transit?.departure_time?.value?.getTime?.();
+            const reachable = window.MariBusTransitServices.canReachDeparture(seconds, departure);
+            if (reachable === true) { session.connectionWarning = ''; renderGuidedJourney(); return; }
+            session.connectionWarning = reachable === false ? 'This departure may be missed. Checking another connection…' : 'Departure time unavailable. Checking another connection…';
+            renderGuidedJourney();
+            const destination = googleStepPoint(session.steps.at(-1)?.end_location);
+            if (!destination) return;
+            const response = await new Promise(resolve => new RoutesApiService().route({
+                origin:position, destination, travelMode:google.maps.TravelMode.TRANSIT,
+                transitOptions:{ departureTime:new Date() }, provideRouteAlternatives:true,
+            }, (result, status) => resolve(status === google.maps.DirectionsStatus.OK ? result : null)));
+            if (guidedJourney !== session || session.stageIndex !== stage) return;
+            const route = response?.routes?.find(candidate => {
+                const steps = candidate.legs?.[0]?.steps || [];
+                const firstRide = steps.findIndex(step => step.travel_mode === google.maps.TravelMode.TRANSIT);
+                if (firstRide < 0) return false;
+                const walkingSeconds = steps.slice(0, firstRide).reduce((sum, step) => sum + Number(step.duration?.value || 0), 0);
+                return window.MariBusTransitServices.canReachDeparture(walkingSeconds, steps[firstRide].transit?.departure_time?.value?.getTime?.()) === true;
+            });
+            if (!route) {
+                session.connectionWarning = 'Could not confirm another departure. Check the timetable before boarding.';
+                renderGuidedJourney();
+                return;
+            }
+            session.steps = mergeGuidedWalkingSteps(route.legs[0].steps);
+            session.leg = route.legs[0];
+            session.stageIndex = 0;
+            session.boardedStageIndex = null;
+            session.boardedVehicle = null;
+            session.liveRideProgress = null;
+            session.deviceRideProgress = null;
+            session.liveStops = [];
+            session.liveStopKey = '';
+            session.vehicleTrips = new Map();
+            session.connectionWarning = '';
+            session.routeIndex = 0;
+            window.__mariBusGoogleTransitResponse = { routes:[route] };
+            renderGoogleTransitRoute({ routes:[route] }, 0, true);
+            renderGuidedJourney();
+            showMenuNotice('Connection updated from your location');
         }
 
         function guidedJourneyBusMarkerIcon() {

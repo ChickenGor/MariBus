@@ -24,3 +24,6 @@ assert.equal(services.isFreshVehicle('invalid', observed), false);
 assert.equal(services.isFreshVehicle(observed + 60000, observed), false);
 
 console.log('Transit service tests passed');
+assert.equal(services.canReachDeparture(120, 180000, 0), true);
+assert.equal(services.canReachDeparture(121, 180000, 0), false);
+assert.equal(services.canReachDeparture(120, undefined, 0), null);
