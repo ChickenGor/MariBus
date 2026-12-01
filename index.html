@@ -6298,16 +6298,6 @@
                 const journeys = rankJourneyOptions(result.data);
                 const recommendedScheduledJourney = journeys[0];
                 const fastestScheduledJourney = [...result.data].sort((a, b) => Number(a.total_minutes || Infinity) - Number(b.total_minutes || Infinity))[0];
-                // Static GTFS is the local planner's baseline, but its
-                // published timetable can lag a service change. Do not make a
-                // rider wait a long time when Google Transit has a chance to
-                // supply a newer viable departure. Returning false lets the
-                // normal Google fallback compare that alternative.
-                const earliestStaticWait = Math.max(0, Math.min(...result.data.map(journey => Number(journey.wait_minutes || 0))));
-                if (earliestStaticWait >= 25) {
-                    console.info('Local timetable wait is too long; checking Google Transit fallback.', { earliestStaticWait });
-                    return false;
-                }
                 // A scheduled bus is not automatically the best journey. Compare
                 // its true door-to-door arrival time (including the wait) against
                 // a direct walk before recommending it.
@@ -6362,7 +6352,7 @@
                             <span class="journey-rank-label">MariBus schedule</span>
                             <div class="journey-option-head"><div class="journey-total">${escapeHtml(formatJourneyDuration(journey.total_minutes))}</div><div class="journey-main-time">Board ${escapeHtml(formatScheduleTime(journey.departure_time))} &rarr; arrive ${escapeHtml(formatScheduleTime(journey.arrival_time))}</div></div>
                             <div class="journey-steps">${walkMinutes ? `${journeyWalkLabel(`${walkMinutes} min`)}<span>&rsaquo;</span>` : ''}${routeBadges(journey)}</div>
-                            <div class="journey-quick-meta"><span>${waitMinutes ? `Wait ${waitMinutes} min` : `Board ${escapeHtml(formatScheduleTime(journey.departure_time))}`}</span><span>Ride ~${rideMinutes} min</span><span class="fare">${shuttle ? 'Free · Scheduled' : escapeHtml(compactFareLabel(journey.fare))}</span></div>
+                            <div class="journey-quick-meta"><span>${waitMinutes ? `${waitMinutes >= 25 ? 'Long wait' : 'Wait'} ${escapeHtml(formatJourneyDuration(waitMinutes))}` : `Board ${escapeHtml(formatScheduleTime(journey.departure_time))}`}</span><span>Ride ~${rideMinutes} min</span><span class="fare">${shuttle ? 'Free · Scheduled' : escapeHtml(compactFareLabel(journey.fare))}</span></div>
                             <div class="journey-board">${journey.wait_minutes ? `Leave now · wait about ${journey.wait_minutes} min<br>` : ''}Board at <strong>${escapeHtml(journey.from_stop.stop_name)}</strong><br>Exit at ${escapeHtml(journey.to_stop.stop_name)}</div>
                             ${peakTravelAdvisoryHtml(agency !== 'rapid-rail-kl' && agency !== 'ktmb')}
                             ${shuttle ? '' : localJourneyFareHtml(journey.fare)}
