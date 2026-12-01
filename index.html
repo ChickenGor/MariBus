@@ -6179,6 +6179,29 @@
             return compared.filter(Boolean);
         }
 
+        async function measureNearbyWalkingAccess(place, agency, leaving) {
+            const params = new URLSearchParams({ agency, lat:place.lat, lng:place.lng, radius_km:'5', limit:'24' });
+            const result = await cachedApiJson(`${API_BASE}/api/stops?${params}`);
+            const stops = [...(result.data || [])];
+            const measured = {};
+            const routes = new Map();
+            const worker = async () => {
+                while (stops.length) {
+                    const stop = stops.shift();
+                    const point = scheduledStopPoint(stop);
+                    if (!point) continue;
+                    const route = await requestGoogleWalkingJourney(leaving ? place : point, leaving ? point : place).catch(() => null);
+                    const seconds = route?.legs?.[0]?.duration?.value;
+                    if (Number.isFinite(seconds)) {
+                        measured[stop.stop_id] = seconds;
+                        routes.set(stop.stop_id, route);
+                    }
+                }
+            };
+            await Promise.all([worker(), worker(), worker()]);
+            return { measured, routes };
+        }
+
         async function tryNearbyStopJourneys() {
             const fromPlace = journeySelection.from.place;
             const toPlace = journeySelection.to.place;
@@ -6193,8 +6216,24 @@
             openTransitPanel('Finding the best route', `${fromPlace.name} → ${toPlace.name}`, '<p class="panel-message">Comparing nearby stops and services…</p>');
             setRouteLoading(true);
             try {
+                await waitForWalkingPathNetwork();
+                let access;
+                const shortcutNearby = availableWalkingPaths().some(path => (path.points || []).some(value => {
+                    const point = walkingPathPoint(value);
+                    return walkingPathDistance(point, fromPlace) <= 2500 || walkingPathDistance(point, toPlace) <= 2500;
+                }));
+                if (shortcutNearby) {
+                    access = await Promise.all([
+                        measureNearbyWalkingAccess(fromPlace, agency, true),
+                        measureNearbyWalkingAccess(toPlace, agency, false),
+                    ]);
+                    params.set('from_walk_seconds', JSON.stringify(access[0].measured));
+                    params.set('to_walk_seconds', JSON.stringify(access[1].measured));
+                }
+                if (journeySelection.from.place !== fromPlace || journeySelection.to.place !== toPlace) return true;
                 const response = await fetch(`${API_BASE}/api/journeys/nearby?${params}`);
                 const result = await response.json();
+                if (journeySelection.from.place !== fromPlace || journeySelection.to.place !== toPlace) return true;
                 if (!result.success) throw new Error(result.error);
                 if (!result.data.length) {
                     // Let Google Transit search the full regional network before
@@ -6204,7 +6243,12 @@
                     console.info('No local GTFS journey; checking Google Transit.', { notice:result.notice });
                     return false;
                 }
-                result.data = await compareShortcutBoardingStops(result.data, fromPlace, toPlace, timing);
+                if (access) {
+                    result.data.forEach(journey => {
+                        journey.boardingWalk = access[0].routes.get(journey.from_stop?.stop_id);
+                        journey.exitWalk = access[1].routes.get(journey.to_stop?.stop_id);
+                    });
+                } else result.data = await compareShortcutBoardingStops(result.data, fromPlace, toPlace, timing);
                 if (!result.data.length) return false;
                 const journeys = rankJourneyOptions(result.data);
                 const recommendedScheduledJourney = journeys[0];

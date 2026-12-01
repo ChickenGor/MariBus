@@ -1514,8 +1514,27 @@ def plan_nearby_journey():
         # city areas can have many closer stops from unrelated routes, which
         # previously pushed a valid through-route stop (for example A34) out
         # of the six-stop shortlist and produced an unnecessary transfer.
-        origins = nearby_stops(connection, agency, *coordinates["from"], limit=12)
-        destinations = nearby_stops(connection, agency, *coordinates["to"], limit=12)
+        def walking_candidates(endpoint):
+            stops = nearby_stops(connection, agency, *coordinates[endpoint], limit=100)
+            try:
+                access = json.loads(request.args.get(f"{endpoint}_walk_seconds", "{}"))
+            except (ValueError, TypeError):
+                access = {}
+            if not isinstance(access, dict):
+                access = {}
+            measured_stops = []
+            for stop in stops:
+                seconds = access.get(stop["stop_id"])
+                if isinstance(seconds, (int, float)) and not isinstance(seconds, bool) and math.isfinite(seconds) and 0 <= seconds <= 14400:
+                    stop["distance_m"] = max(stop["distance_m"], seconds * 1.3)
+                    measured_stops.append(stop)
+            if len(measured_stops) >= 12:
+                stops = measured_stops
+            stops.sort(key=lambda stop: stop["distance_m"])
+            return stops[:12]
+
+        origins = walking_candidates("from")
+        destinations = walking_candidates("to")
         if not origins:
             return jsonify({"success": True, "data": [], "notice": "No selected-operator stops were found within 5 km of the starting point"})
         if not destinations:
@@ -1547,15 +1566,7 @@ def plan_nearby_journey():
         ).fetchall()
         transfer_origin_map = {item["stop_id"]: item for item in origins[:6]}
         transfer_destination_map = {item["stop_id"]: item for item in destinations[:6]}
-        has_viable_direct = any(
-            (gtfs_seconds(row["departure_time"]) or -1) >= requested_seconds
-            and (gtfs_seconds(row["arrival_time"]) or -1) >= (gtfs_seconds(row["departure_time"]) or 0)
-            if time_mode == "depart_at" else
-            (gtfs_seconds(row["arrival_time"]) or 10**9) <= requested_seconds
-            and (gtfs_seconds(row["arrival_time"]) or -1) >= (gtfs_seconds(row["departure_time"]) or 0)
-            for row in rows
-        )
-        transfer_results = [] if time_mode == "arrive_by" or has_viable_direct else one_transfer_journeys(
+        transfer_results = [] if time_mode == "arrive_by" else one_transfer_journeys(
             connection, agency, transfer_origin_map, transfer_destination_map, active_services, requested_seconds
         )
 
