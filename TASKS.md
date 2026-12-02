@@ -7,13 +7,41 @@
 - Consolidated the guidance map controls and made End return to the route options.
 - Aligned both providers’ result buttons and walking icons and switched MariBus journey times to 12-hour display.
 - Removed route outlines from several selected-route and live bus drawing paths and guarded against late route results overwriting the selected map route.
+- Added GTFS snapshot validation, a routing regression catalogue, and separate OTP configuration. The SJ749 → LRT Perindustrian Puchong connection has a documented field check and signage wording.
+
+## Current progress · 2 Dec 2026
+
+**4 out of 10 tasks completed locally.** Completion below records implementation and focused checks. Deployment and field verification have their own tasks. The repository owner handles pushing and deployment.
+
+| # | Task | Status and remaining work |
+| --- | --- | --- |
+| 1 | Journeys across midnight | Implemented. Adjacent calendars, extended times, previous-evening arrival deadlines. Commits `6c1504a`, `7e479ae`. |
+| 2 | Complete browser flow | Partial. All 11 deployed smoke checks passed. Real search → details → GO → boarding → transfer → arrival and back navigation still need end-to-end checks. |
+| 3 | Phone guidance verification | Pending. GPS, heading, arrivals, intermediate stops, stale/live handoff. User will test while travelling. |
+| 4 | Transfer planning | Implemented within current search limits. Deadline searches and all 12 shortlisted stops at each end supported (`98d1656`). Actual returned transfer walks validated (`a60eff8`). Broader discovery remains an improvement. |
+| 5 | Onboard ETA and interchange comparison | Implemented. Route-shape progress and all downstream stops considered (`b042ae1`). ETA remains timetable-based and needs field checks. |
+| 6 | Saved shortcuts end to end | Pending. SJ02 pedestrian bridge and Alam Sutera LRT → Pusat Komuniti Pinggiran Bukit Jalil 2. Confirm saved-path connectivity, stop choice, geometry, and timing. |
+| 7 | Walk recording verification | Pending. Test weak GPS, backgrounding, gaps, trim controls, device draft restore, and publication (`397f82d`). |
+| 8 | Executable routing regressions | Partial. Three deterministic endpoint cases execute (`ae23a52`); seven real-world cases explicitly skipped for missing coordinates. |
+| 9 | Project documentation | Updated on 2 Dec 2026. Preserve this checklist and separate implementation from verification. |
+| 10 | Routing migration assessment | Pending. Inspect OTP readiness and compare against confirmed journeys before recommending a migration. |
+
+### Recorded checks
+
+- 21 API tests passed after deadline-transfer changes. Three additional routing endpoint tests pass through `npm run test:journey-regression`.
+- Transit utility tests and inline JavaScript syntax checks passed for recent changes.
+- Deployed Playwright smoke suite passed 11/11. This does not establish which local commits were deployed or verify complete guidance.
+- Local browser readiness and contribution-mode tests were blocked by missing Maps configuration. A scripted direct call into app functions could not access their scope, leaving the deeper flow untested.
+- Earlier fixes include bus matching (`875483a`), stale tracking (`7227aff`), reroute connection checks (`f69c23a`), walking arrival (`5867637`), keeping long waits visible (`882d766`), and station correction (`9a27d63`).
 
 ## Pending verification
 
 - Test the latest deployed build on a phone. Confirm route 600 displays without a red edge, rapid selection changes leave one selected route visible, and both providers’ cards match.
 - Verify that both endpoint pins fit above the collapsed preview and that End returns to the same trip’s route options.
+- Check guidance on a real walk and rail ride, including location accuracy, heading, and stop advancement.
 
 ## Follow-up
 
-- Improve MariBus walking estimates and door-to-door ranking. Use the [routing regression catalogue](docs/routing-regression-catalogue.md) for comparisons.
-- Continue station-access checks using the [OpenStreetMap station audit](docs/osm-station-audit.md).
+1. While office-based, continue task 2 through visible browser controls or assess OTP for task 10.
+2. Capture confirmed coordinates and expected outcomes for task 8, then execute the field cases.
+3. When travelling, record build/version and complete tasks 3, 6, and 7. Compare against the [routing regression catalogue](docs/routing-regression-catalogue.md).
