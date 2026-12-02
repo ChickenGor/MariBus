@@ -6329,7 +6329,7 @@
                 if (!exit) return journey;
                 const exitId = journey.to_stop.stop_id;
                 if (!exitWalks.has(exitId)) {
-                    exitWalks.set(exitId, distanceMetres(exit, to) < 10 ? null : requestGoogleWalkingJourney(exit, to, false).catch(() => null));
+                    exitWalks.set(exitId, distanceMetres(exit, to) < 10 ? null : requestGoogleWalkingJourney(exit, to).catch(() => null));
                 }
                 const exitRoute = await exitWalks.get(exitId);
                 const approach = board.legs?.[0];
@@ -8545,8 +8545,8 @@
 
         // Keep Google candidate retrieval independent from rendering so the
         // rider can compare it with MariBus's own GTFS candidates in one list.
-        function requestGoogleTransitAlternatives(fromPlace, toPlace) {
-            return new Promise(resolve => {
+        async function requestGoogleTransitAlternatives(fromPlace, toPlace) {
+            const response = await new Promise(resolve => {
                 const service = new RoutesApiService();
                 const timing = journeyTiming();
                 const requestedTime = new Date(`${timing.date}T${timing.time}:00`);
@@ -8563,6 +8563,36 @@
                     transitOptions,
                 }, (response, status) => resolve(status === google.maps.DirectionsStatus.OK && response?.routes?.length ? response : null));
             });
+            return refineTransitExitWalks(response, toPlace);
+        }
+
+        async function refineTransitExitWalks(response, destination) {
+            if (!response?.routes?.length || !availableWalkingPaths().length) return response;
+            const deadline = Date.now() + 6000;
+            const walks = new Map();
+            await Promise.all(response.routes.map(async route => {
+                const leg = route.legs?.[0], steps = leg?.steps || [];
+                const lastRide = steps.findLastIndex(step => step.travel_mode === google.maps.TravelMode.TRANSIT);
+                const tail = steps.slice(lastRide + 1);
+                if (lastRide < 0 || !tail.length || tail.some(step => step.travel_mode !== google.maps.TravelMode.WALKING)) return;
+                const start = googleStepPoint(steps[lastRide].transit?.arrival_stop?.location || tail[0].path?.[0]);
+                if (!start) return;
+                const key = `${start.lat},${start.lng}`;
+                if (!walks.has(key)) walks.set(key, requestGoogleWalkingJourney(start, destination, true, deadline).catch(() => null));
+                const walk = (await walks.get(key))?.legs?.[0];
+                const oldSeconds = tail.reduce((sum, step) => sum + Number(step.duration?.value || 0), 0);
+                if (!walk?.steps?.some(step => step.contributedPath) || !(walk.duration.value < oldSeconds)) return;
+                const saved = oldSeconds - walk.duration.value;
+                leg.steps = [...steps.slice(0, lastRide + 1), ...walk.steps];
+                leg.duration = { value:Math.max(0, Number(leg.duration?.value || 0) - saved), text:formatJourneyDuration((Number(leg.duration?.value || 0) - saved) / 60) };
+                leg.distance = { value:Math.max(0, Number(leg.distance?.value || 0) - tail.reduce((sum, step) => sum + Number(step.distance?.value || 0), 0) + Number(walk.distance?.value || 0)) };
+                if (leg.arrival_time?.value instanceof Date) {
+                    const value = new Date(leg.arrival_time.value.getTime() - saved * 1000);
+                    leg.arrival_time = { value, text:new Intl.DateTimeFormat('en-MY', { hour:'numeric', minute:'2-digit', timeZone:'Asia/Kuala_Lumpur' }).format(value) };
+                }
+                route.overview_path = leg.steps.flatMap(step => step.path || []);
+            }));
+            return response;
         }
 
         async function tryGoogleTransitJourney(preserveSheetState = false) {
