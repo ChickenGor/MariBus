@@ -2060,6 +2060,17 @@
         #destination-search-saved { display:none; width:calc(100vw - 36px); max-width:620px; margin:18px 0 0; }
         body.destination-search-open #destination-search-saved:not(:empty) { display:block; }
         .saved-places-heading { margin:0 0 10px; color:var(--text-muted); font-size:13px; font-weight:800; }
+        #destination-search-saved[hidden], #destination-search-recents[hidden], #journey-origin-options[hidden] { display:none !important; }
+        #journey-origin-options { display:flex; gap:8px; flex-wrap:wrap; padding:4px 0 10px; }
+        #journey-origin-options button,.saved-place-chip { display:inline-flex; align-items:center; gap:7px; min-height:42px; padding:8px 12px; border:1px solid var(--border-color); border-radius:999px; background:var(--sheet-bg); color:var(--text-main); font:600 13px/1.2 inherit; cursor:pointer; }
+        #journey-origin-options .ui-icon,.saved-place-chip .ui-icon { width:18px; height:18px; flex:none; }
+        #journey-origin-options button { font-family:inherit; font-size:13px; font-weight:600; }
+        #header-journey-search #journey-origin-options #journey-location-button { display:inline-flex !important; width:auto; height:auto; flex:0 1 auto; border:1px solid var(--border-color); border-radius:999px; background:var(--sheet-bg); color:var(--text-main); box-shadow:none; }
+        #header-journey-search #journey-origin-options #journey-location-button .ui-icon { margin:0; }
+        .saved-place-chips { display:flex; gap:8px; overflow-x:auto; padding:2px 0 8px; scrollbar-width:thin; }
+        .saved-place-chip { flex:0 0 auto; max-width:200px; font-family:inherit; font-size:13px; font-weight:600; }
+        .saved-place-chip span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+        #destination-search-recents .recent-search-item { min-height:48px; padding-top:8px; padding-bottom:8px; }
 
         /* Route results own the whole map canvas. Do not leave a hidden header
            strip above the map on WebViews that do not fully support :has(). */
@@ -2092,10 +2103,12 @@
             <div id="journey-origin-row" class="journey-input-row">
                 <span class="point-label origin-point-icon" aria-hidden="true"><svg class="ui-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"></circle><circle cx="12" cy="12" r="2.5"></circle></svg></span>
                 <input id="journey-from" autocomplete="off" placeholder="From" aria-label="Starting point">
-                <button id="journey-location-button" onclick="useCurrentLocationForJourney()" title="Use current location" aria-label="Use current location"><svg class="ui-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"></circle><circle cx="12" cy="12" r="8"></circle></svg></button>
             </div>
             <div class="journey-divider"></div>
-            <button type="button" class="route-action" onclick="openOnboardSearch()">Already on board</button>
+            <div id="journey-origin-options" hidden>
+                <button id="journey-location-button" type="button" onclick="useCurrentLocationForJourney()" aria-label="Use current location"><svg class="ui-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"></circle><circle cx="12" cy="12" r="8"></circle></svg>Current location</button>
+                <button type="button" onclick="openOnboardSearch()"><svg class="ui-icon" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="16" rx="4"></rect><path d="M8 7h8v5H8zM8 16h.01M16 16h.01M8 19l-2 2M16 19l2 2"></path></svg>Already on board</button>
+            </div>
             <div id="journey-destination-row" class="journey-input-row">
                 <span id="destination-prefix" class="point-label"><svg class="ui-icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path></svg></span>
                 <input id="journey-to" autocomplete="off" placeholder="Where to?" aria-label="Destination">
@@ -2879,15 +2892,16 @@
             const container = document.getElementById('destination-search-recents');
             const savedContainer = document.getElementById('destination-search-saved');
             if (!container) return;
-            container.hidden = false;
             const query = document.getElementById(`journey-${activeJourneyField}`)?.value.trim() || '';
+            container.hidden = Boolean(query);
+            document.getElementById('journey-origin-options').hidden = activeJourneyField !== 'from';
             const items = recentDestinations();
             const saved = savedPlaces();
             const targetLabel = activeJourneyField === 'from' ? 'Starting point' : 'Destination';
             if (savedContainer) {
                 savedContainer.hidden = Boolean(query);
                 savedContainer.innerHTML = saved.length
-                    ? `<h2 class="saved-places-heading">Saved places</h2><div class="recent-search-list">${saved.map((place, index) => placeListRow(place, index, 'saved', targetLabel, true)).join('')}</div>`
+                    ? `<div class="saved-place-chips" role="group" aria-label="Saved places">${saved.map((place, index) => `<button class="saved-place-chip" type="button" data-place-source="saved" data-place-index="${index}" title="${escapeHtml(place.name)}">${iconSvg('bookmark')}<span>${escapeHtml(place.name)}</span></button>`).join('')}</div>`
                     : '';
             }
             if (!items.length) {
