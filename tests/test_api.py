@@ -9,6 +9,25 @@ import app as maribus
 
 
 class MariBusApiTests(unittest.TestCase):
+    def test_arrival_deadline_transfer_can_leave_previous_evening(self):
+        connection = MagicMock()
+        transfer = {'stop_id': 'X', 'stop_name': 'Interchange', 'stop_lat': 3.0, 'stop_lon': 101.0}
+        connection.execute.return_value.fetchall.return_value = [transfer]
+        common = {'trip_headsign': 'Destination', 'direction_id': 0, 'route_short_name': 'A', 'route_long_name': 'A', 'route_color': '2563eb'}
+        first = {**common, 'origin_stop_id': 'O', 'transfer_stop_id': 'X', 'departure_time': '-00:10:00', 'arrival_time': '00:00:00', 'trip_id': 'first', 'route_id': 'A'}
+        second = {**common, 'transfer_stop_id': 'X', 'transfer_stop_name': 'Interchange', 'destination_stop_id': 'D', 'departure_time': '00:05:00', 'arrival_time': '00:20:00', 'trip_id': 'second', 'route_id': 'B'}
+        origin = {'O': {'stop_id': 'O', 'distance_m': 0}}
+        destination = {'D': {'stop_id': 'D', 'distance_m': 0}}
+        with patch.object(maribus, 'service_day_journey_rows', side_effect=[[first], [second]]):
+            trips = maribus.one_transfer_journeys(connection, 'test', origin, destination, {'daily'}, 1800, date(2026, 12, 2), 'arrive_by')
+        self.assertEqual(len(trips), 1)
+        self.assertEqual(trips[0]['departure_time'], '-00:10')
+        self.assertEqual(trips[0]['total_minutes'], 30)
+        self.assertEqual(trips[0]['wait_minutes'], 0)
+        with patch.object(maribus, 'service_day_journey_rows', side_effect=[[first], [second]]):
+            late = maribus.one_transfer_journeys(connection, 'test', origin, destination, {'daily'}, 600, date(2026, 12, 2), 'arrive_by')
+        self.assertEqual(late, [])
+
     def test_journey_rows_cross_service_dates_without_reusing_calendar(self):
         connection = sqlite3.connect(':memory:')
         connection.row_factory = sqlite3.Row

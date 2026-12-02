@@ -965,10 +965,12 @@ def service_day_journey_rows(connection, sql, params, agency, service_date, acti
     return rows
 
 
-def one_transfer_journeys(connection, agency, origin_map, destination_map, active_services, requested_seconds, service_date):
+def one_transfer_journeys(connection, agency, origin_map, destination_map, active_services, requested_seconds, service_date, time_mode="depart_at"):
     """Find practical same-stop transfers without requiring a separate routing server."""
-    window_start = f"{requested_seconds // 3600:02d}:{(requested_seconds % 3600) // 60:02d}:00"
-    window_end_seconds = requested_seconds + 5 * 3600
+    arrive_by = time_mode == "arrive_by"
+    start_seconds = requested_seconds - 5 * 3600 if arrive_by else requested_seconds
+    window_start = f"{format_gtfs_seconds(start_seconds)}:00"
+    window_end_seconds = requested_seconds if arrive_by else requested_seconds + 5 * 3600
     window_end = f"{window_end_seconds // 3600:02d}:{(window_end_seconds % 3600) // 60:02d}:59"
     origin_marks = ",".join("?" for _ in origin_map)
     service_marks = ",".join("?" for _ in active_services)
@@ -992,7 +994,11 @@ def one_transfer_journeys(connection, agency, origin_map, destination_map, activ
         departure = gtfs_seconds(row["departure_time"])
         arrival = gtfs_seconds(row["arrival_time"])
         origin_walk_seconds = math.ceil(origin_map[row["origin_stop_id"]]["distance_m"] / 1.3)
-        if departure is None or arrival is None or departure < requested_seconds + origin_walk_seconds or departure > requested_seconds + 4 * 3600:
+        if departure is None or arrival is None:
+            continue
+        if arrive_by and (departure - origin_walk_seconds < start_seconds or arrival > requested_seconds):
+            continue
+        if not arrive_by and (departure < requested_seconds + origin_walk_seconds or departure > requested_seconds + 4 * 3600):
             continue
         if arrival < departure:
             continue
@@ -1002,7 +1008,7 @@ def one_transfer_journeys(connection, agency, origin_map, destination_map, activ
     # Dense networks can produce every downstream stop for many near-identical
     # trips. Earliest candidates provide useful transfers without an
     # unbounded all-stops comparison.
-    first_candidates.sort(key=lambda item: (item["arrival_seconds"], item["departure_seconds"]))
+    first_candidates.sort(key=lambda item: (item["departure_seconds"] if arrive_by else item["arrival_seconds"], item["departure_seconds"]), reverse=arrive_by)
     first_candidates = first_candidates[:300]
     transfer_ids = sorted({item["transfer_stop_id"] for item in first_candidates})
     if not transfer_ids:
@@ -1091,7 +1097,12 @@ def one_transfer_journeys(connection, agency, origin_map, destination_map, activ
             walking_minutes = math.ceil(walking_distance / 78)
             initial_wait = max(0, math.ceil((first["departure_seconds"] - requested_seconds) / 60) - walking_minutes)
             destination_walk_minutes = math.ceil(destination["distance_m"] / 78)
+            if arrive_by and second["arrival_seconds"] + destination_walk_minutes * 60 > requested_seconds:
+                continue
             total_minutes = math.ceil((second["arrival_seconds"] - requested_seconds) / 60) + destination_walk_minutes
+            if arrive_by:
+                initial_wait = 0
+                total_minutes = math.ceil((second["arrival_seconds"] - first["departure_seconds"]) / 60) + math.ceil(origin["distance_m"] / 78) + destination_walk_minutes
             results.append({
                 "transfers": 1, "total_minutes": total_minutes, "walk_minutes": walking_minutes,
                 "walk_distance_m": walking_distance, "wait_minutes": initial_wait,
@@ -1126,7 +1137,7 @@ def one_transfer_journeys(connection, agency, origin_map, destination_map, activ
         if not existing or item["departure_time"] > existing["departure_time"]:
             deduplicated[key] = item
     results = list(deduplicated.values())
-    results.sort(key=lambda item: (item["total_minutes"], item["walk_distance_m"], item["transfer_wait_minutes"]))
+    results.sort(key=lambda item: (-gtfs_seconds(item["departure_time"]) if arrive_by else item["total_minutes"], item["walk_distance_m"], item["transfer_wait_minutes"]))
     return results[:20]
 
 
@@ -1617,10 +1628,8 @@ def plan_nearby_journey():
             [agency, *origin_map, *destination_map, *active_services, window_start, window_end],
             agency, service_date, active_services,
         )
-        transfer_origin_map = {item["stop_id"]: item for item in origins[:6]}
-        transfer_destination_map = {item["stop_id"]: item for item in destinations[:6]}
-        transfer_results = [] if time_mode == "arrive_by" else one_transfer_journeys(
-            connection, agency, transfer_origin_map, transfer_destination_map, active_services, requested_seconds, service_date
+        transfer_results = one_transfer_journeys(
+            connection, agency, origin_map, destination_map, active_services, requested_seconds, service_date, time_mode
         )
 
     journeys, seen = [], set()
