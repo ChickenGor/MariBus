@@ -1698,8 +1698,10 @@ query MariBusPlan($from: InputCoordinates!, $to: InputCoordinates!, $date: Strin
       startTime endTime duration walkDistance numberOfTransfers
       legs {
         mode transitLeg startTime endTime duration distance realTime
+        headsign
         from { name lat lon }
         to { name lat lon }
+        intermediatePlaces { name lat lon stop { code } }
         route { gtfsId shortName longName color }
         legGeometry { points }
       }

@@ -7,6 +7,36 @@ vm.createContext(context);
 vm.runInContext(fs.readFileSync('static/transit-services.js','utf8'), context);
 const services = context.window.MariBusTransitServices;
 
+// Exercise the adapter that feeds OTP journeys into the existing guidance UI.
+const html = fs.readFileSync('index.html', 'utf8');
+const adapterStart = html.indexOf('        function otpGuidanceRoute(');
+const adapterEnd = html.indexOf('        let multimodalSearchRevision', adapterStart);
+const adapterContext = {
+  Intl, Date, Number,
+  google:{ maps:{ LatLng:class { constructor(lat, lng) { this.lat = () => lat; this.lng = () => lng; } },
+    TravelMode:{ WALKING:'WALKING', TRANSIT:'TRANSIT' },
+    geometry:{ encoding:{ decodePath:value => value ? [{ lat:() => 3, lng:() => 101 }, { lat:() => 3.1, lng:() => 101.1 }] : [] } } } },
+  formatJourneyDuration:value => `${Math.ceil(value)} min`,
+  safeRouteColor:value => value || '#2563eb',
+  googleStepPoint:value => ({ lat:value.lat(), lng:value.lng() }),
+  closestWalkingPathIndex:() => ({ metres:0, distance:0 }),
+};
+vm.createContext(adapterContext);
+vm.runInContext(html.slice(adapterStart, adapterEnd), adapterContext);
+const otpRide = { transitLeg:true, mode:'SUBWAY', duration:300, distance:1500, startTime:1800000000000, endTime:1800000300000,
+  from:{ name:'Board', lat:3, lon:101 }, to:{ name:'Exit', lat:3.1, lon:101.1 },
+  intermediatePlaces:[{ name:'Middle', lat:3.05, lon:101.05, stop:{ code:'SP25' } }],
+  route:{ shortName:'SPL', color:'76232f' }, headsign:'Putra Heights', legGeometry:{ points:'fixture' } };
+const converted = adapterContext.otpGuidanceRoute({ duration:300, startTime:otpRide.startTime, endTime:otpRide.endTime, legs:[otpRide] });
+assert.equal(converted.provider, 'opentripplanner');
+assert.equal(converted.legs[0].steps[0].transit.num_stops, 2);
+assert.equal(converted.legs[0].steps[0].railStops[1].code, 'SP25');
+assert.equal(converted.legs[0].steps[0].transit.headsign, 'Putra Heights');
+assert.equal(adapterContext.otpGuidanceRoute({ duration:300, legs:[{ ...otpRide, legGeometry:null }] }), null);
+assert.equal(adapterContext.otpGuidanceRoute({ duration:300, legs:[{ ...otpRide, transitLeg:false, mode:'BICYCLE' }] }), null);
+const walkConverted = adapterContext.otpGuidanceRoute({ duration:300, legs:[{ ...otpRide, transitLeg:false, mode:'WALK' }] });
+assert.equal(walkConverted.legs[0].steps[0].travel_mode, 'WALKING');
+
 assert.equal(services.JourneyState.ON_BUS, 'ON_BUS');
 assert.equal(services.adviseLeaveNow({ walkingSeconds:480, busMinutes:14 }).tone, 'likely');
 assert.equal(services.adviseLeaveNow({ walkingSeconds:480, busMinutes:18 }).tone, 'plenty');

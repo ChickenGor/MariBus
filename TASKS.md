@@ -30,6 +30,7 @@
 
 - OTP trial preparation on 2 Dec validated fresh Rapid Rail and existing Rapid KL bus archives with Validator 9.0.0. OTP 2.10.0 could not start under local Java 21 because its JAR requires Java 25. See [trial results](docs/otp-trial-results.md). No graph or itinerary has been verified.
 - Follow-up resolved the runtime blocker with portable Java 25 and migrated obsolete routing settings. A Klang Valley graph built successfully; local departure, arrival-deadline, and walking queries passed for Alam Sutera → Awan Besar. The all-feed build failed on a KTMB stop reference. Detailed results and remaining migration gaps are recorded in the trial report.
+- OTP guidance adapter now opens existing details/GO flow, retaining intermediate stops and allowing empty-result fallback. Local extended query and adapter tests passed. Browser and phone checks remain pending; the original ten-task count stays at five.
 
 - 21 API tests passed after deadline-transfer changes. Three additional routing endpoint tests pass through `npm run test:journey-regression`.
 - Transit utility tests and inline JavaScript syntax checks passed for recent changes.

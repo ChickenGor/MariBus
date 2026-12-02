@@ -43,6 +43,12 @@ The Klang Valley retry succeeded in 11 minutes 20 seconds with a 4 GB Java heap 
 
 These checks establish local engine/query compatibility for one station pair. They do not establish current bus-feed accuracy, saved-path integration, the reported shortcut outcomes, live ETA accuracy, or GO guidance compatibility. Refresh feeds and check those cases before cutover.
 
+## Guidance adapter follow-up
+
+OTP results now adapt to existing journey details and GO guidance. Walking/transit modes, route colours, direction, times, geometry, and intermediate stops are retained. Empty or unsupported itineraries fall back to the other planners. Arrival-deadline OTP integration remains bypassed in the UI.
+
+The extended query was exercised locally for Kinrara BK5 → Awan Besar on 2 Dec at noon. Flask returned six itineraries with an SPL ride and two intermediate stops. Adapter tests cover walking/transit conversion, station codes, and rejection of unsupported modes or absent geometry. Complete browser guidance and field behavior remain unverified.
+
 ## Sources
 
 - [Validator 9.0.0 release](https://github.com/MobilityData/gtfs-validator/releases/tag/v9.0.0)

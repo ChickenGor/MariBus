@@ -8694,21 +8694,46 @@
             });
         }
 
-        function drawMultimodalItinerary(itinerary) {
-            activeRouteLayer.clearLayers();
-            const bounds = new google.maps.LatLngBounds();
-            itinerary.legs.forEach(leg => {
-                if (!leg.legGeometry?.points) return;
-                const decoded = google.maps.geometry.encoding.decodePath(leg.legGeometry.points);
-                const coordinates = decoded.map(point => [point.lat(), point.lng()]);
-                const color = leg.transitLeg ? safeRouteColor(leg.route?.color) : '#64748b';
-                L.polyline(coordinates, { color, weight:leg.transitLeg ? 6 : 4, opacity:.9 }).addTo(activeRouteLayer);
-                decoded.forEach(point => bounds.extend(point));
-            });
-            if (!bounds.isEmpty()) map.native.fitBounds(bounds, 50);
+        function otpGuidanceRoute(itinerary) {
+            const time = value => {
+                const date = new Date(value);
+                return Number.isFinite(date.getTime()) ? { value:date, text:new Intl.DateTimeFormat('en-MY', { timeZone:'Asia/Kuala_Lumpur', hour:'numeric', minute:'2-digit' }).format(date) } : null;
+            };
+            const point = place => place && Number.isFinite(place.lat) && Number.isFinite(place.lon) ? new google.maps.LatLng(place.lat, place.lon) : null;
+            const steps = [];
+            if (!itinerary?.legs?.length || !Number.isFinite(itinerary.duration)) return null;
+            for (const leg of itinerary.legs) {
+                if (!leg.transitLeg && leg.mode !== 'WALK') return null;
+                const start = point(leg.from), end = point(leg.to);
+                const path = google.maps.geometry.encoding.decodePath(leg.legGeometry?.points || '');
+                if (!start || !end || path.length < 2 || !Number.isFinite(leg.duration)) return null;
+                const step = { travel_mode:leg.transitLeg ? google.maps.TravelMode.TRANSIT : google.maps.TravelMode.WALKING,
+                    path, start_location:start, end_location:end,
+                    duration:{ value:leg.duration, text:formatJourneyDuration(leg.duration / 60) },
+                    distance:{ value:leg.distance, text:leg.distance >= 1000 ? `${(leg.distance / 1000).toFixed(1)} km` : `${Math.round(leg.distance)} m` },
+                };
+                if (leg.transitLeg) {
+                    const stations = [leg.from, ...(leg.intermediatePlaces || []), leg.to];
+                    step.transit = { line:{ short_name:leg.route?.shortName || '', name:leg.route?.longName || '', color:safeRouteColor(leg.route?.color), vehicle:{ type:leg.mode === 'SUBWAY' ? 'METRO_RAIL' : leg.mode === 'RAIL' ? 'HEAVY_RAIL' : leg.mode } },
+                        headsign:String(leg.headsign || '').replace(/^From\s+.+?\s+to\s+(.+)$/i, '$1'), departure_stop:{ name:leg.from.name, location:start }, arrival_stop:{ name:leg.to.name, location:end },
+                        departure_time:time(leg.startTime), arrival_time:time(leg.endTime), num_stops:stations.length - 1 };
+                    step.railStops = stations.map(station => ({ lat:station.lat, lng:station.lon, name:station.name, code:station.stop?.code || '' }));
+                    step.railProgressPath = path.map(googleStepPoint);
+                    step.railStationPositions = step.railStops.map(station => closestWalkingPathIndex(step.railProgressPath, station));
+                    step.railStopsRequested = true;
+                }
+                steps.push(step);
+            }
+            return { provider:'opentripplanner', overview_path:steps.flatMap(step => step.path), legs:[{
+                duration:{ value:itinerary.duration, text:formatJourneyDuration(itinerary.duration / 60) },
+                departure_time:time(itinerary.startTime), arrival_time:time(itinerary.endTime),
+                start_location:steps[0].start_location, end_location:steps.at(-1).end_location, steps,
+            }] };
         }
 
+        let multimodalSearchRevision = 0;
         async function tryMultimodalJourney() {
+            const revision = ++multimodalSearchRevision;
             const fromPlace = journeySelection.from.place;
             const toPlace = journeySelection.to.place;
             const timing = journeyTiming();
@@ -8726,24 +8751,25 @@
             try {
                 const response = await fetch(`${API_BASE}/api/journeys/multimodal?${params}`);
                 const result = await response.json();
+                if (revision !== multimodalSearchRevision || journeySelection.from?.place !== fromPlace || journeySelection.to?.place !== toPlace) return true;
                 if (!result.success) {
                     if (result.fallback_available) return false;
                     throw new Error(result.error);
                 }
-                if (!result.data.length) {
-                    openTransitPanel('No journey found', result.notice || '', '<p class="panel-message">Try another time or a nearby destination.</p>');
-                    return true;
-                }
-                const html = result.data.map((itinerary, index) => `
+                const routes = (result.data || []).map(otpGuidanceRoute).filter(Boolean);
+                if (!routes.length) return false;
+                const guidanceResponse = { routes };
+                window.__mariBusGoogleTransitResponse = guidanceResponse;
+                const html = routes.map((route, index) => `
                     <article class="journey-card">
-                        <div class="journey-summary"><span class="journey-time">${malaysiaTime(itinerary.startTime)} → ${malaysiaTime(itinerary.endTime)}</span><strong>${Math.ceil(itinerary.duration / 60)} min</strong></div>
-                        <div class="journey-meta">${itinerary.numberOfTransfers} transfer${itinerary.numberOfTransfers === 1 ? '' : 's'} · walk ${Math.round(itinerary.walkDistance)} m</div>
-                        ${itinerary.legs.map(leg => `<div class="stop-row"><span class="stop-name">${legDescription(leg)}</span><span>${Math.ceil(leg.duration / 60)} min</span></div>`).join('')}
-                        <button class="route-action" data-multimodal-index="${index}">Show full journey</button>
+                        <div class="journey-summary"><strong>${escapeHtml(route.legs[0].duration.text)}</strong><span>${escapeHtml(googleRouteTimeRange(route).text)}</span></div>
+                        <p class="journey-meta">OpenTripPlanner · Scheduled journey</p>
+                        <div class="journey-steps">${compactTransitStepSequence(route.legs[0].steps)}</div>
+                        <button type="button" class="route-action" data-multimodal-index="${index}">View details</button>
                     </article>`).join('');
                 openTransitPanel('Door-to-door options', 'Walking and public transport', html);
-                document.querySelectorAll('[data-multimodal-index]').forEach(button => button.addEventListener('click', () => drawMultimodalItinerary(result.data[Number(button.dataset.multimodalIndex)])));
-                drawMultimodalItinerary(result.data[0]);
+                document.querySelectorAll('[data-multimodal-index]').forEach(button => button.addEventListener('click', () => showGoogleTransitJourneyDetails(guidanceResponse, Number(button.dataset.multimodalIndex))));
+                renderGoogleTransitRoute(guidanceResponse, 0);
                 return true;
             } catch (error) {
                 console.error('Multimodal routing failed; using scheduled fallback', error);
