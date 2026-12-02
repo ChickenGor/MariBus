@@ -2061,14 +2061,15 @@
         body.destination-search-open #destination-search-saved:not(:empty) { display:block; }
         .saved-places-heading { margin:0 0 10px; color:var(--text-muted); font-size:13px; font-weight:800; }
         #destination-search-saved[hidden], #destination-search-recents[hidden], #journey-origin-options[hidden] { display:none !important; }
-        #journey-origin-options { display:flex; gap:8px; flex-wrap:wrap; padding:4px 0 10px; }
+        #header-journey-search #journey-origin-options { display:flex; flex-direction:row; gap:8px; flex-wrap:nowrap; padding:4px 0 8px; min-width:0; }
         #journey-origin-options button,.saved-place-chip { display:inline-flex; align-items:center; gap:7px; min-height:42px; padding:8px 12px; border:1px solid var(--border-color); border-radius:999px; background:var(--sheet-bg); color:var(--text-main); font:600 13px/1.2 inherit; cursor:pointer; }
         #journey-origin-options .ui-icon,.saved-place-chip .ui-icon { width:18px; height:18px; flex:none; }
-        #journey-origin-options button { font-family:inherit; font-size:13px; font-weight:600; }
-        #header-journey-search #journey-origin-options #journey-location-button { display:inline-flex !important; width:auto; height:auto; flex:0 1 auto; border:1px solid var(--border-color); border-radius:999px; background:var(--sheet-bg); color:var(--text-main); box-shadow:none; }
+        #header-journey-search #journey-origin-options button { display:inline-flex !important; align-items:center; justify-content:center; flex:1 1 0; width:auto; min-width:0; height:36px; min-height:36px; margin:0; padding:0 6px; gap:5px; font-family:inherit; font-size:12px; line-height:1.2; font-weight:600; white-space:nowrap; border:0; border-radius:8px; background:transparent; color:var(--text-main); box-shadow:none; }
+        #header-journey-search #journey-origin-options button:hover { background:var(--sheet-bg); }
+        #header-journey-search #journey-origin-options #journey-location-button { flex:1 1 0; padding:0 6px; }
         #header-journey-search #journey-origin-options #journey-location-button .ui-icon { margin:0; }
         .saved-place-chips { display:flex; gap:8px; overflow-x:auto; padding:2px 0 8px; scrollbar-width:thin; }
-        .saved-place-chip { flex:0 0 auto; max-width:200px; font-family:inherit; font-size:13px; font-weight:600; }
+        .saved-place-chip { flex:0 0 auto; max-width:180px; min-height:34px; padding:6px 10px; font-family:inherit; font-size:12px; line-height:1.2; font-weight:600; border-radius:10px; }
         .saved-place-chip span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
         #destination-search-recents .recent-search-item { min-height:48px; padding-top:8px; padding-bottom:8px; }
 
