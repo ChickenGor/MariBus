@@ -2450,7 +2450,7 @@
     <script type="module" src="/static/inline-curator.js?v=walk-recording-1"></script>
     <script type="module" src="/static/route-saver.js"></script>
     <script type="module" src="/static/public-config.js"></script>
-    <script src="/static/transit-services.js"></script>
+    <script src="/static/transit-services.js?v=sj02-boarding-1"></script>
     <script src="/static/google-maps-adapter.js"></script>
 
     <script>
@@ -8682,6 +8682,12 @@
             const alternative = await boardingAlternative;
             const combined = response || (alternative ? { routes:[] } : null);
             if (alternative) combined.routes.push(...alternative.routes);
+            if (combined) {
+                combined.routes = combined.routes.filter(route => !(route.legs?.[0]?.steps || []).some(step =>
+                    step.travel_mode === google.maps.TravelMode.TRANSIT
+                    && window.MariBusTransitServices.conflictsWithSJ02Boarding(step.transit)));
+                if (!combined.routes.length) return null;
+            }
             return boardingProbe ? combined : refineTransitExitWalks(combined, toPlace);
         }
 

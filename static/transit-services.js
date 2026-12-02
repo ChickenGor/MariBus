@@ -87,5 +87,15 @@
     return Number.isFinite(observed) && now - observed >= -30000 && now - observed <= 90000;
   }
 
-  window.MariBusTransitServices=Object.freeze({JourneyState,formatDuration,adviseLeaveNow,occupancy,StaticApiCache,isFreshVehicle,canReachDeparture,walkingArrivalCandidate,canMakeTransfer,confirmStopProgress,onboardElapsedSeconds});
+  function conflictsWithSJ02Boarding(transit) {
+    const code = String(transit?.line?.short_name || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (!['SJ02', 'SMARTSJ02'].includes(code)) return false;
+    const direction = String(transit?.headsign || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const stop = String(transit?.departure_stop?.name || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    // Confirmed outbound correction only. A return or unknown direction is
+    // not sufficient evidence to remove another operator-provided stop.
+    return direction.includes('SS18') && /^(?:OPP|OPPOSITE)?LOTUSS?PUCHONG(?:OPP|OPPOSITE)?$/.test(stop);
+  }
+
+  window.MariBusTransitServices=Object.freeze({JourneyState,formatDuration,adviseLeaveNow,occupancy,StaticApiCache,isFreshVehicle,canReachDeparture,walkingArrivalCandidate,canMakeTransfer,confirmStopProgress,onboardElapsedSeconds,conflictsWithSJ02Boarding});
 })();

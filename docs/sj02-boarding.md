@@ -12,6 +12,12 @@ For departure searches originating within 2.5 km, query an additional provider i
 
 This does not import a complete SJ02 timetable or move another stop's pin. Terminal release times alone do not establish timings at intermediate stops. Arrival-deadline searches retain their existing provider results. The walking network still needs a usable bridge connection.
 
+## Outbound boarding correction
+
+The rider confirmed that the outbound boarding stop is SJ735 and the next stop is IOI Mall, while the provider also offers Lotus's Puchong. MBSJ's page lists Pusat Bandar Puchong → IOI Mall in its route description. The downloadable map is linked at https://www.mbsj.gov.my/sites/default/files/Laluan%202%20Bas%20Smart%20Selangor.pdf. The web page has no clear effective date and is not evidence for a complete stop-by-stop allowlist.
+
+Exclude provider itineraries boarding SJ02/SmartSJ02 at Lotus's Puchong only when the provider headsign identifies SS18. This is a scoped correction based on the rider's confirmation and official outbound sequence. Keep SJ735 departures, unrelated bus routes, return-direction trips and unknown directions. Keep Lotus as a searchable place. Do not rename the Lotus stop, move its pin, or reuse its times at SJ735. This validation also applies to arrival-deadline provider results; the additional SJ735-origin probe still supports departure searches only.
+
 ## Verification
 
 The live provider confirmed SJ735 departures. Focused regression tests cover the combined duration, the walking geometry, rejecting another boarding stop, and rejecting a missed departure. Full origin-to-destination results and the pedestrian bridge require deployed phone verification.

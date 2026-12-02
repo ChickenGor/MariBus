@@ -6,6 +6,13 @@ const context = { window:{} };
 vm.createContext(context);
 vm.runInContext(fs.readFileSync('static/transit-services.js','utf8'), context);
 const services = context.window.MariBusTransitServices;
+const outboundSJ02 = { line:{ short_name:'SmartSJ02' }, headsign:'LRT SS 18', departure_stop:{ name:"Lotus’s Puchong" } };
+assert.equal(services.conflictsWithSJ02Boarding(outboundSJ02), true);
+assert.equal(services.conflictsWithSJ02Boarding({ ...outboundSJ02, departure_stop:{ name:"Lotus's Puchong (Opp)" } }), true);
+assert.equal(services.conflictsWithSJ02Boarding({ ...outboundSJ02, departure_stop:{ name:'LRT Pusat Bandar Puchong (SJ735)' } }), false);
+assert.equal(services.conflictsWithSJ02Boarding({ ...outboundSJ02, headsign:'LRT Pusat Bandar Puchong' }), false);
+assert.equal(services.conflictsWithSJ02Boarding({ ...outboundSJ02, headsign:'' }), false);
+assert.equal(services.conflictsWithSJ02Boarding({ ...outboundSJ02, line:{ short_name:'600' } }), false);
 
 // Exercise the adapter that feeds OTP journeys into the existing guidance UI.
 const html = fs.readFileSync('index.html', 'utf8');
