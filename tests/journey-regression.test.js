@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { spawnSync } = require('node:child_process');
 
 const fixturePath = path.join(__dirname, 'fixtures', 'journey-regression.json');
 const cases = JSON.parse(fs.readFileSync(fixturePath, 'utf8'));
@@ -23,4 +24,14 @@ for (const item of cases) {
   }
 }
 
-console.log(`Journey regression catalogue is valid (${cases.length} cases; ${cases.filter(item => item.status === 'verified').length} verified).`);
+console.log(`Catalogue validated: ${cases.length} cases; ${cases.filter(item => item.status === 'verified').length} field-verified.`);
+for (const item of cases) {
+  const ready = [item.origin, item.destination].every(point => Number.isFinite(point.lat) && Number.isFinite(point.lng));
+  console.log(`${ready ? 'PENDING provider execution' : 'SKIPPED missing confirmed coordinates'}: ${item.id}`);
+}
+
+const routing = spawnSync(process.env.PYTHON || 'python', [
+  '-m', 'unittest', 'discover', '-s', 'tests', '-p', 'test_journey_routing.py', '-v',
+], { cwd:path.resolve(__dirname, '..'), stdio:'inherit' });
+if (routing.error) throw routing.error;
+assert.equal(routing.status, 0, 'Executable journey routing regressions failed.');
