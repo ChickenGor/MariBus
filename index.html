@@ -5735,7 +5735,38 @@
             });
         }
 
+        const walkingRequestCache = new Map();
+        let walkingRequestNetwork;
+        function copyWalkingRoute(route) {
+            if (!route) return null;
+            return { ...route, overview_path:[...(route.overview_path || [])],
+                legs:(route.legs || []).map(leg => ({ ...leg, duration:{ ...leg.duration }, distance:{ ...leg.distance },
+                    steps:(leg.steps || []).map(step => ({ ...step, path:[...(step.path || [])], duration:{ ...step.duration }, distance:{ ...step.distance } })) })) };
+        }
         function requestWalkingRoute(fromPlace, toPlace, useContributions = true, timeoutMs = 8000) {
+            // Reuse identical access walks across nearby-stop checks, transit
+            // alternatives, details and repeated searches in this page session.
+            if (walkingRequestNetwork !== window.__mariBusWalkingPaths) {
+                walkingRequestCache.clear();
+                walkingRequestNetwork = window.__mariBusWalkingPaths;
+            }
+            const key = [fromPlace.lat, fromPlace.lng, toPlace.lat, toPlace.lng, useContributions].join(',');
+            let item = walkingRequestCache.get(key);
+            if (!item || item.expires <= Date.now()) {
+                item = { expires:Date.now() + 60000 };
+                item.promise = fetchWalkingRoute(fromPlace, toPlace, useContributions).then(route => {
+                    if (!route && walkingRequestCache.get(key) === item) walkingRequestCache.delete(key);
+                    return route;
+                });
+                walkingRequestCache.set(key, item);
+                if (walkingRequestCache.size > 160) walkingRequestCache.delete(walkingRequestCache.keys().next().value);
+            }
+            return new Promise(resolve => {
+                const timer = setTimeout(() => resolve(null), Math.max(1, timeoutMs));
+                item.promise.then(route => { clearTimeout(timer); resolve(copyWalkingRoute(route)); });
+            });
+        }
+        function fetchWalkingRoute(fromPlace, toPlace, useContributions = true, timeoutMs = 8000) {
             const service = new RoutesApiService();
             const controller = new AbortController();
             return new Promise(resolve => {
@@ -6495,6 +6526,10 @@
                     console.info('No local GTFS journey; checking Google Transit.', { notice:result.notice });
                     return false;
                 }
+                // These comparisons are independent of timetable transfer
+                // validation, so start them together rather than serially.
+                const walkingComparison = requestGoogleWalkingJourney(fromPlace, toPlace).catch(() => null);
+                const transitComparison = requestGoogleTransitAlternatives(fromPlace, toPlace).catch(() => null);
                 if (access) {
                     result.data.forEach(journey => {
                         journey.boardingWalk = access[0].routes.get(journey.from_stop?.stop_id);
@@ -6510,7 +6545,7 @@
                 // A scheduled bus is not automatically the best journey. Compare
                 // its true door-to-door arrival time (including the wait) against
                 // a direct walk before recommending it.
-                const walkingRoute = await requestGoogleWalkingJourney(fromPlace, toPlace);
+                const walkingRoute = await walkingComparison;
                 const walkingLeg = walkingRoute?.legs?.[0];
                 const walkingMinutes = walkingLeg ? Math.max(1, Math.ceil(Number(walkingLeg.duration?.value || 0) / 60)) : Infinity;
                 const fastestTransitMinutes = Math.max(1, Number(fastestScheduledJourney?.total_minutes || Infinity));
@@ -6524,7 +6559,8 @@
                 // Collect Google candidates as well as local GTFS candidates.
                 // The two sources can disagree when the published static feed
                 // lags a timetable change; riders should see that choice.
-                const googleResponse = await requestGoogleTransitAlternatives(fromPlace, toPlace);
+                const googleResponse = await transitComparison;
+                if (journeySelection.from.place !== fromPlace || journeySelection.to.place !== toPlace) return true;
                 const googleCandidates = rankJourneyOptions((googleResponse?.routes || []).map((route, routeIndex) => ({
                     route, routeIndex,
                     durationMinutes:Math.max(1, Math.ceil(Number(route.legs?.[0]?.duration?.value || 0) / 60)),

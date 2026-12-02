@@ -9,6 +9,28 @@ const services = context.window.MariBusTransitServices;
 
 // Exercise the adapter that feeds OTP journeys into the existing guidance UI.
 const html = fs.readFileSync('index.html', 'utf8');
+const walkingCacheContext = { window:{ __mariBusWalkingPaths:[] }, setTimeout, clearTimeout, Date };
+let walkingProviderCalls = 0;
+walkingCacheContext.fetchWalkingRoute = async () => {
+  walkingProviderCalls++;
+  return { legs:[{ duration:{ value:100 }, steps:[{ path:[], duration:{ value:100 } }] }] };
+};
+vm.createContext(walkingCacheContext);
+vm.runInContext(html.slice(html.indexOf('        const walkingRequestCache ='), html.indexOf('        function fetchWalkingRoute(')), walkingCacheContext);
+(async () => {
+  const from = { lat:3, lng:101 }, to = { lat:3.01, lng:101.01 };
+  const [one, two] = await Promise.all([
+    walkingCacheContext.requestWalkingRoute(from, to), walkingCacheContext.requestWalkingRoute(from, to),
+  ]);
+  assert.equal(walkingProviderCalls, 1, 'identical concurrent walks share one provider request');
+  one.legs[0].duration.value = 999;
+  assert.equal(two.legs[0].duration.value, 100, 'route consumers cannot mutate another cached walk');
+  await walkingCacheContext.requestWalkingRoute(from, to);
+  assert.equal(walkingProviderCalls, 1);
+  walkingCacheContext.window.__mariBusWalkingPaths = [{ id:'edited-path' }];
+  await walkingCacheContext.requestWalkingRoute(from, to);
+  assert.equal(walkingProviderCalls, 2, 'updated path network invalidates cached walks');
+})().catch(error => { console.error(error); process.exitCode = 1; });
 // Regression: Google's Alam Sutera transit pin cannot reach its walking
 // entrance through Google routing without a kilometre-scale detour.
 const stationNetwork = { window:{ __mariBusWalkingPaths:[{
