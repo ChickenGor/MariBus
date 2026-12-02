@@ -5744,7 +5744,8 @@
             if (Date.now() >= deadline) return null;
             const direct = await requestWalkingRoute(fromPlace, toPlace, true, Math.min(8000, deadline - Date.now()));
             const report = { load:window.__mariBusWalkingPathLoad?.state || 'not ready',
-                contributedCount:(window.__mariBusWalkingPaths || []).length, failures:[] };
+                contributedCount:(window.__mariBusWalkingPaths || []).length, failures:[], attempts:[] };
+            report.baselineSeconds = direct?.legs?.[0]?.duration?.value;
             report.used = direct?.legs?.[0]?.steps?.find(step => step.contributedPath)?.contributedPath;
             if (direct) direct.connectionReport = report;
             if (!tryShortcutAccess || direct?.legs?.[0]?.steps?.some(step => step.contributedPath)) return direct;
@@ -5772,7 +5773,7 @@
             report.candidates = candidates.length;
 
             async function accessWalk(from, to) {
-                if (walkingPathDistance(from, to) <= 2) return { path:[], seconds:0 };
+                if (walkingPathDistance(from, to) <= 2) return { path:[], seconds:0, metres:0 };
                 if (Date.now() >= deadline) return null;
                 const route = await requestWalkingRoute(from, to, false, Math.min(8000, deadline - Date.now()));
                 const path = route?.overview_path || [];
@@ -5780,7 +5781,7 @@
                 if (path.length < 2 || !Number.isFinite(seconds) || seconds <= 0) return null;
                 const start = googleStepPoint(path[0]), end = googleStepPoint(path.at(-1));
                 if (!start || !end || walkingPathDistance(from, start) > 8 || walkingPathDistance(to, end) > 8) return null;
-                return { path, seconds };
+                return { path, seconds, metres:pathDistance(path.map(googleStepPoint)) };
             }
 
             const accessCache = new Map();
@@ -5802,12 +5803,22 @@
                     getAccess(fromPlace, first),
                     getAccess(last, toPlace),
                 ]);
+                const attempt = {
+                    name:sources[candidate.entry].name || 'Unnamed path',
+                    entryGap:Math.round(walkingPathDistance(fromPlace, first)),
+                    exitGap:Math.round(walkingPathDistance(last, toPlace)),
+                    entrySeconds:entry?.seconds, exitSeconds:exit?.seconds,
+                    entryMetres:entry?.metres, exitMetres:exit?.metres,
+                    savedMetres:Math.round(candidate.metres),
+                };
+                report.attempts.push(attempt);
                 if (!entry || !exit) {
                     if (!entry) failures.add('Could not connect to the shortcut from your starting point.');
                     if (!exit) failures.add('Could not connect from the shortcut to your destination.');
                     continue;
                 }
                 const seconds = entry.seconds + exit.seconds + Math.ceil(candidate.metres / 1.25);
+                attempt.totalSeconds = seconds;
                 const shortcut = [];
                 for (let node = candidate.exit; node >= 0; node = candidate.previous[node]) {
                     shortcut.push(nodes[node]);
@@ -5822,6 +5833,7 @@
                 ];
                 const metres = pathDistance(path.map(googleStepPoint));
                 if (seconds >= directSeconds * .85 || metres >= directDistance * .85) {
+                    attempt.reason = seconds >= directSeconds * .85 ? 'Time saving below 15%.' : 'Distance saving below 15%.';
                     failures.add('The shortcut and its connecting walks did not save enough time or distance.');
                     continue;
                 }
@@ -8590,6 +8602,11 @@
                 report.entryDistance != null ? `Nearest saved endpoint to station: ${report.entryDistance} m.` : 'No saved endpoint within 2.5 km of the station.',
                 report.exitDistance != null ? `Nearest saved endpoint to destination: ${report.exitDistance} m.` : 'No saved endpoint within 2.5 km of the destination.',
                 `${report.candidates ?? 0} qualifying connections; ${report.tried ?? 0} checked.`,
+                Number.isFinite(report.baselineSeconds) ? `Original Google walk: ${Math.ceil(report.baselineSeconds / 60)} min.` : '',
+                ...(report.attempts || []).map((attempt, index) => {
+                    const section = (seconds, metres) => Number.isFinite(seconds) ? `${Math.ceil(seconds / 60)} min / ${Math.round(metres || 0)} m` : 'connection unavailable';
+                    return `Connection ${index + 1} (${attempt.name}): station access ${section(attempt.entrySeconds, attempt.entryMetres)} (${attempt.entryGap} m apart); saved network ${attempt.savedMetres} m; destination access ${section(attempt.exitSeconds, attempt.exitMetres)} (${attempt.exitGap} m apart). ${attempt.reason || ''}`;
+                }),
                 report.used ? `Using ${report.used}.` : (report.failures || []).join(' ') || 'No shorter connected walk was returned.',
             ];
             return `<details class="walking-connection-report" style="margin:8px 0;padding:10px;font-size:12px;line-height:1.5"><summary>Check saved-path connection · ${escapeHtml(report.station || 'Final walk')}</summary><p>${details.map(escapeHtml).join('<br>')}</p></details>`;
