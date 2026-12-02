@@ -28,6 +28,8 @@
 
 ### Recorded checks
 
+- OTP trial preparation on 2 Dec validated fresh Rapid Rail and existing Rapid KL bus archives with Validator 9.0.0. OTP 2.10.0 could not start under local Java 21 because its JAR requires Java 25. See [trial results](docs/otp-trial-results.md). No graph or itinerary has been verified.
+
 - 21 API tests passed after deadline-transfer changes. Three additional routing endpoint tests pass through `npm run test:journey-regression`.
 - Transit utility tests and inline JavaScript syntax checks passed for recent changes.
 - Deployed Playwright smoke suite passed 11/11. This does not establish which local commits were deployed or verify complete guidance.
