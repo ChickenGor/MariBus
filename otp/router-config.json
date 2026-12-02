@@ -1,8 +1,10 @@
 {
   "routingDefaults": {
-    "walkSpeed": 1.3,
-    "walkReluctance": 2.5,
-    "walkBoardCost": 600,
-    "minTransferTime": 120
+    "walk": {
+      "speed": 1.3,
+      "reluctance": 2.5,
+      "boardCost": 600
+    },
+    "transferSlack": "PT2M"
   }
 }

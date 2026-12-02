@@ -25,6 +25,24 @@ Continue with either a Java 25 runtime for the pinned JAR or a verified release-
 
 Next, refresh remaining Klang Valley feeds, inspect unusable trips, build a graph, and exercise confirmed walking/transfer cases. Saved Firestore paths still need an explicit graph-integration design, and OTP results need guidance integration before a production switch.
 
+## Java 25 follow-up
+
+A portable Temurin Java 25 JRE was downloaded through Adoptium and its archive SHA-256 verified against the published checksum. OTP 2.10.0 starts under this runtime. The system Java remains unchanged.
+
+Strict configuration validation rejected the old flat walking preferences and `minTransferTime`. `router-config.json` now uses nested `walk` preferences and `transferSlack` with a two-minute value. The strict check passed and graph building began.
+
+The full regional build completed street construction but failed during GTFS import because KTMB trip `ktmb_26` references a missing stop. A separate Klang Valley trial uses only Rapid Rail, Rapid KL bus, and MRT feeder inputs. Trial inputs and logs are under `%TEMP%/maribus-routing-trial/klang-valley` and `%TEMP%/maribus-routing-trial/otp-klang-build.log`.
+
+The Klang Valley retry succeeded in 11 minutes 20 seconds with a 4 GB Java heap and saved a roughly 520 MB graph. OTP was served on localhost, then tested with official station coordinates for Alam Sutera (3.0547, 101.656468) and Awan Besar (3.062131, 101.670555), using 2 Dec 2026 at noon.
+
+- Existing Flask multimodal adapter returned HTTP 200 and scheduled SPL itineraries.
+- Direct departure query returned 6 itineraries, with a first ride duration of 243 seconds.
+- Direct `arriveBy: true` query returned 6 itineraries without GraphQL errors. MariBus's UI still bypasses OTP for arrival deadlines.
+- Walking-only query returned one itinerary of 2,472.29 m and 1,940 seconds.
+- Trial query summaries are in `%TEMP%/maribus-routing-trial/query-results.json`.
+
+These checks establish local engine/query compatibility for one station pair. They do not establish current bus-feed accuracy, saved-path integration, the reported shortcut outcomes, live ETA accuracy, or GO guidance compatibility. Refresh feeds and check those cases before cutover.
+
 ## Sources
 
 - [Validator 9.0.0 release](https://github.com/MobilityData/gtfs-validator/releases/tag/v9.0.0)
