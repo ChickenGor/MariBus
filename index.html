@@ -5723,19 +5723,25 @@
             });
         }
 
-        function requestWalkingRoute(fromPlace, toPlace, useContributions = true) {
+        function requestWalkingRoute(fromPlace, toPlace, useContributions = true, timeoutMs = 8000) {
             const service = new RoutesApiService();
-            return new Promise(resolve => service.route({
+            const controller = new AbortController();
+            return new Promise(resolve => {
+                const timer = setTimeout(() => { controller.abort(); resolve(null); }, Math.max(1, timeoutMs));
+                service.route({
                 origin:googleDirectionsLocation(fromPlace),
                 destination:googleDirectionsLocation(toPlace),
                 travelMode:google.maps.TravelMode.WALKING,
                 useContributions,
-            }, (response, status) => resolve(status === google.maps.DirectionsStatus.OK ? response?.routes?.[0] || null : null)));
+                signal:controller.signal,
+            }, (response, status) => { clearTimeout(timer); resolve(status === google.maps.DirectionsStatus.OK ? response?.routes?.[0] || null : null); });
+            });
         }
 
-        async function requestGoogleWalkingJourney(fromPlace, toPlace, tryShortcutAccess = true) {
+        async function requestGoogleWalkingJourney(fromPlace, toPlace, tryShortcutAccess = true, deadline = Date.now() + 12000) {
             await waitForWalkingPathNetwork();
-            const direct = await requestWalkingRoute(fromPlace, toPlace);
+            if (Date.now() >= deadline) return null;
+            const direct = await requestWalkingRoute(fromPlace, toPlace, true, Math.min(8000, deadline - Date.now()));
             if (!tryShortcutAccess || direct?.legs?.[0]?.steps?.some(step => step.contributedPath)) return direct;
 
             const directDistance = direct?.legs?.[0]?.distance?.value ?? Infinity;
@@ -5759,7 +5765,8 @@
 
             async function accessWalk(from, to) {
                 if (walkingPathDistance(from, to) <= 2) return { path:[], seconds:0 };
-                const route = await requestWalkingRoute(from, to, false);
+                if (Date.now() >= deadline) return null;
+                const route = await requestWalkingRoute(from, to, false, Math.min(8000, deadline - Date.now()));
                 const path = route?.overview_path || [];
                 const seconds = route?.legs?.[0]?.duration?.value;
                 if (path.length < 2 || !Number.isFinite(seconds) || seconds <= 0) return null;
@@ -5777,6 +5784,7 @@
             const tried = new Set();
             const failures = new Set();
             for (const candidate of candidates) {
+                if (Date.now() >= deadline) break;
                 const first = nodes[candidate.entry], last = nodes[candidate.exit];
                 const key = [first.lat, first.lng, last.lat, last.lng].map(value => value.toFixed(6)).join(',');
                 if (tried.has(key)) continue;
@@ -5861,7 +5869,7 @@
                     const departureTime = request.transitOptions?.departureTime;
                     const arrivalTime = request.transitOptions?.arrivalTime;
                     const transitTime = departureTime || arrivalTime;
-                    const response = await fetch(`${API_BASE}/api/directions`, { method:'POST', headers:{'Content-Type':'application/json'},
+                    const response = await fetch(`${API_BASE}/api/directions`, { method:'POST', signal:request.signal, headers:{'Content-Type':'application/json'},
                         body:JSON.stringify({
                             origin:point(request.origin), destination:point(request.destination), travel_mode:mode,
                             transit_time: transitTime instanceof Date && !Number.isNaN(transitTime.getTime()) ? transitTime.toISOString() : '',
@@ -6387,12 +6395,17 @@
             const stops = [...(result.data || [])];
             const measured = {};
             const routes = new Map();
+            // Stop pre-search enrichment from delaying every result indefinitely.
+            // Keep completed measurements and let ordinary routing cover the rest.
+            const deadline = Date.now() + 10000;
+            const fromPlace = journeySelection.from.place, toPlace = journeySelection.to.place;
             const worker = async () => {
                 while (stops.length) {
+                    if (Date.now() >= deadline || journeySelection.from.place !== fromPlace || journeySelection.to.place !== toPlace) break;
                     const stop = stops.shift();
                     const point = scheduledStopPoint(stop);
                     if (!point) continue;
-                    const route = await requestGoogleWalkingJourney(leaving ? place : point, leaving ? point : place).catch(() => null);
+                    const route = await requestGoogleWalkingJourney(leaving ? place : point, leaving ? point : place, true, deadline).catch(() => null);
                     const seconds = route?.legs?.[0]?.duration?.value;
                     if (Number.isFinite(seconds)) {
                         measured[stop.stop_id] = seconds;
