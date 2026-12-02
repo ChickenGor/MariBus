@@ -11,7 +11,7 @@
 
 ## Current progress · 2 Dec 2026
 
-**4 out of 10 tasks completed locally.** Completion below records implementation and focused checks. Deployment and field verification have their own tasks. The repository owner handles pushing and deployment.
+**5 out of 10 tasks completed locally.** Completion below records implementation and focused checks. Deployment and field verification have their own tasks. The repository owner handles pushing and deployment.
 
 | # | Task | Status and remaining work |
 | --- | --- | --- |
@@ -24,7 +24,7 @@
 | 7 | Walk recording verification | Pending. Test weak GPS, backgrounding, gaps, trim controls, device draft restore, and publication (`397f82d`). |
 | 8 | Executable routing regressions | Partial. Three deterministic endpoint cases execute (`ae23a52`); seven real-world cases explicitly skipped for missing coordinates. |
 | 9 | Project documentation | Updated on 2 Dec 2026. Preserve this checklist and separate implementation from verification. |
-| 10 | Routing migration assessment | Pending. Inspect OTP readiness and compare against confirmed journeys before recommending a migration. |
+| 10 | Routing migration assessment | Completed. See [assessment](docs/otp-migration-assessment.md). Local runtime, graph, feed coverage, contributions, fallback, and guidance integration need trial work before cutover. |
 
 ### Recorded checks
 
