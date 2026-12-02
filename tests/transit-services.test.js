@@ -9,6 +9,31 @@ const services = context.window.MariBusTransitServices;
 
 // Exercise the adapter that feeds OTP journeys into the existing guidance UI.
 const html = fs.readFileSync('index.html', 'utf8');
+const boardingContext = {
+  Date, Intl, google:{ maps:{ TravelMode:{ TRANSIT:'TRANSIT', WALKING:'WALKING' } } },
+  googleStepPoint:point => point,
+  walkingPathDistance:(a, b) => Math.hypot(a.lat - b.lat, a.lng - b.lng) * 111000,
+  formatJourneyDuration:minutes => `${minutes} min`,
+};
+vm.createContext(boardingContext);
+const joinStart = html.indexOf('        function joinBoardingWalk(');
+vm.runInContext(html.slice(joinStart, html.indexOf('        function walkingConnectionReportHtml(', joinStart)), boardingContext);
+const boardStop = { lat:3.033481, lng:101.61616 };
+const boardRequested = new Date('2026-12-02T10:00:00Z');
+const boardWalk = { legs:[{ duration:{ value:1020 }, steps:[{ travel_mode:'WALKING', path:['bridge'], distance:{ value:1400 } }] }] };
+const boardRoute = { legs:[{ steps:[{ travel_mode:'TRANSIT', path:['bus'], duration:{ value:660 }, transit:{
+  line:{ short_name:'SmartSJ02' }, departure_stop:{ location:boardStop },
+  departure_time:{ value:new Date('2026-12-02T10:18:00Z') }, arrival_time:{ value:new Date('2026-12-02T10:29:00Z') },
+} }, { travel_mode:'WALKING', path:['exit'], duration:{ value:300 } }] }] };
+const joinedBoarding = boardingContext.joinBoardingWalk(boardRoute, boardWalk, boardStop, boardRequested, 'SJ02');
+assert.equal(joinedBoarding.boardingStopSource, 'SJ735');
+assert.equal(joinedBoarding.legs[0].duration.value, 2040, 'total includes walk, wait, ride and final walk');
+assert.equal(joinedBoarding.legs[0].steps[0].path[0], 'bridge');
+boardRoute.legs[0].steps[0].transit.departure_stop.location = { lat:3.04, lng:101.61616 };
+assert.equal(boardingContext.joinBoardingWalk(boardRoute, boardWalk, boardStop, boardRequested, 'SJ02'), null, 'reject a departure from another stop');
+boardRoute.legs[0].steps[0].transit.departure_stop.location = boardStop;
+boardRoute.legs[0].steps[0].transit.departure_time.value = new Date('2026-12-02T10:10:00Z');
+assert.equal(boardingContext.joinBoardingWalk(boardRoute, boardWalk, boardStop, boardRequested, 'SJ02'), null, 'reject a bus that leaves before the walk finishes');
 const walkingCacheContext = { window:{ __mariBusWalkingPaths:[] }, setTimeout, clearTimeout, Date };
 let walkingProviderCalls = 0;
 walkingCacheContext.fetchWalkingRoute = async () => {

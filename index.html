@@ -6579,9 +6579,14 @@
                 // its true door-to-door arrival time (including the wait) against
                 // a direct walk before recommending it.
                 const walkingRoute = await walkingComparison;
+                const googleResponse = await transitComparison;
+                if (journeySelection.from.place !== fromPlace || journeySelection.to.place !== toPlace) return true;
                 const walkingLeg = walkingRoute?.legs?.[0];
                 const walkingMinutes = walkingLeg ? Math.max(1, Math.ceil(Number(walkingLeg.duration?.value || 0) / 60)) : Infinity;
-                const fastestTransitMinutes = Math.max(1, Number(fastestScheduledJourney?.total_minutes || Infinity));
+                const fastestTransitMinutes = Math.min(
+                    Math.max(1, Number(fastestScheduledJourney?.total_minutes || Infinity)),
+                    ...(googleResponse?.routes || []).map(route => Number(route.legs?.[0]?.duration?.value || Infinity) / 60)
+                );
                 const walkingPreferred = walkingRoute && walkingMinutes < fastestTransitMinutes;
                 const walkingCard = walkingLeg ? `<section aria-label="Walking route">
                     <article class="journey-card modern walking-option-card ${walkingPreferred ? 'selected' : ''}" data-local-walking-option role="button" tabindex="0" aria-pressed="${walkingPreferred}" aria-label="Walking route, ${escapeHtml(formatJourneyDuration(walkingMinutes))}">
@@ -6592,8 +6597,6 @@
                 // Collect Google candidates as well as local GTFS candidates.
                 // The two sources can disagree when the published static feed
                 // lags a timetable change; riders should see that choice.
-                const googleResponse = await transitComparison;
-                if (journeySelection.from.place !== fromPlace || journeySelection.to.place !== toPlace) return true;
                 const googleCandidates = rankJourneyOptions((googleResponse?.routes || []).map((route, routeIndex) => ({
                     route, routeIndex,
                     durationMinutes:Math.max(1, Math.ceil(Number(route.legs?.[0]?.duration?.value || 0) / 60)),
@@ -8652,14 +8655,19 @@
 
         // Keep Google candidate retrieval independent from rendering so the
         // rider can compare it with MariBus's own GTFS candidates in one list.
-        async function requestGoogleTransitAlternatives(fromPlace, toPlace) {
+        async function requestGoogleTransitAlternatives(fromPlace, toPlace, boardingProbe = false, timingOverride = null, deadline = Date.now() + 10000) {
+            const timing = timingOverride || journeyTiming();
+            const boardingAlternative = !boardingProbe
+                ? requestSJ735BoardingAlternative(fromPlace, toPlace, timing).catch(() => null)
+                : Promise.resolve(null);
             const response = await new Promise(resolve => {
                 const service = new RoutesApiService();
-                const timing = journeyTiming();
                 const requestedTime = new Date(`${timing.date}T${timing.time}:00`);
+                const controller = new AbortController();
+                const timer = setTimeout(() => { controller.abort(); resolve(null); }, Math.max(1, Math.min(10000, deadline - Date.now())));
                 const transitOptions = timing.mode === 'arrive_by'
                     ? { arrivalTime:requestedTime }
-                    : { departureTime:requestedTime };
+                    : { departureTime:timing.departureTime || requestedTime };
                 const preferredModes = preferredGoogleTransitModes();
                 if (preferredModes.length) transitOptions.modes = preferredModes;
                 service.route({
@@ -8668,9 +8676,56 @@
                     travelMode:google.maps.TravelMode.TRANSIT,
                     provideRouteAlternatives:true,
                     transitOptions,
-                }, (response, status) => resolve(status === google.maps.DirectionsStatus.OK && response?.routes?.length ? response : null));
+                    signal:controller.signal,
+                }, (response, status) => { clearTimeout(timer); resolve(status === google.maps.DirectionsStatus.OK && response?.routes?.length ? response : null); });
             });
-            return refineTransitExitWalks(response, toPlace);
+            const alternative = await boardingAlternative;
+            const combined = response || (alternative ? { routes:[] } : null);
+            if (alternative) combined.routes.push(...alternative.routes);
+            return boardingProbe ? combined : refineTransitExitWalks(combined, toPlace);
+        }
+
+        async function requestSJ735BoardingAlternative(fromPlace, toPlace, timing) {
+            // MBSJ confirms SJ02 starts at LRT Pusat Bandar Puchong towards
+            // SS18. Coordinates are GTFS stop SJ735 / 1006286. The provider
+            // must confirm an actual SJ02 departure here; never relocate a bus
+            // or synthesize stop times from the terminal release schedule.
+            const stop = { lat:3.033481, lng:101.61616, name:'LRT Pusat Bandar Puchong (SJ735)' };
+            if (timing.mode === 'arrive_by' || walkingPathDistance(fromPlace, stop) > 2500) return null;
+            const deadline = Date.now() + 10000;
+            const requested = new Date(`${timing.date}T${timing.time}:00`);
+            const walk = await requestGoogleWalkingJourney(fromPlace, stop, true, Date.now() + 6000);
+            const leg = walk?.legs?.[0];
+            if (!Number.isFinite(leg?.duration?.value) || Date.now() >= deadline) return null;
+            const ready = new Date(requested.getTime() + (leg.duration.value + 60) * 1000);
+            const response = await requestGoogleTransitAlternatives(stop, toPlace, true, { ...timing, departureTime:ready }, deadline);
+            const routes = (response?.routes || []).map(route => joinBoardingWalk(route, walk, stop, requested, 'SJ02')).filter(Boolean);
+            return routes.length ? { routes } : null;
+        }
+
+        function joinBoardingWalk(route, walk, stop, requested, serviceCode) {
+            const leg = route?.legs?.[0], access = walk?.legs?.[0], steps = leg?.steps || [];
+            const first = steps.findIndex(step => step.travel_mode === google.maps.TravelMode.TRANSIT);
+            if (first < 0 || !Number.isFinite(access?.duration?.value)) return null;
+            const ride = steps[first], point = googleStepPoint(ride.transit?.departure_stop?.location);
+            const code = String(ride.transit?.line?.short_name || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+            if (!point || walkingPathDistance(stop, point) > 60 || ![serviceCode, `SMART${serviceCode}`].includes(code)) return null;
+            const departure = ride.transit?.departure_time?.value?.getTime?.();
+            if (!Number.isFinite(departure) || departure < requested.getTime() + (access.duration.value + 60) * 1000) return null;
+            const last = steps.findLastIndex(step => step.travel_mode === google.maps.TravelMode.TRANSIT);
+            const arrival = steps[last].transit?.arrival_time?.value?.getTime?.();
+            const tail = steps.slice(last + 1);
+            if (!Number.isFinite(arrival) || tail.some(step => step.travel_mode !== google.maps.TravelMode.WALKING)) return null;
+            const end = new Date(arrival + tail.reduce((sum, step) => sum + Number(step.duration?.value || 0), 0) * 1000);
+            const seconds = (end.getTime() - requested.getTime()) / 1000;
+            if (!(seconds > 0)) return null;
+            const joinedSteps = [...access.steps, ...steps.slice(first)];
+            const text = value => new Intl.DateTimeFormat('en-MY', { hour:'numeric', minute:'2-digit', timeZone:'Asia/Kuala_Lumpur' }).format(value);
+            return { ...route, boardingStopSource:'SJ735', overview_path:joinedSteps.flatMap(step => step.path || []), legs:[{
+                ...leg, steps:joinedSteps, duration:{ value:seconds, text:formatJourneyDuration(seconds / 60) },
+                distance:{ value:joinedSteps.reduce((sum, step) => sum + Number(step.distance?.value || 0), 0) },
+                departure_time:{ value:requested, text:text(requested) }, arrival_time:{ value:end, text:text(end) },
+            }] };
         }
 
         function walkingConnectionReportHtml(route) {
