@@ -207,15 +207,18 @@ function clearWalkingPathNetwork() {
 }
 async function loadWalkingPathNetwork(refresh = false) {
   const request = ++walkingNetworkRequest;
+  window.__mariBusWalkingPathLoad = { state:'loading' };
   try {
     const snapshot = await getDocs(collection(db, 'walkingPaths'));
     if (request !== walkingNetworkRequest) return;
     window.__mariBusWalkingPaths = snapshot.docs.map(item => ({ id:item.id, ...item.data() }));
+    window.__mariBusWalkingPathLoad = { state:'ready', count:snapshot.size };
     window.dispatchEvent(new Event('maribus-walking-paths-ready'));
     renderSavedWalkingPaths();
     if (refresh && !drawing && !$('#inline-curator').hidden) status(snapshot.size ? `${snapshot.size} saved path${snapshot.size === 1 ? '' : 's'} ready to connect.` : 'No saved paths found yet.');
   } catch (error) {
     if (request !== walkingNetworkRequest) return;
+    window.__mariBusWalkingPathLoad = { state:'error', message:error?.code || 'Could not load saved paths' };
     console.warn('Could not load walking path network', error);
     if (refresh && !drawing) status(`Could not load saved paths (${error?.code || 'unknown error'}).`);
   }
@@ -504,7 +507,10 @@ async function initialize() {
     const firebaseApp = getApps()[0] || initializeApp(config.firebase_config);
     db = getFirestore(firebaseApp);
     await loadWalkingPathNetwork();
-  } catch (error) { console.warn('Inline curator unavailable', error); }
+  } catch (error) {
+    window.__mariBusWalkingPathLoad = { state:'error', message:'Saved path service unavailable' };
+    console.warn('Inline curator unavailable', error);
+  }
 
   window.openMariBusContributorMode = openContributorMode;
   window.dispatchEvent(new Event('maribus-contributor-ready'));

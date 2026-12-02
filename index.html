@@ -5743,6 +5743,10 @@
             await waitForWalkingPathNetwork();
             if (Date.now() >= deadline) return null;
             const direct = await requestWalkingRoute(fromPlace, toPlace, true, Math.min(8000, deadline - Date.now()));
+            const report = { load:window.__mariBusWalkingPathLoad?.state || 'not ready',
+                contributedCount:(window.__mariBusWalkingPaths || []).length, failures:[] };
+            report.used = direct?.legs?.[0]?.steps?.find(step => step.contributedPath)?.contributedPath;
+            if (direct) direct.connectionReport = report;
             if (!tryShortcutAccess || direct?.legs?.[0]?.steps?.some(step => step.contributedPath)) return direct;
 
             const directDistance = direct?.legs?.[0]?.distance?.value ?? Infinity;
@@ -5750,6 +5754,8 @@
             const { nodes, sources, endpoints, shortestPath } = buildWalkingPathNetwork();
             const entries = endpoints.map(node => ({ node, metres:walkingPathDistance(fromPlace, nodes[node]) })).filter(item => item.metres <= 2500);
             const exits = endpoints.map(node => ({ node, metres:walkingPathDistance(nodes[node], toPlace) })).filter(item => item.metres <= 2500);
+            report.entryDistance = entries.length ? Math.round(Math.min(...entries.map(item => item.metres))) : null;
+            report.exitDistance = exits.length ? Math.round(Math.min(...exits.map(item => item.metres))) : null;
             const candidates = [];
             for (const entry of entries) {
                 if (entry.metres > 150 && !exits.some(exit => exit.metres <= 150)) continue;
@@ -5763,6 +5769,7 @@
                 }
             }
             candidates.sort((a, b) => a.minimumDistance - b.minimumDistance);
+            report.candidates = candidates.length;
 
             async function accessWalk(from, to) {
                 if (walkingPathDistance(from, to) <= 2) return { path:[], seconds:0 };
@@ -5822,8 +5829,14 @@
                 const duration = { value:seconds, text:formatJourneyDuration(seconds / 60) };
                 const step = { travel_mode:google.maps.TravelMode.WALKING, path, duration, distance,
                     start_location:path[0], end_location:path.at(-1), contributedPath:sources[candidate.entry].name || 'MariBus walking path' };
-                return { overview_path:path, legs:[{ distance, duration, steps:[step] }] };
+                report.used = step.contributedPath;
+                report.tried = tried.size;
+                return { connectionReport:report, overview_path:path, legs:[{ distance, duration, steps:[step] }] };
             }
+            report.tried = tried.size;
+            report.failures = [...failures];
+            if (Date.now() >= deadline) report.failures.push('Connection checks reached the time limit.');
+            if (!candidates.length) report.failures.push('No connected saved path passed the distance and endpoint checks.');
             if (direct && failures.size) return { ...direct, shortcutNotice:[...failures].join(' ') };
             if (direct && (entries.some(item => item.metres <= 150) || exits.some(item => item.metres <= 150))) {
                 return { ...direct, shortcutNotice:'No connected saved shortcut qualified for this walk.' };
@@ -6595,7 +6608,8 @@
                     .join('');
                 const transitOptionsHtml = `${journeyPriorityControlsHtml()}${combinedTransitCards}`;
                 const walkingOptionHtml = walkingCard || '<p class="panel-message">Walking directions are unavailable for this journey.</p>';
-                openTransitPanel('Journey options', '', walkingPreferred ? `${walkingOptionHtml}${transitOptionsHtml}` : transitOptionsHtml);
+                const connectionReports = (googleResponse?.routes || []).map(walkingConnectionReportHtml).join('');
+                openTransitPanel('Journey options', '', (walkingPreferred ? `${walkingOptionHtml}${transitOptionsHtml}` : transitOptionsHtml) + connectionReports);
                 bindJourneyPriorityControls();
                 const selectNearbyJourney = (journeyIndex, sourceCard = null) => {
                     const journey = journeys[journeyIndex];
@@ -8567,8 +8581,22 @@
             return refineTransitExitWalks(response, toPlace);
         }
 
+        function walkingConnectionReportHtml(route) {
+            const report = route?.exitConnectionReport;
+            if (!report) return '';
+            const details = [
+                `Saved paths: ${report.contributedCount ?? 0} loaded (${report.load || 'unknown'}).`,
+                `Walk starts at ${report.station || 'the last station'}.`,
+                report.entryDistance != null ? `Nearest saved endpoint to station: ${report.entryDistance} m.` : 'No saved endpoint within 2.5 km of the station.',
+                report.exitDistance != null ? `Nearest saved endpoint to destination: ${report.exitDistance} m.` : 'No saved endpoint within 2.5 km of the destination.',
+                `${report.candidates ?? 0} qualifying connections; ${report.tried ?? 0} checked.`,
+                report.used ? `Using ${report.used}.` : (report.failures || []).join(' ') || 'No shorter connected walk was returned.',
+            ];
+            return `<details class="walking-connection-report" style="margin:8px 0;padding:10px;font-size:12px;line-height:1.5"><summary>Check saved-path connection · ${escapeHtml(report.station || 'Final walk')}</summary><p>${details.map(escapeHtml).join('<br>')}</p></details>`;
+        }
+
         async function refineTransitExitWalks(response, destination) {
-            if (!response?.routes?.length || !availableWalkingPaths().length) return response;
+            if (!response?.routes?.length) return response;
             const deadline = Date.now() + 6000;
             const walks = new Map();
             await Promise.all(response.routes.map(async route => {
@@ -8580,7 +8608,12 @@
                 if (!start) return;
                 const key = `${start.lat},${start.lng}`;
                 if (!walks.has(key)) walks.set(key, requestGoogleWalkingJourney(start, destination, true, deadline).catch(() => null));
-                const walk = (await walks.get(key))?.legs?.[0];
+                const planned = await walks.get(key);
+                const walk = planned?.legs?.[0];
+                route.exitConnectionReport = { ...(planned?.connectionReport || {
+                    load:window.__mariBusWalkingPathLoad?.state || 'not ready', contributedCount:(window.__mariBusWalkingPaths || []).length,
+                    failures:['Walking connection check did not return a route. The request may have failed or timed out.'],
+                }), station:steps[lastRide].transit?.arrival_stop?.name };
                 const oldSeconds = tail.reduce((sum, step) => sum + Number(step.duration?.value || 0), 0);
                 if (!walk?.steps?.some(step => step.contributedPath) || !(walk.duration.value < oldSeconds)) return;
                 const saved = oldSeconds - walk.duration.value;
@@ -8687,7 +8720,8 @@
                 }
                 const transitOptionsHtml = `${journeyPriorityControlsHtml()}${cards}`;
                 const walkingOptionHtml = walkingCard || '<p class="panel-message">Walking directions are unavailable for this journey.</p>';
-                openTransitPanel('Journey options', '', walkingPreferred ? `${walkingOptionHtml}${transitOptionsHtml}` : `${transitOptionsHtml}${walkingOptionHtml}`, preserveSheetState);
+                const connectionReports = response.routes.map(walkingConnectionReportHtml).join('');
+                openTransitPanel('Journey options', '', (walkingPreferred ? `${walkingOptionHtml}${transitOptionsHtml}` : `${transitOptionsHtml}${walkingOptionHtml}`) + connectionReports, preserveSheetState);
                 bindJourneyPriorityControls();
                 document.getElementById('adjust-transit-modes')?.addEventListener('click', event => {
                     const panel = document.getElementById('transit-mode-panel');

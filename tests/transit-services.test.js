@@ -11,6 +11,7 @@ const services = context.window.MariBusTransitServices;
 const html = fs.readFileSync('index.html', 'utf8');
 // Transit egress must use the connected-network planner, not retain the detour.
 const exitContext = {
+  window:{ __mariBusWalkingPathLoad:{ state:'ready' }, __mariBusWalkingPaths:[{ id:'station-bridge' }] },
   Date, Intl, availableWalkingPaths:() => [{ id:'station-bridge' }],
   google:{ maps:{ TravelMode:{ WALKING:'WALKING', TRANSIT:'TRANSIT' } } },
   googleStepPoint:point => point, formatJourneyDuration:value => `${value} min`,
@@ -28,6 +29,8 @@ exitContext.refineTransitExitWalks(exitResponse, { lat:3.01, lng:101 }).then(res
   assert.equal(result.routes[0].legs[0].duration.value, 1820);
   assert.equal(result.routes[0].legs[0].steps[1].contributedPath, 'Station bridge');
   assert.deepEqual(Array.from(result.routes[0].overview_path), ['rail', 'shortcut']);
+  assert.equal(result.routes[0].exitConnectionReport.load, 'ready');
+  assert.equal(result.routes[0].exitConnectionReport.contributedCount, 1);
 }).catch(error => { console.error(error); process.exitCode = 1; });
 const adapterStart = html.indexOf('        function otpGuidanceRoute(');
 const adapterEnd = html.indexOf('        let multimodalSearchRevision', adapterStart);
