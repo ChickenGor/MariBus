@@ -9,6 +9,24 @@ const services = context.window.MariBusTransitServices;
 
 // Exercise the adapter that feeds OTP journeys into the existing guidance UI.
 const html = fs.readFileSync('index.html', 'utf8');
+// Regression: Google's Alam Sutera transit pin cannot reach its walking
+// entrance through Google routing without a kilometre-scale detour.
+const stationNetwork = { window:{ __mariBusWalkingPaths:[{
+  id:'alam-sutera-contribution-fixture', name:'Station crossing', points:[
+    { lat:3.054714, lng:101.656386 }, { lat:3.054858, lng:101.656826 },
+    { lat:3.054533, lng:101.656976 }, { lat:3.054696, lng:101.657335 },
+    { lat:3.054772, lng:101.6573 }, { lat:3.054342, lng:101.65628 },
+    { lat:3.054216, lng:101.656072 },
+  ],
+}] } };
+vm.createContext(stationNetwork);
+vm.runInContext(html.slice(html.indexOf('        const verifiedWalkingPaths ='), html.indexOf('        function applyContributedWalkingPaths(')), stationNetwork);
+const stationGraph = stationNetwork.buildWalkingPathNetwork();
+const stationPin = stationGraph.nodes.findIndex(point => point.lat === 3.05458 && point.lng === 101.65648);
+const streetExit = stationGraph.nodes.findIndex(point => point.lat === 3.054216 && point.lng === 101.656072);
+assert.ok(stationPin >= 0 && streetExit >= 0);
+const stationWalkMetres = stationGraph.shortestPath(stationPin).dist[streetExit];
+assert.ok(stationWalkMetres > 300 && stationWalkMetres < 330);
 // Transit egress must use the connected-network planner, not retain the detour.
 const exitContext = {
   window:{ __mariBusWalkingPathLoad:{ state:'ready' }, __mariBusWalkingPaths:[{ id:'station-bridge' }] },

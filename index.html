@@ -5556,6 +5556,17 @@
         // when a Google walking step already passes nearby, so they cannot
         // invent a cross-road shortcut elsewhere in the journey.
         const verifiedWalkingPaths = [{
+            // Google's transit pin is inside the station and its walking graph
+            // sends this 18 m access connection on a 2.98 km detour. Join the
+            // station reference point to the contributor's station-access node.
+            // This is an explicit station link, not a general proximity snap.
+            id:'alam-sutera-transit-pin-access',
+            name:'Alam Sutera station access',
+            pathType:'station',
+            status:'published',
+            source:'Station pin alignment with contributed access path',
+            points:[{ lat:3.05458, lng:101.65648 }, { lat:3.054714, lng:101.656386 }],
+        }, {
             id:'sj749-lrt-perindustrian-puchong-station-entrance',
             name:'LRT station entrance',
             pathType:'station',
