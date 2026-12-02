@@ -52,6 +52,12 @@
     }
   }
 
+  function onboardElapsedSeconds(segmentSeconds, totalMetres, completedMetres, distanceFromShape) {
+    if (![segmentSeconds, totalMetres, completedMetres, distanceFromShape].every(Number.isFinite)
+        || segmentSeconds < 0 || totalMetres <= 0 || distanceFromShape > 80) return 0;
+    return segmentSeconds * Math.max(0, Math.min(1, completedMetres / totalMetres));
+  }
+
   function confirmStopProgress(previous, candidate, pending, timestamp) {
     if (!previous || candidate.stopsToExit === previous.stopsToExit) return { progress:candidate, pending:null };
     const next = pending?.stopsToExit === candidate.stopsToExit ? pending : { stopsToExit:candidate.stopsToExit, since:timestamp, last:timestamp, count:0 };
@@ -81,5 +87,5 @@
     return Number.isFinite(observed) && now - observed >= -30000 && now - observed <= 90000;
   }
 
-  window.MariBusTransitServices=Object.freeze({JourneyState,formatDuration,adviseLeaveNow,occupancy,StaticApiCache,isFreshVehicle,canReachDeparture,walkingArrivalCandidate,canMakeTransfer,confirmStopProgress});
+  window.MariBusTransitServices=Object.freeze({JourneyState,formatDuration,adviseLeaveNow,occupancy,StaticApiCache,isFreshVehicle,canReachDeparture,walkingArrivalCandidate,canMakeTransfer,confirmStopProgress,onboardElapsedSeconds});
 })();

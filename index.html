@@ -6128,23 +6128,17 @@
                 && window.MariBusTransitServices.isFreshVehicle(vehicle.timestamp)
                 && guidedDistanceMetres(session.position, { lat:vehicle.latitude, lng:vehicle.longitude }) <= 100);
             const position = live.length === 1 ? { lat:live[0].latitude, lng:live[0].longitude } : session.position;
-            const segment = [scheduledStopPoint(origin), scheduledStopPoint(nextStop)].filter(Boolean);
-            const projection = nearestGuidedPathPoint(position, segment);
-            const segmentLength = segment.length === 2 ? guidedDistanceMetres(segment[0], segment[1]) : 0;
-            const fraction = projection && projection.distance <= 80 && segmentLength > 0
-                ? Math.min(1, guidedDistanceMetres(segment[0], projection) / segmentLength) : 0;
+            const segmentShape = sliceShapeThroughStops(session.route.shape, [origin, nextStop]);
+            const segment = segmentShape.length ? segmentShape.map(([lat, lng]) => ({ lat, lng })) : [];
+            const projection = segment.length > 1 ? closestWalkingPathIndex(segment, position) : null;
+            const segmentLength = pathDistance(segment);
             const segmentSeconds = gtfsClientSeconds(nextStop?.arrival_time) - startSeconds;
-            const elapsed = Number.isFinite(segmentSeconds) && segmentSeconds >= 0 ? fraction * segmentSeconds : 0;
+            const elapsed = window.MariBusTransitServices.onboardElapsedSeconds(segmentSeconds, segmentLength, projection?.metres, projection?.distance);
             const plannedAt = Date.now();
             const ahead = stops.slice(session.stopIndex + 1).map((stop, index) => ({ stop, index:session.stopIndex + index + 1 }));
             ahead.sort((a, b) => guidedDistanceMetres(scheduledStopPoint(a.stop), destination) - guidedDistanceMetres(scheduledStopPoint(b.stop), destination));
-            const selected = new Map(ahead.slice(0, 6).map(item => [item.index, item]));
-            for (let sample = 0; sample < 6 && ahead.length; sample++) {
-                const index = session.stopIndex + 1 + Math.round(sample * (ahead.length - 1) / 5);
-                selected.set(index, { stop:stops[index], index });
-            }
             const candidates = [];
-            const queue = [...selected.values()];
+            const queue = [...ahead];
             const worker = async () => {
             while (queue.length && current()) {
                 const { stop, index } = queue.shift();
@@ -6176,7 +6170,11 @@
             candidates.sort((a, b) => a.seconds - b.seconds);
             const best = candidates[0];
             if (!best) return openTransitPanel('ETA unavailable', '', '<p>Could not calculate an onward journey for this service.</p>');
-            const stopPath = [position, ...stops.slice(session.stopIndex + 1, best.index + 1).map(scheduledStopPoint)];
+            const rideShape = sliceShapeThroughStops(session.route.shape, stops.slice(session.stopIndex, best.index + 1));
+            const shapePoints = rideShape.map(([lat, lng]) => ({ lat, lng }));
+            const rideProjection = nearestGuidedPathPoint(position, shapePoints);
+            const remainingShape = rideProjection && rideProjection.distance <= 80 ? shapePoints.slice(rideProjection.nextIndex) : shapePoints;
+            const stopPath = [position, ...(remainingShape.length ? remainingShape : stops.slice(session.stopIndex + 1, best.index + 1).map(scheduledStopPoint)), scheduledStopPoint(best.stop)];
             const path = stopPath.map(point => new google.maps.LatLng(point.lat, point.lng));
             const ride = { travel_mode:google.maps.TravelMode.TRANSIT, path, start_location:path[0], end_location:path.at(-1), duration:{ value:best.rideSeconds }, transit:{ line:{ short_name:session.route.route.route_short_name, color:safeRouteColor(session.route.route.route_color), vehicle:{ type:session.agency === 'rapid-rail-kl' ? 'METRO_RAIL' : 'BUS' } }, headsign:session.route.trip.trip_headsign, departure_stop:{ name:origin.stop_name, location:path[0] }, arrival_stop:{ name:best.stop.stop_name, location:path.at(-1) }, num_stops:best.index - session.stopIndex } };
             const arrival = new Date(plannedAt + best.seconds * 1000);

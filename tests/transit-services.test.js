@@ -35,6 +35,10 @@ assert.equal(services.walkingArrivalCandidate({ ...arrival, remainingDistance:18
 assert.equal(services.walkingArrivalCandidate({ ...arrival, pathDistance:25 }), false);
 assert.equal(services.walkingArrivalCandidate({ ...arrival, remainingDistance:NaN }), false);
 const cache = new services.StaticApiCache();
+assert.equal(services.onboardElapsedSeconds(600, 2000, 500, 10), 150);
+assert.equal(services.onboardElapsedSeconds(600, 2000, 3000, 10), 600);
+assert.equal(services.onboardElapsedSeconds(600, 2000, 500, 120), 0);
+assert.equal(services.onboardElapsedSeconds(600, 0, undefined, undefined), 0);
 const beforeStop = { stopsToExit:2 };
 const mistakenExit = { stopsToExit:0 };
 let confirmed = services.confirmStopProgress(beforeStop, mistakenExit, null, 1000);
