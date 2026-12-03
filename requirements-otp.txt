@@ -1,0 +1,2 @@
+# Offline graph preparation only; not required by the Flask deployment.
+osmium==4.3.1

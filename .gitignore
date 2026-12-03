@@ -6,6 +6,10 @@ otp/*.zip
 otp/*.pbf
 otp/*.obj
 otp/cache/
+otp/walking-paths.snapshot.json
+otp/walking-audit.json
+otp/walking-import-report.json
+otp/walking-trial/
 node_modules/
 gtfs_static.db
 gtfs_static.db.gz

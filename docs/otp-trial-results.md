@@ -49,7 +49,25 @@ OTP results now adapt to existing journey details and GO guidance. Walking/trans
 
 The extended query was exercised locally for Kinrara BK5 → Awan Besar on 2 Dec at noon. Flask returned six itineraries with an SPL ride and two intermediate stops. Adapter tests cover walking/transit conversion, station codes, and rejection of unsupported modes or absent geometry. Complete browser guidance and field behavior remain unverified.
 
-## Sources
+## Contributed-path import preparation · 3 Dec 2026
+
+`prepare_otp_walks.py` adds an offline audit and merge workflow. It uses the separate pinned `requirements-otp.txt` dependency, explicit reviewed path IDs and OSM node anchors, and hashes binding reviews to the input files. Original OSM data remains unchanged. The merged file is a private OTP build input, not an upload to OSM.
+
+Eight focused tests passed with Pyosmium installed, including an actual PBF round trip. Tests establish shared OSM node references, an explicit branch splitting a saved path segment, bridge/covered/stair tags, rejection of missing or distant anchors, and refusal to join overlapping unconnected paths. No new OTP graph or routing result has yet been established by this importer.
+
+A read-only snapshot of the public MariBus walking-path collection contained 16 published records: 15 path lines and one entrance point, with 22 explicit saved junction references. The regional OSM audit completed. Thirteen path lines have a candidate OSM node within 15 m at both ends. `walking-path-mwxh4jg6` has no candidate at point 8; the Alam Sutera path `walking-path-mx5lhgc5` has no candidate at point 0. The entrance point has a node candidate 1.44 m away. Candidates are not approved connections; side-of-road, bridge level and street continuity still require review. A missing node candidate may indicate an endpoint on the middle of an OSM segment, not a missing walkway. Segment-anchor support is a follow-up before importing those cases; do not extend a path across a barrier merely to reach a node.
+
+The pinned OTP 2.10.0 build documentation confirms support for `osmDefaults.includeOsmStationEntrances`; the local configuration now enables it. This requires a graph rebuild and does not create missing pedestrian links. The earlier temporary Java runtime and trial graph were no longer present when this work began.
+
+For import commands, review format and limitations, see [OTP setup](../otp/README.md). Field review of anchors, actual graph import, Alam Sutera/SJ735 comparison queries and GO guidance checks remain required before cutover.
+
+### Sources
+
+- [OTP 2.10.0 build parameters](https://raw.githubusercontent.com/opentripplanner/OpenTripPlanner/v2.10.0/doc/user/BuildConfiguration.md)
+- [Pyosmium data writers](https://docs.osmcode.org/pyosmium/latest/reference/Data-Writers/)
+- [Pyosmium mutable OSM objects](https://docs.osmcode.org/pyosmium/latest/user_manual/06-Writing-Data/)
+
+## Earlier trial sources
 
 - [Validator 9.0.0 release](https://github.com/MobilityData/gtfs-validator/releases/tag/v9.0.0)
 - [OTP 2.10.0 release](https://github.com/opentripplanner/OpenTripPlanner/releases/tag/v2.10.0)

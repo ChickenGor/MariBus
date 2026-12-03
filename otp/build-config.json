@@ -2,6 +2,7 @@
   "transitServiceStart": "-P1M",
   "transitServiceEnd": "P1Y",
   "osmDefaults": {
+    "includeOsmStationEntrances": true,
     "timeZone": "Asia/Kuala_Lumpur",
     "osmTagMapping": "default"
   },
