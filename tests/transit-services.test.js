@@ -13,6 +13,17 @@ assert.equal(services.conflictsWithSJ02Boarding({ ...outboundSJ02, departure_sto
 assert.equal(services.conflictsWithSJ02Boarding({ ...outboundSJ02, headsign:'LRT Pusat Bandar Puchong' }), false);
 assert.equal(services.conflictsWithSJ02Boarding({ ...outboundSJ02, headsign:'' }), false);
 assert.equal(services.conflictsWithSJ02Boarding({ ...outboundSJ02, line:{ short_name:'600' } }), false);
+const providerLoopSJ02 = { ...outboundSJ02, headsign:'LRT Pusat Bandar Puchong',
+  departure_stop:{ name:"Lotus's Puchong", location:{ lat:3.035177, lng:101.616545 } },
+  arrival_stop:{ name:'Sunway Pinnacale/BRT Sunway Lagoon', location:{ lat:3.07157, lng:101.61062 } },
+};
+assert.equal(services.conflictsWithSJ02Boarding(providerLoopSJ02), true, 'loop headsign must not hide the obsolete northbound stop');
+assert.equal(services.conflictsWithSJ02Boarding({ ...providerLoopSJ02,
+  departure_stop:{ name:"Lotus's Puchong", location:{ lat:() => 3.035177, lng:() => 101.616545 } },
+}), true, 'accept native Google coordinate accessors');
+assert.equal(services.conflictsWithSJ02Boarding({ ...providerLoopSJ02,
+  arrival_stop:{ name:'LRT Pusat Bandar Puchong', location:{ lat:3.03344, lng:101.61619 } },
+}), false, 'preserve return travel towards SJ735');
 
 // Exercise the adapter that feeds OTP journeys into the existing guidance UI.
 const html = fs.readFileSync('index.html', 'utf8');

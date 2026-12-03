@@ -18,6 +18,8 @@ The rider confirmed that the outbound boarding stop is SJ735 and the next stop i
 
 Exclude provider itineraries boarding SJ02/SmartSJ02 at Lotus's Puchong only when the provider headsign identifies SS18. This is a scoped correction based on the rider's confirmation and official outbound sequence. Keep SJ735 departures, unrelated bus routes, return-direction trips and unknown directions. Keep Lotus as a searchable place. Do not rename the Lotus stop, move its pin, or reuse its times at SJ735. This validation also applies to arrival-deadline provider results; the additional SJ735-origin probe still supports departure searches only.
 
+On 3 December a production provider response reproduced the remaining discrepancy: SmartSJ02 departs Lotus's Puchong (`3.035177, 101.616545`) and arrives Sunway Pinnacale/BRT Sunway Lagoon (`3.071570, 101.610620`) while its headsign says LRT Pusat Bandar Puchong. The headsign-only filter was insufficient. Also reject actual northbound travel from that specific Lotus platform, identified by its name and coordinate bounds. Preserve trips travelling back south to SJ735 and unknown directions without supporting coordinates. Regression fixtures cover both plain coordinates and Google LatLng accessors.
+
 ## Verification
 
 The live provider confirmed SJ735 departures. Focused regression tests cover the combined duration, the walking geometry, rejecting another boarding stop, and rejecting a missed departure. Full origin-to-destination results and the pedestrian bridge require deployed phone verification.

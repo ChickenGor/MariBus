@@ -92,9 +92,20 @@
     if (!['SJ02', 'SMARTSJ02'].includes(code)) return false;
     const direction = String(transit?.headsign || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
     const stop = String(transit?.departure_stop?.name || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-    // Confirmed outbound correction only. A return or unknown direction is
-    // not sufficient evidence to remove another operator-provided stop.
-    return direction.includes('SS18') && /^(?:OPP|OPPOSITE)?LOTUSS?PUCHONG(?:OPP|OPPOSITE)?$/.test(stop);
+    if (!/^(?:OPP|OPPOSITE)?LOTUSS?PUCHONG(?:OPP|OPPOSITE)?$/.test(stop)) return false;
+    const coordinate = value => ({
+      lat:Number(typeof value?.lat === 'function' ? value.lat() : value?.lat),
+      lng:Number(typeof value?.lng === 'function' ? value.lng() : value?.lng),
+    });
+    const boarding = coordinate(transit?.departure_stop?.location);
+    const alighting = coordinate(transit?.arrival_stop?.location);
+    // Google's loop headsign can say Pusat Bandar Puchong even for the
+    // outbound Lotus -> Sunway leg. Identify that known platform and actual
+    // northbound travel too, without removing a return leg towards SJ735.
+    const knownPlatform = Math.abs(boarding.lat - 3.035177) < .0007
+      && Math.abs(boarding.lng - 101.616545) < .0007;
+    const travelsNorth = Number.isFinite(alighting.lat) && alighting.lat > boarding.lat + .002;
+    return direction.includes('SS18') || (knownPlatform && travelsNorth);
   }
 
   window.MariBusTransitServices=Object.freeze({JourneyState,formatDuration,adviseLeaveNow,occupancy,StaticApiCache,isFreshVehicle,canReachDeparture,walkingArrivalCandidate,canMakeTransfer,confirmStopProgress,onboardElapsedSeconds,conflictsWithSJ02Boarding});
