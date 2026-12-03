@@ -29,6 +29,7 @@
 ### Recorded checks
 
 - Migration preparation on 3 Dec adds an offline importer for explicitly reviewed contributed paths. Eight focused tests pass, including a real PBF merge, branch junctions, disconnected-path rejection and separation of overlapping paths. OSM station entrances are enabled for future OTP builds. This does not complete the migration: reviewed local anchors, a new graph build, comparison journeys and phone guidance verification remain pending. The ten-task count remains 5/10.
+- The follow-up supports reviewed connections inside OSM segments. Twelve importer tests pass. The two previously unmatched endpoints both have nearby segment candidates in the regional extract. Candidate review, station/bridge level checks and the new OTP graph remain pending; this is still migration preparation, not a live routing cutover.
 
 - OTP trial preparation on 2 Dec validated fresh Rapid Rail and existing Rapid KL bus archives with Validator 9.0.0. OTP 2.10.0 could not start under local Java 21 because its JAR requires Java 25. See [trial results](docs/otp-trial-results.md). No graph or itinerary has been verified.
 - Follow-up resolved the runtime blocker with portable Java 25 and migrated obsolete routing settings. A Klang Valley graph built successfully; local departure, arrival-deadline, and walking queries passed for Alam Sutera → Awan Besar. The all-feed build failed on a KTMB stop reference. Detailed results and remaining migration gaps are recorded in the trial report.

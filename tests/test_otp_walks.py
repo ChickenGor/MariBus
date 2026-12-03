@@ -66,6 +66,36 @@ class WalkingImportTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'two distinct'):
             build_overlay([self.path, other], self.review, self.streets)
 
+    def test_reviewed_segment_anchor_shares_node_with_new_way(self):
+        segments = {(20, 0):{'points':[(2.9998, 100.9998), (3.0002, 101.0002)],
+                              'node_refs':[4, 5], 'highway':'footway'}}
+        self.review['osm_anchors'][0] = {'path_id':'crossing', 'point_index':0, 'osm_way_id':20, 'segment_index':0}
+        nodes, ways, splits = build_overlay([self.path], self.review, self.streets, segments)
+        inserted = ways[0][1][0]
+        self.assertIn(inserted, nodes)
+        self.assertEqual(splits[20][0][0][1], inserted)
+        self.assertAlmostEqual(nodes[inserted][0], 3)
+        report = audit([self.path], self.streets, segments)
+        self.assertEqual(report['paths'][0]['endpoints'][0]['segment_candidates'][0]['way_id'], 20)
+
+    def test_unavailable_and_distant_segment_rejected(self):
+        self.review['osm_anchors'][0] = {'path_id':'crossing', 'point_index':0, 'osm_way_id':20, 'segment_index':0}
+        with self.assertRaisesRegex(ValueError, 'allowed OSM street'):
+            build_overlay([self.path], self.review, self.streets, {})
+        segments = {(20, 0):{'points':[(2.99, 101.01), (3.01, 101.01)], 'node_refs':[4, 5]}}
+        with self.assertRaisesRegex(ValueError, 'exceeds 15 m'):
+            build_overlay([self.path], self.review, self.streets, segments)
+
+    def test_two_anchors_can_join_the_same_osm_segment(self):
+        segments = {(20, 0):{'points':[(2.9998, 100.9998), (3.0012, 101.0012)],
+                              'node_refs':[4, 5], 'highway':'footway'}}
+        self.review['osm_anchors'] = [
+            {'path_id':'crossing', 'point_index':2, 'osm_way_id':20, 'segment_index':0},
+            {'path_id':'crossing', 'point_index':0, 'osm_way_id':20, 'segment_index':0}]
+        _, ways, splits = build_overlay([self.path], self.review, self.streets, segments)
+        ordered = sorted(splits[20][0])
+        self.assertEqual([item[1] for item in ordered], [ways[0][1][0], ways[0][1][-1]])
+
     def test_only_walkable_streets_and_path_geometry(self):
         self.assertFalse(walkable({'highway':'motorway'}))
         self.assertFalse(walkable({'highway':'footway', 'access':'private'}))
@@ -98,6 +128,38 @@ class WalkingImportTests(unittest.TestCase):
             self.assertEqual(imported[ways[0][0]][-1], 2)
             with self.assertRaisesRegex(ValueError, 'already exists'):
                 merge(osmium, source, output, nodes, ways)
+
+    @unittest.skipUnless(osmium, 'Install requirements-otp.txt for the real PBF segment check')
+    def test_real_pbf_segment_split_preserves_tags_and_relation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source, output = Path(directory) / 'base.osm.pbf', Path(directory) / 'merged.osm.pbf'
+            with osmium.SimpleWriter(str(source)) as writer:
+                for node, lat, lng in [(1, 2.9998, 100.9998), (2, 3.0002, 101.0002), (3, 3.001, 101.001)]:
+                    writer.add_node(osmium.osm.mutable.Node(id=node, version=1, location=(lng, lat)))
+                writer.add_way(osmium.osm.mutable.Way(id=10, version=1, nodes=[1, 2, 3], tags={'highway':'footway', 'name':'Original walkway'}))
+                writer.add_relation(osmium.osm.mutable.Relation(id=12, version=1, members=[('w', 10, '')], tags={'type':'route', 'route':'foot'}))
+            segments = {}
+            streets = read_street_nodes(osmium, source, [self.path], segments)
+            self.review['osm_anchors'] = [
+                {'path_id':'crossing', 'point_index':0, 'osm_way_id':10, 'segment_index':0},
+                {'path_id':'crossing', 'point_index':2, 'osm_node_id':3}]
+            nodes, ways, splits = build_overlay([self.path], self.review, streets, segments)
+            merge(osmium, source, output, nodes, ways, splits)
+            imported, relations = {}, {}
+            class Read(osmium.SimpleHandler):
+                def way(self, way):
+                    imported[way.id] = ([node.ref for node in way.nodes], dict(way.tags))
+                def relation(self, relation):
+                    relations[relation.id] = [member.ref for member in relation.members]
+            Read().apply_file(str(output))
+            self.assertEqual(imported[10][0], [1, ways[0][1][0], 2, 3])
+            self.assertEqual(imported[10][1]['name'], 'Original walkway')
+            self.assertEqual(relations[12], [10])
+            rejected = Path(directory) / 'rejected.osm.pbf'
+            with self.assertRaisesRegex(ValueError, 'changed since connection review'):
+                merge(osmium, source, rejected, nodes, ways,
+                      {10:{0:[(.5, ways[0][1][0], [2, 1])]}})
+            self.assertFalse(rejected.exists(), 'failed merge must not publish a partial file')
 
 
 if __name__ == '__main__':

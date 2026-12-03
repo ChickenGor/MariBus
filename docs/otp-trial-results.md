@@ -61,6 +61,17 @@ The pinned OTP 2.10.0 build documentation confirms support for `osmDefaults.incl
 
 For import commands, review format and limitations, see [OTP setup](../otp/README.md). Field review of anchors, actual graph import, Alam Sutera/SJ735 comparison queries and GO guidance checks remain required before cutover.
 
+### Segment-anchor follow-up · 3 Dec 2026
+
+The importer now audits and accepts explicitly reviewed connections to the middle of OSM ways. It inserts shared nodes into the existing way without changing its ID, tags or relation references. Invalid indexes, changed node pairs and missing ways abort the merge. Twelve focused tests pass, including real PBF segment splitting, relation preservation, multiple anchors in order, and removal of partial output on failure.
+
+A targeted regional-extract audit of the two previously unmatched paths completed:
+
+- `walking-path-mwxh4jg6`, point 8: service way `609361909`, segment 2, is 2.43 m away; pedestrian way `200884790`, segment 1, is 3.28 m away. Both are tagged at layer 0. The other end has a nearby steps segment on a bridge at layer 1, so the actual descent and saved junctions must be reviewed.
+- `walking-path-mx5lhgc5`, point 0 at Alam Sutera: tertiary way `565754625`, segment 2, is 10.54 m away; footway `779958700`, segment 2, is 14.40 m away. Both are tagged at layer 0. These candidates do not establish platform-to-street accessibility.
+
+The targeted audit and snapshot are under ignored `otp/walking-trial/`. Both unmatched endpoints have segment candidates, but none is automatically approved. The earlier node-only limitation is resolved in the importer. Physical level/access review and an actual graph build/routing comparison are still pending.
+
 ### Sources
 
 - [OTP 2.10.0 build parameters](https://raw.githubusercontent.com/opentripplanner/OpenTripPlanner/v2.10.0/doc/user/BuildConfiguration.md)

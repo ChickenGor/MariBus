@@ -47,7 +47,7 @@ The input snapshot is a JSON array of saved path objects with their Firestore do
 
 Audit lists up to five walkable OSM node candidates within 15 m of each endpoint. These are suggestions, not confirmed connections. Check the actual walkway, side of the road, bridge level and access. The importer does not connect arbitrary nearby roads or geometric crossings.
 
-The first importer supports existing OSM-node anchors. If an endpoint meets the middle of an OSM segment, a node-only audit can miss it. Splitting a reviewed base OSM segment is a follow-up; do not redraw a correct path across a barrier just to reach a nearby node.
+The audit lists existing nodes and `segment_candidates` separately. If a path meets the middle of a street segment, select a reviewed segment anchor. The merge inserts a shared node into the original way's node list without changing its ID, tags or relation memberships. A geometric crossing still requires explicit review; do not redraw a correct path across a barrier just to reach an existing node.
 
 Copy `walking-review.example.json` to a review file. Fill the exact `snapshot_sha256` and `osm_sha256` from the audit, explicitly list approved path IDs, and add anchors:
 
@@ -64,6 +64,14 @@ Copy `walking-review.example.json` to a review file. Fill the exact `snapshot_sh
 ```
 
 IDs above are examples, not valid local connections. Each connected component needs two distinct reviewed OSM anchors. Explicit `junctionPathId` references split the target path and retain branch connectivity; the referenced path must also be included. Stairs, covered walkways and bridges retain their attributes. Point-only entrance/exit features require a separate station-access model and are rejected as walking ways. New contributions or changed extracts invalidate the review hashes.
+
+For an anchor inside an OSM segment, replace `osm_node_id` with the audited way ID and its zero-based segment index:
+
+```json
+{"path_id":"reviewed-path-document-id", "point_index":0, "osm_way_id":123, "segment_index":2}
+```
+
+The segment must belong to an allowed walking street, the projected connection must be within 15 m, and the projection must lie inside the segment. Endpoint projections use a node anchor instead. Multiple reviewed connections on the same segment are inserted in order. Invalid indexes, changed segment endpoints and missing source ways abort the merge.
 
 Create an isolated trial directory and merge to a new filename:
 
