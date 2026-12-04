@@ -188,9 +188,9 @@
                 return { path:google.maps.SymbolPath.CIRCLE, scale:9, fillColor:'#2563eb', fillOpacity:1, strokeColor:'#fff', strokeWeight:3 };
             }
             const pillWidth = Math.max(46, Math.min(104, text.length * 8 + 22));
-            const pillSvg = text ? `<svg xmlns="http://www.w3.org/2000/svg" width="${pillWidth}" height="34" viewBox="0 0 ${pillWidth} 34"><rect x="1" y="1" width="${pillWidth - 2}" height="32" rx="16" fill="${markerColor}" stroke="white" stroke-width="2"/><text x="50%" y="22" text-anchor="middle" font-family="Manrope,Arial,sans-serif" font-size="12" font-weight="800" fill="white">${String(text).replace(/[&<>"']/g, '')}</text></svg>` : '';
+            const pillSvg = text ? `<svg xmlns="http://www.w3.org/2000/svg" width="${pillWidth}" height="34" viewBox="0 0 ${pillWidth} 34"><rect x="1" y="1" width="${pillWidth - 2}" height="32" rx="16" fill="${markerColor}" stroke="white" stroke-width="2"/><text x="50%" y="22" text-anchor="middle" font-family="JetBrains Mono,monospace" font-size="12" font-weight="800" fill="white">${String(text).replace(/[&<>"']/g, '')}</text></svg>` : '';
             if (kind === 'endpoint') {
-                const endpointSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="38" height="46" viewBox="0 0 38 46"><path d="M19 2C9.6 2 2 9.5 2 18.8 2 31 19 44 19 44s17-13 17-25.2C36 9.5 28.4 2 19 2Z" fill="${markerColor}" stroke="white" stroke-width="3"/><circle cx="19" cy="18" r="10" fill="white" fill-opacity=".16"/><text x="19" y="23" text-anchor="middle" font-family="Manrope,Arial,sans-serif" font-size="14" font-weight="900" fill="white">${String(text).replace(/[&<>"']/g, '')}</text></svg>`;
+                const endpointSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="38" height="46" viewBox="0 0 38 46"><path d="M19 2C9.6 2 2 9.5 2 18.8 2 31 19 44 19 44s17-13 17-25.2C36 9.5 28.4 2 19 2Z" fill="${markerColor}" stroke="white" stroke-width="3"/><circle cx="19" cy="18" r="10" fill="white" fill-opacity=".16"/><text x="19" y="23" text-anchor="middle" font-family="JetBrains Mono,monospace" font-size="14" font-weight="900" fill="white">${String(text).replace(/[&<>"']/g, '')}</text></svg>`;
                 return { url:`data:image/svg+xml;charset=UTF-8,${encodeURIComponent(endpointSvg)}`, scaledSize:new google.maps.Size(38,46), anchor:new google.maps.Point(19,44) };
             }
             return text ? { url:`data:image/svg+xml;charset=UTF-8,${encodeURIComponent(pillSvg)}`, scaledSize:new google.maps.Size(pillWidth,34), anchor:new google.maps.Point(pillWidth / 2,17) } : undefined;
@@ -270,7 +270,7 @@
             return {
                 render:({ count, position }) => {
                     const size = count > 99 ? 52 : count > 9 ? 46 : 40;
-                    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}"><circle cx="50%" cy="50%" r="48%" fill="#4f46e5" stroke="white" stroke-width="3"/><text x="50%" y="55%" text-anchor="middle" dominant-baseline="middle" font-family="Manrope,Arial,sans-serif" font-size="14" font-weight="800" fill="white">${count}</text></svg>`;
+                    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}"><circle cx="50%" cy="50%" r="48%" fill="#4f46e5" stroke="white" stroke-width="3"/><text x="50%" y="55%" text-anchor="middle" dominant-baseline="middle" font-family="JetBrains Mono,monospace" font-size="14" font-weight="800" fill="white">${count}</text></svg>`;
                     return new google.maps.Marker({
                         position,
                         icon:{ url:`data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`, scaledSize:new google.maps.Size(size, size), anchor:new google.maps.Point(size / 2, size / 2) },
