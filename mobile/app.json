@@ -1,0 +1,38 @@
+{
+  "expo": {
+    "name": "MariBus",
+    "slug": "maribus-native",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "scheme": "maribus",
+    "userInterfaceStyle": "automatic",
+    "android": {
+      "package": "com.chickenrice.maribus.preview",
+      "permissions": ["ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION"]
+    },
+    "ios": {
+      "bundleIdentifier": "com.chickenrice.maribus.preview",
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "MariBus uses your location to show nearby bus stops."
+      }
+    },
+    "plugins": [
+      "expo-router",
+      "@maplibre/maplibre-react-native",
+      "expo-font",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "MariBus uses your location to show nearby bus stops."
+        }
+      ],
+      [
+        "react-native-maps",
+        {
+          "androidGoogleMapsApiKey": "${GOOGLE_MAPS_API_KEY}",
+          "iosGoogleMapsApiKey": "${GOOGLE_MAPS_API_KEY}"
+        }
+      ]
+    ]
+  }
+}

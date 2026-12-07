@@ -1,0 +1,10 @@
+.env
+.env.*
+!.env.example
+!.env.map-prototype.example
+.expo/
+android/
+ios/
+dist/
+node_modules/
+*.tsbuildinfo

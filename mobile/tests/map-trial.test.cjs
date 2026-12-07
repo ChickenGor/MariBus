@@ -1,0 +1,36 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const ts = require('typescript');
+const vm = require('node:vm');
+const source = fs.readFileSync('lib/map-trial.ts', 'utf8');
+const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
+const context = { exports: {} }; vm.createContext(context); vm.runInContext(compiled, context);
+const { usableFix, accuracyArea, mapStyleUrl } = context.exports;
+const now = Date.now();
+const good = { latitude: 3.033194, longitude: 101.616057, accuracy: 15, timestamp: now };
+assert.equal(usableFix(good, now), true);
+assert.equal(usableFix({ ...good, latitude: 91 }, now), false);
+assert.equal(usableFix({ ...good, longitude: NaN }, now), false);
+assert.equal(usableFix({ ...good, timestamp: now - 31_000 }, now), false, 'cached fix is not current GPS');
+assert.equal(usableFix(good, now, now + 1), false, 'late fixes cannot move the dot backwards');
+assert.equal(usableFix({ ...good, accuracy: -1 }, now), false);
+assert.equal(usableFix({ ...good, accuracy: null }, now), true, 'missing accuracy remains explicitly unknown');
+assert.equal(accuracyArea({ ...good, accuracy: null }), null);
+const ring = accuracyArea(good).geometry.coordinates[0];
+assert.deepEqual(ring[0], ring.at(-1), 'GeoJSON polygon closes');
+assert.ok(ring.every(([lng, lat]) => Math.abs(lat - good.latitude) < .001 && Math.abs(lng - good.longitude) < .001));
+assert.equal(mapStyleUrl('javascript:alert(1)'), 'https://tiles.openfreemap.org/styles/liberty');
+assert.equal(mapStyleUrl('https://example.com/style.json'), 'https://example.com/style.json');
+const trial = JSON.parse(fs.readFileSync('assets/puchong-map-trial.json', 'utf8'));
+assert.equal(trial.features.filter(f => f.geometry.type === 'Point').length, 3);
+for (const feature of trial.features) {
+  const positions = feature.geometry.type === 'Point' ? [feature.geometry.coordinates] : feature.geometry.coordinates;
+  assert.ok(positions.every(([lng,lat]) => lng > 101 && lng < 102 && lat > 3 && lat < 3.1), 'Malaysia coordinates use longitude first');
+  if (feature.geometry.type === 'LineString') assert.ok(positions.length >= 2);
+}
+assert.ok(trial.features.some(f => f.properties.kind === 'walking' && f.properties.source.includes('not field verified')));
+assert.ok(!JSON.stringify(trial).match(/ownerId|email|createdBy|junctionPathId/), 'trial exports geometry without account data');
+const config = JSON.parse(fs.readFileSync('app.json', 'utf8')).expo;
+assert.equal(config.android.package, 'com.chickenrice.maribus.preview', 'Android namespace must avoid the Java keyword native');
+assert.ok(config.plugins.includes('@maplibre/maplibre-react-native'), 'native map config plugin is registered');
+console.log('Map trial: GPS validation, accuracy polygon and real geometry fixtures passed');
