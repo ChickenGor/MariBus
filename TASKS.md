@@ -2,6 +2,7 @@
 
 ## Implemented locally
 
+- Route selection (7 Dec 2026): distinguish destination ETA from vehicle arrival, show separate local approach/transfer/exit walks when known, use consistent per-leg display rounding, honour sorting across providers, and keep one selected-route action outside the scrolling cards. Isolated timing/selection/layout checks cover midnight, missing ETA, departure changes, walking choices and both themes at 320/360/430/1024px. Live provider and phone verification remain pending; seven field cases still lack confirmed coordinates.
 - Navigation visual polish (7 Dec 2026): theme-aware guidance camera controls, larger touch targets, readable station names, destination marker emphasis, and non-colour journey progress cues. Isolated navigation layouts pass at 320/360/430px in light and dark themes; phone verification remains under task 3.
 - Combined MariBus and Google Transit journey results into one ranked list.
 - Added a compact journey preview with expandable trip details and route framing that includes both endpoints.
