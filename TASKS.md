@@ -2,6 +2,7 @@
 
 ## Implemented locally
 
+- Navigation visual polish (7 Dec 2026): theme-aware guidance camera controls, larger touch targets, readable station names, destination marker emphasis, and non-colour journey progress cues. Isolated navigation layouts pass at 320/360/430px in light and dark themes; phone verification remains under task 3.
 - Combined MariBus and Google Transit journey results into one ranked list.
 - Added a compact journey preview with expandable trip details and route framing that includes both endpoints.
 - Consolidated the guidance map controls and made End return to the route options.

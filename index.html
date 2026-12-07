@@ -2096,6 +2096,37 @@
         .guided-nav-actions .guided-nav-stage-action { flex:1; width:auto; min-height:38px; margin:0; }
         .guided-nav-actions .guided-nav-end { flex:0 0 auto; min-height:38px; padding:0 15px; border:0; border-radius:10px; background:transparent; color:#dc2626; font:700 11px "JetBrains Mono",monospace; cursor:pointer; }
 
+        /* Guidance polish stays scoped to navigation, preserving the home dock. */
+        body:not(.dark-mode):has(#bottom-sheet.guided-mode) #map-view-toggle {
+            background:var(--sheet-bg); border-color:var(--border-color);
+            box-shadow:0 4px 14px rgba(0,0,0,.14);
+        }
+        body:not(.dark-mode):has(#bottom-sheet.guided-mode) .guided-camera-button {
+            color:var(--text-main); background:transparent;
+        }
+        body:not(.dark-mode):has(#bottom-sheet.guided-mode) .guided-camera-button.active {
+            color:var(--text-main); background:var(--input-bg); box-shadow:none;
+        }
+        #guided-camera-controls .guided-camera-button { min-width:48px; min-height:48px; }
+        .guided-nav-route .guided-alert-fab,.guided-nav-route .guided-nav-close {
+            width:44px; height:44px; flex-basis:44px; box-shadow:none;
+        }
+        .guided-nav-route .guided-alert-float { flex-basis:44px; }
+        .guided-alert-menu { top:48px; }
+        .guided-nav-actions .guided-nav-stage-action,.guided-nav-actions .guided-nav-end { min-height:44px; }
+        .guided-station-rail-head { flex-wrap:wrap; }
+        .guided-station-rail-head strong { font-size:13px; }
+        .guided-station-copy strong { font-size:12px; line-height:1.35; white-space:normal; overflow-wrap:anywhere; }
+        .guided-station-row.destination .guided-station-copy strong { font-weight:900; }
+        .guided-station-row.destination .guided-station-node { border-radius:3px; }
+        .guided-nav-route-steps .guided-progress-step.current::before { height:6px; }
+        .guided-nav-route-steps .guided-progress-step.complete { text-decoration:line-through; }
+        .guided-nav-route-steps .guided-progress-step.future::before {
+            background:transparent; border:1px dashed var(--text-muted); box-sizing:border-box;
+        }
+        .guided-nav-card button:focus-visible,#guided-camera-controls button:focus-visible,
+        .guided-station-expand > summary:focus-visible { outline:2px solid var(--text-main); outline-offset:2px; }
+
         /* Route results own the whole map canvas. Do not leave a hidden header
            strip above the map on WebViews that do not fully support :has(). */
         @media (max-width:767px) {
