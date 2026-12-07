@@ -27,6 +27,15 @@
       "@maplibre/maplibre-react-native",
       "expo-font",
       [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#080A08",
+          "image": "./assets/splash-wordmark.png",
+          "imageWidth": 200,
+          "dark": { "backgroundColor": "#080A08", "image": "./assets/splash-wordmark.png" }
+        }
+      ],
+      [
         "expo-location",
         {
           "locationWhenInUsePermission": "MariBus uses your location to show nearby bus stops."

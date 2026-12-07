@@ -9,7 +9,7 @@ if (-not (Test-Path -LiteralPath $env:ANDROID_HOME)) { throw 'Install the Androi
 # Copy only source/config into a short-lived build workspace; never copy .env,
 # node_modules, native output, signing files, or alter the main project.
 New-Item -ItemType Directory -Path $buildRoot | Out-Null
-foreach ($name in @('package.json', 'package-lock.json', 'app.json', 'app.config.js', 'tsconfig.json', 'expo-env.d.ts', 'app', 'assets', 'lib')) {
+foreach ($name in @('package.json', 'package-lock.json', 'app.json', 'app.config.js', 'tsconfig.json', 'expo-env.d.ts', 'app', 'assets', 'lib', 'components')) {
     Copy-Item -LiteralPath (Join-Path $sourceRoot $name) -Destination $buildRoot -Recurse
 }
 Write-Host "Android build workspace: $buildRoot"

@@ -76,6 +76,25 @@ or test battery use. No location fixes are uploaded to MariBus or saved. The map
 provider receives normal tile/style requests for the visible area. Background
 navigation and alerts are later milestones.
 
+## Animated startup
+
+The native launch surface is black with a lime Maribus wordmark. Once React is
+laid out, a short intro shows drifting grey/lime radial glows and centred Maribus
+lettering, then fades automatically into the selected screen. There is no button
+or network wait. The intro lasts about 2.25 seconds, or 0.5 seconds with Reduce
+Motion enabled, and has a three-second escape timer. It does not replay on normal
+screen navigation or foreground resume.
+
+Run `npm run test:splash` for completion/cleanup/reduced-motion checks. For a
+static design preview using the actual component layout, run
+`node scripts/preview-splash.cjs` with the root repository's Playwright installed;
+this checks 320/390/430px layouts and writes `dist/splash-preview.png`.
+
+Rebuild/reinstall the native app for the new SVG and splash modules. Test startup
+on a phone, including Reduce Motion, cold start, resume and deep links. Expo Go
+and development launchers do not fully reproduce the final native launch screen;
+verify that part again in a standalone release build.
+
 ## Local verification · 8 December 2026
 
 - TypeScript, `test:map`, and Expo SDK dependency alignment passed.
