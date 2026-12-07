@@ -3,15 +3,21 @@
     "name": "MariBus",
     "slug": "maribus-native",
     "version": "0.1.0",
+    "icon": "./assets/app-icon.png",
     "orientation": "portrait",
     "scheme": "maribus",
     "userInterfaceStyle": "automatic",
     "android": {
       "package": "com.chickenrice.maribus.preview",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/app-icon.png",
+        "backgroundColor": "#000000"
+      },
       "permissions": ["ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION"]
     },
     "ios": {
       "bundleIdentifier": "com.chickenrice.maribus.preview",
+      "icon": "./assets/app-icon-ios.png",
       "infoPlist": {
         "NSLocationWhenInUseUsageDescription": "MariBus uses your location to show nearby bus stops."
       }
