@@ -1225,18 +1225,18 @@
         .guided-action { min-height:36px; padding:8px; border:1px solid var(--border-color); border-radius:10px; background:var(--sheet-bg); color:var(--text-main); font:inherit; font-size:11px; font-weight:850; cursor:pointer; }
         .guided-action.primary { border-color:#2563eb; background:#2563eb; color:#fff; }
         .guided-action.danger { color:#dc2626; }
-        .guided-nav-card { overflow:hidden; border-radius:17px; background:var(--sheet-bg); }
-        .guided-nav-route { display:flex; align-items:center; gap:7px; min-height:38px; padding:4px 2px 7px; overflow:hidden; border-bottom:1px solid var(--border-color); }
+        .guided-nav-card { overflow:visible; border-radius:17px; background:var(--sheet-bg); }
+        .guided-nav-route { display:flex; align-items:center; gap:7px; min-height:38px; padding:4px 2px 7px; overflow:visible; border-bottom:1px solid var(--border-color); }
         .guided-nav-route-steps { min-width:0; flex:1; display:flex; align-items:center; gap:6px; overflow:hidden; white-space:nowrap; font-size:11px; }
         .guided-nav-route-steps > * { flex:0 0 auto; }
         .guided-nav-close { width:32px; height:32px; flex:0 0 32px; border:0; border-radius:50%; background:var(--input-bg); color:var(--text-main); font:600 22px/1 "JetBrains Mono",monospace; cursor:pointer; }
         .guided-nav-current { padding:9px 3px 7px; }
         .guided-nav-current strong,.guided-nav-current small { display:block; }
-        .guided-nav-current strong { overflow:hidden; color:var(--text-main); font-size:14px; line-height:1.25; text-overflow:ellipsis; white-space:nowrap; }
+        .guided-nav-current strong { color:var(--text-main); font-size:14px; line-height:1.25; overflow-wrap:anywhere; }
         .guided-nav-current small { margin-top:2px; overflow:hidden; color:var(--text-muted); font-size:10px; text-overflow:ellipsis; white-space:nowrap; }
         .guided-nav-card { position:relative; }
-        .guided-nav-card.has-alert-control .guided-nav-current { padding-right:48px; }
-        .guided-alert-float { position:absolute; z-index:3; top:48px; right:2px; }
+        .guided-nav-card.has-alert-control .guided-nav-current { padding-right:3px; }
+        .guided-alert-float { position:relative; z-index:3; flex:0 0 34px; }
         .guided-alert-fab { width:34px; height:34px; display:grid; place-items:center; border:1px solid var(--border-color); border-radius:50%; background:var(--sheet-bg); color:var(--text-main); box-shadow:0 3px 9px var(--shadow-color); cursor:pointer; }
         .guided-alert-fab.active { border-color:#2563eb; background:#dbeafe; color:#2563eb; }
         .guided-alert-fab .ui-icon { width:16px; height:16px; }
@@ -2094,7 +2094,7 @@
         .guided-nav-route > .guided-nav-time small { display:block; font-size:8px; color:var(--text-muted); }
         .guided-nav-actions { display:flex; gap:8px; padding:5px 2px 2px; }
         .guided-nav-actions .guided-nav-stage-action { flex:1; width:auto; min-height:38px; margin:0; }
-        .guided-nav-actions .guided-nav-end { flex:0 0 auto; min-height:38px; padding:0 15px; border:0; border-radius:10px; background:#dc2626; color:#fff; font:700 11px "JetBrains Mono",monospace; cursor:pointer; }
+        .guided-nav-actions .guided-nav-end { flex:0 0 auto; min-height:38px; padding:0 15px; border:0; border-radius:10px; background:transparent; color:#dc2626; font:700 11px "JetBrains Mono",monospace; cursor:pointer; }
 
         /* Route results own the whole map canvas. Do not leave a hidden header
            strip above the map on WebViews that do not fully support :has(). */
@@ -7502,11 +7502,11 @@
                 const last = stations.length - 1;
                 const stationCode = station => station.code ? `<span class="guided-station-code">${escapeHtml(station.code)}</span>` : '';
                 const compactRow = (station, label, state) => `<div class="guided-station-row ${state}"><span class="guided-station-node"></span><div class="guided-station-copy"><small>${label}</small><strong>${stationCode(station)}${escapeHtml(station.name)}</strong></div></div>`;
-                const compact = compactRow(stations[current], current === last ? 'Get off now' : 'Now', 'current')
+                const compact = compactRow(stations[current], current === last ? 'Get off here · estimate' : deviceProgress ? 'Last station · estimate' : 'Boarding station', 'current')
                     + (current < last ? compactRow(stations[current + 1], current + 1 === last ? 'Next · Get off here' : 'On the way to', current + 1 === last ? 'destination' : '') : '')
                     + (current + 1 < last ? compactRow(stations[last], 'Get off at', 'destination') : '');
                 const rows = stations.map((station, index) => {
-                    const label = index === current ? (index === last ? 'Get off now' : 'Current station')
+                    const label = index === current ? (index === last ? 'Get off here · estimate' : deviceProgress ? 'Last station · estimate' : 'Boarding station')
                         : index === last ? (index === current + 1 ? 'Next · Get off here' : 'Get off here')
                         : index === current + 1 ? 'Next station' : '';
                     return `<div class="guided-station-sign-row${index === current ? ' is-current' : index < current ? ' is-past' : ''}"${index === current ? ' aria-current="step"' : ''}>
@@ -7758,10 +7758,10 @@
             }
             const getOffNow = guidedJourney.state === GUIDED_JOURNEY_STATE.GET_OFF_NOW;
             const approachingExit = guidedJourney.state === GUIDED_JOURNEY_STATE.APPROACHING_DESTINATION;
-            const nextStation = (guidedJourney.liveRideProgress || guidedJourney.deviceRideProgress)?.nextName;
+            const vehicle = guidedRailDirection(step.transit) || ['metro', 'train', 'monorail', 'tram'].includes(googleTransitVehicleMode(line.vehicle).icon) ? 'train' : 'bus';
             const stopsRemaining = (guidedJourney.liveRideProgress || guidedJourney.deviceRideProgress)?.stopsToExit ?? step.transit?.num_stops;
             const destination = step.transit?.arrival_stop?.name || 'Destination stop';
-            return { kind:'ride', kicker:getOffNow ? 'Get off now' : approachingExit ? 'Your stop is next' : 'On board', title:getOffNow ? destination : nextStation ? `Next: ${nextStation}` : `Get off at ${destination}`, meta:`${routeName}${Number.isFinite(stopsRemaining) ? ` · ${stopsRemaining} stop${stopsRemaining === 1 ? '' : 's'} remaining` : ''}${step.transit?.arrival_time?.text ? ` · arrive ${step.transit.arrival_time.text}` : ''}`, action:getOffNow ? 'I got off' : 'Get off / Continue' };
+            return { kind:'ride', kicker:getOffNow ? 'Get off now' : approachingExit ? 'Your stop is next' : 'On board', title:getOffNow ? `Get off at ${destination}` : approachingExit ? `Get ready to get off at ${destination}` : `Stay on the ${vehicle}`, meta:`${getOffNow || approachingExit ? routeName : `Get off at ${destination} · ${routeName}`}${Number.isFinite(stopsRemaining) ? ` · ${stopsRemaining} stop${stopsRemaining === 1 ? '' : 's'} remaining` : ''}${step.transit?.arrival_time?.text ? ` · arrive ${step.transit.arrival_time.text}` : ''}`, action:"I've got off" };
         }
 
         async function validateGuidedVehicleTrip(vehicle, session, step) {
@@ -8034,13 +8034,12 @@
             const remainingText = guidedJourney.connectionWarning ? 'Arrival being updated' : remainingMinutes ? `${formatGuidedDuration(remainingMinutes)} remaining` : (leg?.duration?.text || 'In progress');
             const alertPreference = getOffAlertPreference();
             document.getElementById('panel-content').innerHTML = `<div class="guided-nav-card ${rideStep ? 'has-alert-control' : ''}">
-                <div class="guided-nav-route"><div class="guided-nav-route-steps" aria-label="Journey progress">${routeSteps}</div><div class="guided-nav-time" title="${escapeHtml(remainingText)}"><strong>${escapeHtml(remainingMinutes ? formatGuidedDuration(remainingMinutes) : guidedJourney.connectionWarning ? '—' : leg?.duration?.text || '—')}</strong><small>${escapeHtml(guidedJourney.connectionWarning ? 'Updating ETA' : arrivalTime ? `Est. ${arrivalTime}` : 'estimated')}</small></div><button class="guided-nav-close" type="button" onclick="backFromGuidedJourney()" aria-label="Back to journey details">&times;</button></div>
+                <div class="guided-nav-route"><div class="guided-nav-route-steps" aria-label="Journey progress">${routeSteps}</div><div class="guided-nav-time" title="${escapeHtml(remainingText)}"><strong>${escapeHtml(remainingMinutes ? formatGuidedDuration(remainingMinutes) : guidedJourney.connectionWarning ? '—' : leg?.duration?.text || '—')}</strong><small>${escapeHtml(guidedJourney.connectionWarning ? 'Updating ETA' : arrivalTime ? `Est. ${arrivalTime}` : 'estimated')}</small></div>${rideStep ? guidedAlertControlHtml(alertPreference) : ''}<button class="guided-nav-close" type="button" onclick="backFromGuidedJourney()" aria-label="Back to journey details">&lsaquo;</button></div>
                 <div class="guided-nav-current"><strong>${escapeHtml(details.title)}</strong><small>${escapeHtml(details.meta)}</small></div>
                 ${guidedJourney.connectionWarning ? `<p role="status">${escapeHtml(guidedJourney.connectionWarning)}</p>` : ''}
-                ${rideStep ? guidedAlertControlHtml(alertPreference) : ''}
                 ${showTopStations ? '' : stationProgress}
                 <div class="guided-nav-actions">
-                    <button class="guided-nav-stage-action" type="button" onclick="advanceGuidedJourney()">${escapeHtml(details.action)}</button>
+                    <button class="guided-nav-stage-action" type="button" onclick="handleGuidedPrimaryAction()">${escapeHtml(details.action)}</button>
                     <button class="guided-nav-end" type="button" onclick="confirmEndGuidedJourney()">End</button>
                 </div>
             </div>`;
@@ -8403,6 +8402,20 @@
                 console.warn('Journey guidance location unavailable', error);
                 showMenuNotice('Allow precise location for journey guidance');
             }, locationOptions);
+        }
+
+        function handleGuidedPrimaryAction() {
+            const session = guidedJourney;
+            if (!session || Date.now() - (session.lastManualActionAt || 0) < 1000) return;
+            const step = session.steps[session.stageIndex];
+            const onBoard = step?.travel_mode === google.maps.TravelMode.TRANSIT && session.boardedStageIndex === session.stageIndex;
+            if (onBoard && session.state !== GUIDED_JOURNEY_STATE.GET_OFF_NOW) {
+                const destination = step.transit?.arrival_stop?.name || 'your stop';
+                if (!window.confirm(`Have you got off at ${destination}? Location has not confirmed arrival. Continue to the next part of your journey?`)) return;
+                if (guidedJourney !== session || session.steps[session.stageIndex] !== step) return;
+            }
+            session.lastManualActionAt = Date.now();
+            advanceGuidedJourney();
         }
 
         function advanceGuidedJourney() {
@@ -9251,7 +9264,7 @@
             closeTransitPanel, resumeTransitPanel, showRoute, toggleJourneyPlanner, showMapSearch, planJourney,
             planJourneyFromSearch, swapJourneyPoints, useCurrentLocationForJourney, toggleSidebar, showMenuNotice, shareMariBus,
             startBusTracking, stopBusTracking, backTransitPanel, toggleDetailSheetSize,
-            startGuidedJourney, advanceGuidedJourney, recenterGuidedJourney, endGuidedJourney, confirmEndGuidedJourney,
+            startGuidedJourney, advanceGuidedJourney, handleGuidedPrimaryAction, recenterGuidedJourney, endGuidedJourney, confirmEndGuidedJourney,
             selectSidebarRegion, toggleLiveVehicles, recenterMapPosition, backFromGuidedJourney,
             headNorthGuidedJourney, setGetOffAlertPreference, toggleGetOffAlertMenu, fetchBuses, retrySmartStop,
             openMobileJourneyPlanner, closeDestinationSearch, backFromDestinationSearch, toggleMobileLiveVehicles, openNearbyDepartures
