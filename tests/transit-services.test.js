@@ -6,6 +6,17 @@ const context = { window:{} };
 vm.createContext(context);
 vm.runInContext(fs.readFileSync('static/transit-services.js','utf8'), context);
 const services = context.window.MariBusTransitServices;
+assert.equal(services.placeCategory({ source_agency:'rapid-rail-kl', stop_id:'SP25' }), 'rail');
+assert.equal(services.placeCategory({ source_agency:'rapid-rail-kl', stop_id:'BRT1' }), 'bus');
+assert.equal(services.placeCategory({ source_agency:'rapid-bus-kl', stop_id:'1006286' }), 'bus');
+assert.equal(services.placeCategory({ types:['shopping_mall'] }), 'mall');
+assert.equal(services.placeCategory({ types:['subway_station'] }), 'rail');
+assert.equal(services.placeCategory({ types:['restaurant'] }), 'restaurant');
+assert.equal(services.placeCategory({ name:'LRT Avenue shopping address' }), 'place', 'names alone must not turn places into stations');
+const searchStops = [{ source_agency:'rapid-bus-kl', stop_id:'bus-1' }, { source_agency:'rapid-rail-kl', stop_id:'SP25' },
+  { source_agency:'rapid-rail-kl', stop_id:'BRT1' }, { source_agency:'rapid-rail-kl', stop_id:'SP24' }];
+assert.deepEqual(Array.from(services.railFirstSearchStops(searchStops), stop => stop.stop_id), ['SP25','SP24','bus-1','BRT1']);
+assert.equal(searchStops[0].stop_id, 'bus-1', 'ranking must not mutate the source list');
 const outboundSJ02 = { line:{ short_name:'SmartSJ02' }, headsign:'LRT SS 18', departure_stop:{ name:"Lotus’s Puchong" } };
 assert.equal(services.conflictsWithSJ02Boarding(outboundSJ02), true);
 assert.equal(services.conflictsWithSJ02Boarding({ ...outboundSJ02, departure_stop:{ name:"Lotus's Puchong (Opp)" } }), true);

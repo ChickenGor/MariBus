@@ -108,5 +108,22 @@
     return direction.includes('SS18') || (knownPlatform && travelsNorth);
   }
 
-  window.MariBusTransitServices=Object.freeze({JourneyState,formatDuration,adviseLeaveNow,occupancy,StaticApiCache,isFreshVehicle,canReachDeparture,walkingArrivalCandidate,canMakeTransfer,confirmStopProgress,onboardElapsedSeconds,conflictsWithSJ02Boarding});
+  function placeCategory(place = {}) {
+    if (['rail', 'bus', 'mall', 'restaurant', 'place'].includes(place.category)) return place.category;
+    const agency = place.source_agency || place.agency_id || '';
+    if (agency === 'ktmb' || agency === 'rapid-rail-kl' && !/^BRT/i.test(place.stop_id || '')) return 'rail';
+    if (agency || place.stop_id) return 'bus';
+    const types = Array.isArray(place.types) ? place.types : [];
+    if (types.some(type => ['train_station', 'subway_station', 'light_rail_station'].includes(type))) return 'rail';
+    if (types.some(type => ['bus_station', 'bus_stop'].includes(type))) return 'bus';
+    if (types.includes('shopping_mall')) return 'mall';
+    if (types.some(type => ['restaurant', 'cafe', 'bakery'].includes(type))) return 'restaurant';
+    return 'place';
+  }
+
+  function railFirstSearchStops(stops) {
+    return [...stops].sort((a, b) => Number(placeCategory(b) === 'rail') - Number(placeCategory(a) === 'rail'));
+  }
+
+  window.MariBusTransitServices=Object.freeze({JourneyState,formatDuration,adviseLeaveNow,occupancy,StaticApiCache,isFreshVehicle,canReachDeparture,walkingArrivalCandidate,canMakeTransfer,confirmStopProgress,onboardElapsedSeconds,conflictsWithSJ02Boarding,placeCategory,railFirstSearchStops});
 })();

@@ -2079,7 +2079,6 @@
         #destination-search-recents .recent-search-item { min-width:0; overflow:hidden; }
         #destination-search-recents .recent-search-item > span:last-child { min-width:0; flex:1; }
         #destination-search-recents .search-result-icon { flex-shrink:0; }
-        #destination-search-recents .recent-search-context { margin:0 0 6px; font-size:12px; color:var(--text-muted); }
         @media (max-width:380px) {
             #header-journey-search #journey-origin-options button { font-size:11px; }
         }
@@ -2451,7 +2450,7 @@
     <script type="module" src="/static/inline-curator.js?v=walk-recording-1"></script>
     <script type="module" src="/static/route-saver.js"></script>
     <script type="module" src="/static/public-config.js"></script>
-    <script src="/static/transit-services.js?v=sj02-boarding-2"></script>
+    <script src="/static/transit-services.js?v=search-categories-1"></script>
     <script src="/static/google-maps-adapter.js"></script>
 
     <script>
@@ -2865,7 +2864,7 @@
 
         function saveRecentDestination(place) {
             if (!place?.name || !Number.isFinite(Number(place.lat)) || !Number.isFinite(Number(place.lng))) return;
-            const normalized = { name:String(place.name), lat:Number(place.lat), lng:Number(place.lng), placeId:String(place.placeId || '') };
+            const normalized = storedSearchPlace(place);
             const items = recentDestinations().filter(item => item.placeId ? item.placeId !== normalized.placeId : item.name !== normalized.name);
             items.unshift(normalized);
             try { localStorage.setItem(RECENT_DESTINATIONS_KEY, JSON.stringify(items.slice(0, 5))); } catch {}
@@ -2887,7 +2886,7 @@
 
         function toggleSavedPlace(place) {
             if (!place?.name || !Number.isFinite(Number(place.lat)) || !Number.isFinite(Number(place.lng))) return;
-            const normalized = { name:String(place.name), lat:Number(place.lat), lng:Number(place.lng), placeId:String(place.placeId || '') };
+            const normalized = storedSearchPlace(place);
             const existing = savedPlaces();
             const alreadySaved = existing.some(item => sameSavedPlace(item, normalized));
             const next = alreadySaved ? existing.filter(item => !sameSavedPlace(item, normalized)) : [normalized, ...existing].slice(0, 20);
@@ -2895,9 +2894,41 @@
             renderDestinationSearchRecents();
         }
 
-        function placeListRow(place, index, source, targetLabel, isSaved) {
+        function placeListRow(place, index, source, isSaved) {
             const title = isSaved ? `Remove ${place.name} from saved places` : `Save ${place.name}`;
-            return `<div class="place-list-row"><button class="recent-search-item" type="button" data-place-source="${source}" data-place-index="${index}" title="${escapeHtml(place.name)}"><span class="search-result-icon">${iconSvg('search')}</span><span><strong>${escapeHtml(place.name)}</strong></span></button><button class="place-bookmark-button${isSaved ? ' saved' : ''}" type="button" data-save-place-source="${source}" data-save-place-index="${index}" title="${escapeHtml(title)}" aria-label="${escapeHtml(title)}">${iconSvg('bookmark')}</button></div>`;
+            const category = window.MariBusTransitServices.placeCategory(place);
+            const [icon, label] = { rail:['metro', 'Rail station'], bus:['bus', 'Bus stop'], mall:['mall', 'Shopping mall'], restaurant:['dining', 'Food and drink'], place:['pin', 'Place'] }[category];
+            return `<div class="place-list-row"><button class="recent-search-item" type="button" data-place-source="${source}" data-place-index="${index}" title="${escapeHtml(place.name)}"><span class="search-result-icon" role="img" aria-label="${label}">${iconSvg(icon)}</span><span><strong>${escapeHtml(place.name)}</strong></span></button><button class="place-bookmark-button${isSaved ? ' saved' : ''}" type="button" data-save-place-source="${source}" data-save-place-index="${index}" title="${escapeHtml(title)}" aria-label="${escapeHtml(title)}">${iconSvg('bookmark')}</button></div>`;
+        }
+
+        function storedSearchPlace(place) {
+            return { name:String(place.name), lat:Number(place.lat), lng:Number(place.lng), placeId:String(place.placeId || ''),
+                category:window.MariBusTransitServices.placeCategory(place),
+                source_agency:String(place.source_agency || ''), stop_id:String(place.stop_id || ''),
+                types:Array.isArray(place.types) ? place.types.filter(type => typeof type === 'string') : [] };
+        }
+
+        const recentCategoryLookups = new Set();
+        async function upgradeRecentRailCategories(items) {
+            let changed = false;
+            await Promise.all(items.filter(place => !place.category).map(async place => {
+                const key = `${place.name}:${place.lat}:${place.lng}`;
+                if (recentCategoryLookups.has(key)) return;
+                recentCategoryLookups.add(key);
+                try {
+                    const response = await cachedApiJson(`${API_BASE}/api/stops?agency=rapid-rail-kl&q=${encodeURIComponent(place.name)}&limit=8`);
+                    const match = (response.data || []).find(stop => stop.stop_name?.trim().toLowerCase() === place.name.trim().toLowerCase()
+                        && walkingPathDistance({ lat:Number(place.lat), lng:Number(place.lng) }, { lat:Number(stop.stop_lat), lng:Number(stop.stop_lon) }) <= 100);
+                    if (!match) return;
+                    const current = recentDestinations();
+                    const item = current.find(item => sameSavedPlace(item, place));
+                    if (!item || item.category) return;
+                    Object.assign(item, { category:window.MariBusTransitServices.placeCategory({ ...match, source_agency:'rapid-rail-kl' }), source_agency:'rapid-rail-kl', stop_id:match.stop_id });
+                    localStorage.setItem(RECENT_DESTINATIONS_KEY, JSON.stringify(current));
+                    changed = true;
+                } catch { /* Keep a place icon when legacy history cannot be classified. */ }
+            }));
+            if (changed && document.body.classList.contains('destination-search-open')) renderDestinationSearchRecents();
         }
 
         function renderDestinationSearchRecents() {
@@ -2910,7 +2941,6 @@
             document.getElementById('journey-origin-options').hidden = editing === 'to';
             const items = recentDestinations();
             const saved = savedPlaces();
-            const targetLabel = activeJourneyField === 'from' ? 'Starting point' : 'Destination';
             if (savedContainer) {
                 savedContainer.hidden = Boolean(query);
                 savedContainer.innerHTML = saved.length
@@ -2920,7 +2950,8 @@
             if (!items.length) {
                 container.innerHTML = saved.length ? '' : '<p class="destination-search-empty">Search for a place, destination, or bus line.</p>';
             } else {
-                container.innerHTML = `<h2 class="recent-search-heading">Recent searches</h2><p class="recent-search-context">Choose ${activeJourneyField === 'from' ? 'a starting point' : 'a destination'}</p><div class="recent-search-list">${items.map((place, index) => placeListRow(place, index, 'recent', targetLabel, saved.some(item => sameSavedPlace(item, place)))).join('')}</div>`;
+                container.innerHTML = `<h2 class="recent-search-heading">Recent searches</h2><div class="recent-search-list">${items.map((place, index) => placeListRow(place, index, 'recent', saved.some(item => sameSavedPlace(item, place)))).join('')}</div>`;
+                if (!query) void upgradeRecentRailCategories(items);
             }
             document.querySelectorAll('[data-place-source]').forEach(button => button.addEventListener('click', () => {
                 const list = button.dataset.placeSource === 'saved' ? saved : items;
@@ -2928,7 +2959,13 @@
                 if (!place) return;
                 const kind = activeJourneyField;
                 document.getElementById(`journey-${kind}`).value = place.name;
-                void matchPlaceToStop(kind, place);
+                if (place.stop_id && place.source_agency) {
+                    journeySelection[kind] = { stop_id:place.stop_id, source_agency:place.source_agency, stop_name:place.name,
+                        stop_lat:Number(place.lat), stop_lon:Number(place.lng), place };
+                    document.getElementById(`journey-${kind}-match`).textContent = `${operatorLabel(place.source_agency)} · ${place.name}`;
+                    updateJourneyPlaceMarkers();
+                    continueJourneyAfterPlaceMatch(kind);
+                } else void matchPlaceToStop(kind, place);
             }));
             document.querySelectorAll('[data-save-place-source]').forEach(button => button.addEventListener('click', event => {
                 event.stopPropagation();
@@ -3810,6 +3847,7 @@
         function iconSvg(name, className = 'ui-icon') {
             const paths = {
                 search:'<circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path>',
+                dining:'<path d="M5 3v6M8 3v6M11 3v6M5 7h6M8 9v12M19 3c-3 2-3 7 0 8v10M19 3v8"></path>',
                 pin:'<path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0Z"></path><circle cx="12" cy="10" r="2"></circle>',
                 mall:'<path d="M5 8h14l1 13H4L5 8Z"></path><path d="M9 10V6a3 3 0 0 1 6 0v4"></path>',
                 moon:'<path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5 8.5 8.5 0 1 0 20.5 14.2Z"></path>',
@@ -4799,8 +4837,9 @@
                     sessionToken = null; suggestions = []; suggestionList.hidden = true;
                     if (!place.location) return;
                     document.body.classList.remove('route-code-entry');
-                    saveRecentDestination({ lat:place.location.lat(), lng:place.location.lng(), name:place.displayName || place.formattedAddress || input.value, placeId:place.id || '' });
-                    await matchPlaceToStop(kind, { lat:place.location.lat(), lng:place.location.lng(), name:place.displayName || place.formattedAddress || input.value, placeId:place.id || '' });
+                    const selected = { lat:place.location.lat(), lng:place.location.lng(), name:place.displayName || place.formattedAddress || input.value, placeId:place.id || '', types:prediction.types || [] };
+                    saveRecentDestination(selected);
+                    await matchPlaceToStop(kind, selected);
                 };
                 const chooseStopSuggestion = async stop => {
                     const lat = Number(stop.stop_lat), lng = Number(stop.stop_lon);
@@ -4810,7 +4849,7 @@
                     stopSuggestions = [];
                     suggestionList.hidden = true;
                     document.body.classList.remove('route-code-entry');
-                    const place = { lat, lng, name:stop.stop_name || input.value, placeId:'' };
+                    const place = { lat, lng, name:stop.stop_name || input.value, placeId:'', source_agency:stop.source_agency, stop_id:stop.stop_id };
                     journeySelection[kind] = {
                         ...stop,
                         source_agency:stop.source_agency,
@@ -4838,13 +4877,7 @@
                         } catch (_) { return []; }
                     }));
                     const stops = [...new Map(results.flat().map(stop => [`${stop.source_agency}:${stop.stop_id}`, stop])).values()];
-                    const stations = stops.filter(stop => stop.source_agency === 'rapid-rail-kl');
-                    const others = stops.filter(stop => stop.source_agency !== 'rapid-rail-kl');
-                    if (stationAlias || stationQuery !== query || agencies[0] === 'rapid-rail-kl') {
-                        return [...stations, ...others].slice(0, 4);
-                    }
-                    const reserved = stations.slice(0, 2);
-                    return [...others.slice(0, 4 - reserved.length), ...reserved];
+                    return window.MariBusTransitServices.railFirstSearchStops(stops);
                 };
                 const renderSuggestions = () => {
                     const isDestinationSearch = document.body.classList.contains('destination-search-open');
@@ -4869,7 +4902,7 @@
                         if (filter === 'all') return true;
                         const rail = stop.source_agency === 'ktmb' || (stop.source_agency === 'rapid-rail-kl' && !/^BRT/i.test(stop.stop_id));
                         return filter === (rail ? 'rail' : 'bus');
-                    }).map(stop => {
+                    }).slice(0, 8).map(stop => {
                         const isRail = stop.source_agency === 'rapid-rail-kl' || stop.source_agency === 'ktmb';
                         const stationCode = stop.source_agency === 'rapid-rail-kl' ? stop.stop_id : '';
                         const transitLabel = /^(?:SP|AG|KJ)\d/i.test(stationCode) ? 'LRT station'
