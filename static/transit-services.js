@@ -125,5 +125,39 @@
     return [...stops].sort((a, b) => Number(placeCategory(b) === 'rail') - Number(placeCategory(a) === 'rail'));
   }
 
-  window.MariBusTransitServices=Object.freeze({JourneyState,formatDuration,adviseLeaveNow,occupancy,StaticApiCache,isFreshVehicle,canReachDeparture,walkingArrivalCandidate,canMakeTransfer,confirmStopProgress,onboardElapsedSeconds,conflictsWithSJ02Boarding,placeCategory,railFirstSearchStops});
+  function smoothTransitDisplayPath(points) {
+    if (points.length < 3) return points.slice();
+    const output = [points[0]];
+    for (let i = 1; i < points.length - 1; i++) {
+      const a = points[i - 1], b = points[i], c = points[i + 1];
+      const scale = Math.cos(b.lat * Math.PI / 180);
+      const length = p => Math.hypot((p.lat - b.lat) * 111195, (p.lng - b.lng) * 111195 * scale);
+      const before = length(a), after = length(c);
+      if (before < 1 || after < 1) { output.push(b); continue; }
+      const dot = ((b.lat - a.lat) * (c.lat - b.lat) + (b.lng - a.lng) * (c.lng - b.lng) * scale * scale)
+        * 111195 ** 2 / (before * after);
+      if (dot > .995 || dot < -.95) { output.push(b); continue; }
+      // Cosmetic rounding only, bounded to eight metres around a corner.
+      // The original geometry remains authoritative for GPS and distances.
+      const radius = Math.min(8, before * .15, after * .15);
+      const start = { lat:b.lat + (a.lat - b.lat) * radius / before, lng:b.lng + (a.lng - b.lng) * radius / before };
+      const end = { lat:b.lat + (c.lat - b.lat) * radius / after, lng:b.lng + (c.lng - b.lng) * radius / after };
+      output.push(start);
+      for (const t of [.25, .5, .75]) output.push({
+        lat:(1-t)**2 * start.lat + 2*(1-t)*t*b.lat + t*t*end.lat,
+        lng:(1-t)**2 * start.lng + 2*(1-t)*t*b.lng + t*t*end.lng,
+      });
+      output.push(end);
+    }
+    output.push(points.at(-1));
+    return output;
+  }
+
+  function guidanceStationPriority(stations, current) {
+    if (!stations.length) return [];
+    current = Math.max(0, Math.min(stations.length - 1, Number.isInteger(current) ? current : 0));
+    return [...new Set([current, Math.min(current + 1, stations.length - 1), stations.length - 1])];
+  }
+
+  window.MariBusTransitServices=Object.freeze({JourneyState,formatDuration,adviseLeaveNow,occupancy,StaticApiCache,isFreshVehicle,canReachDeparture,walkingArrivalCandidate,canMakeTransfer,confirmStopProgress,onboardElapsedSeconds,conflictsWithSJ02Boarding,placeCategory,railFirstSearchStops,smoothTransitDisplayPath,guidanceStationPriority});
 })();

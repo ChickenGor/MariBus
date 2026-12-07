@@ -2082,6 +2082,19 @@
         @media (max-width:380px) {
             #header-journey-search #journey-origin-options button { font-size:11px; }
         }
+        .guided-map-station-label { padding:2px 4px; border-radius:4px; background:rgba(255,255,255,.9); text-shadow:0 1px 2px white; }
+        .guided-nav-route-steps { gap:5px; align-items:stretch; }
+        .guided-nav-route-steps .guided-progress-step { position:relative; flex:1 0 58px; min-width:0; max-width:120px; padding:9px 2px 2px; border-radius:0; background:transparent; color:var(--text-muted); font-size:9px; text-align:center; overflow:hidden; text-overflow:ellipsis; }
+        .guided-progress-step::before { content:''; position:absolute; top:0; left:0; right:0; height:4px; border-radius:999px; background:var(--border-color); }
+        .guided-progress-step.complete::before,.guided-progress-step.current::before { background:var(--stage-color); }
+        .guided-nav-route-steps .guided-progress-step.current { color:var(--text-main); font-weight:850; }
+        .guided-nav-route-steps .guided-progress-step.complete { color:var(--text-muted); }
+        .guided-nav-route > .guided-nav-time { flex:0 0 auto; max-width:105px; text-align:right; }
+        .guided-nav-route > .guided-nav-time strong { font-size:13px; white-space:nowrap; }
+        .guided-nav-route > .guided-nav-time small { display:block; font-size:8px; color:var(--text-muted); }
+        .guided-nav-actions { display:flex; gap:8px; padding:5px 2px 2px; }
+        .guided-nav-actions .guided-nav-stage-action { flex:1; width:auto; min-height:38px; margin:0; }
+        .guided-nav-actions .guided-nav-end { flex:0 0 auto; min-height:38px; padding:0 15px; border:0; border-radius:10px; background:#dc2626; color:#fff; font:700 11px "JetBrains Mono",monospace; cursor:pointer; }
 
         /* Route results own the whole map canvas. Do not leave a hidden header
            strip above the map on WebViews that do not fully support :has(). */
@@ -2450,7 +2463,7 @@
     <script type="module" src="/static/inline-curator.js?v=walk-recording-1"></script>
     <script type="module" src="/static/route-saver.js"></script>
     <script type="module" src="/static/public-config.js"></script>
-    <script src="/static/transit-services.js?v=search-categories-1"></script>
+    <script src="/static/transit-services.js?v=guidance-stations-1"></script>
     <script src="/static/google-maps-adapter.js"></script>
 
     <script>
@@ -2812,6 +2825,10 @@
         let guidedJourneyFollowMode = true;
         let guidedJourneyHeadingMode = 'north';
         let guidedRouteSegments = [];
+        let guidedStationMarkers = [], guidedStationMarkerKey = '';
+        map.native.addListener('zoom_changed', () => {
+            if (guidedJourney) updateGuidedStationMarkers(guidedJourney.steps[guidedJourney.stageIndex]);
+        });
         let guidedLiveStopRequest = null;
 
         function visibleBusBounds() {
@@ -4002,10 +4019,10 @@
             if (!segment || !map?.native) return;
             journeyStepSegments.forEach(item => {
                 item.outline.setOptions({ strokeWeight:item.isTransit ? 8.5 : 9, strokeOpacity:item.isTransit ? 0 : .95 });
-                item.routeLine.setOptions({ strokeWeight:6.5, strokeOpacity:1 });
+                item.routeLine.setOptions({ strokeWeight:item.isTransit ? 8 : 6.5, strokeOpacity:1 });
             });
             segment.outline.setOptions({ strokeWeight:12, strokeOpacity:segment.isTransit ? 0 : 1 });
-            segment.routeLine.setOptions({ strokeWeight:segment.isTransit ? 7 : 9, strokeOpacity:1 });
+            segment.routeLine.setOptions({ strokeWeight:9, strokeOpacity:1 });
             const bounds = new google.maps.LatLngBounds();
             segment.path.forEach(point => bounds.extend(point));
             if (!bounds.isEmpty()) map.native.fitBounds(bounds, 80);
@@ -7485,9 +7502,9 @@
                 const last = stations.length - 1;
                 const stationCode = station => station.code ? `<span class="guided-station-code">${escapeHtml(station.code)}</span>` : '';
                 const compactRow = (station, label, state) => `<div class="guided-station-row ${state}"><span class="guided-station-node"></span><div class="guided-station-copy"><small>${label}</small><strong>${stationCode(station)}${escapeHtml(station.name)}</strong></div></div>`;
-                const compact = compactRow(stations[current], 'Now', 'current')
-                    + (current < last ? compactRow(stations[current + 1], 'On the way to', '') : '')
-                    + (current < last ? compactRow(stations[last], 'Get off at', 'destination') : '');
+                const compact = compactRow(stations[current], current === last ? 'Get off now' : 'Now', 'current')
+                    + (current < last ? compactRow(stations[current + 1], current + 1 === last ? 'Next · Get off here' : 'On the way to', current + 1 === last ? 'destination' : '') : '')
+                    + (current + 1 < last ? compactRow(stations[last], 'Get off at', 'destination') : '');
                 const rows = stations.map((station, index) => {
                     const label = index === current ? (index === last ? 'Get off now' : 'Current station')
                         : index === last ? (index === current + 1 ? 'Next · Get off here' : 'Get off here')
@@ -7550,6 +7567,17 @@
                     }));
                     if (!stations.every(stop => Number.isFinite(stop.lat) && Number.isFinite(stop.lng))) continue;
                     step.railStops = stations;
+                    const displayShape = sliceShapeThroughStops(result.data?.shape, stops.slice(first, last + 1));
+                    if (displayShape?.length > 1) {
+                        step.railDisplayPath = displayShape.map(([lat, lng]) => new google.maps.LatLng(lat, lng));
+                        if (guidedJourney === session && session.steps[session.stageIndex] === step) {
+                            const segment = guidedRouteSegments.find(item => item.stepIndex === session.stageIndex);
+                            if (segment) {
+                                segment.path = step.railDisplayPath;
+                                segment.routeLine.setPath(window.MariBusTransitServices.smoothTransitDisplayPath(step.railDisplayPath.map(googleStepPoint)));
+                            }
+                        }
+                    }
                     step.railProgressPath = ridePath;
                     step.railStationPositions = stations.map(station => closestWalkingPathIndex(ridePath, station));
                     if (result.data?.route?.route_color) step.railStationColor = safeRouteColor(result.data.route.route_color);
@@ -7684,9 +7712,8 @@
                     ? `Walk ${step.duration?.text || ''}`
                     : (transit.line?.short_name || transit.line?.name || 'Bus');
                 const state = index < guidedJourney.stageIndex ? 'complete' : index === guidedJourney.stageIndex ? 'current' : 'future';
-                const prefix = state === 'complete' ? '✓ ' : '';
-                return `<span class="guided-progress-step ${state}">${prefix}${escapeHtml(label)}</span>`;
-            }).join('<span aria-hidden="true">›</span>');
+                return `<span class="guided-progress-step ${state}" title="${escapeHtml(label)}"${state === 'current' ? ' aria-current="step"' : ''} style="--stage-color:${step.travel_mode === google.maps.TravelMode.TRANSIT ? googleTransitLineColor(step) : '#526681'}">${escapeHtml(label)}</span>`;
+            }).join('');
         }
 
         function guidedRailDirection(transit) {
@@ -7732,8 +7759,9 @@
             const getOffNow = guidedJourney.state === GUIDED_JOURNEY_STATE.GET_OFF_NOW;
             const approachingExit = guidedJourney.state === GUIDED_JOURNEY_STATE.APPROACHING_DESTINATION;
             const nextStation = (guidedJourney.liveRideProgress || guidedJourney.deviceRideProgress)?.nextName;
+            const stopsRemaining = (guidedJourney.liveRideProgress || guidedJourney.deviceRideProgress)?.stopsToExit ?? step.transit?.num_stops;
             const destination = step.transit?.arrival_stop?.name || 'Destination stop';
-            return { kind:'ride', kicker:getOffNow ? 'Get off now' : approachingExit ? 'Your stop is next' : 'On board', title:getOffNow ? destination : nextStation ? `Next: ${nextStation}` : `Get off at ${destination}`, meta:`${routeName}${step.transit?.num_stops ? ` · ${step.transit.num_stops} stops` : ''}${step.transit?.arrival_time?.text ? ` · arrive ${step.transit.arrival_time.text}` : ''}`, action:getOffNow ? 'I got off' : 'Get off / Continue' };
+            return { kind:'ride', kicker:getOffNow ? 'Get off now' : approachingExit ? 'Your stop is next' : 'On board', title:getOffNow ? destination : nextStation ? `Next: ${nextStation}` : `Get off at ${destination}`, meta:`${routeName}${Number.isFinite(stopsRemaining) ? ` · ${stopsRemaining} stop${stopsRemaining === 1 ? '' : 's'} remaining` : ''}${step.transit?.arrival_time?.text ? ` · arrive ${step.transit.arrival_time.text}` : ''}`, action:getOffNow ? 'I got off' : 'Get off / Continue' };
         }
 
         async function validateGuidedVehicleTrip(vehicle, session, step) {
@@ -7952,6 +7980,7 @@
             if (guidedJourneyMarker) guidedJourneyMarker.setIcon(guidedJourneyBusMarkerIcon());
             const currentStep = guidedJourney.steps[guidedJourney.stageIndex];
             const rideStep = currentStep?.travel_mode === google.maps.TravelMode.TRANSIT ? currentStep : null;
+            updateGuidedStationMarkers(rideStep);
             const onboard = Boolean(rideStep && guidedJourney.boardedStageIndex === guidedJourney.stageIndex);
             const cameraPhase = onboard ? 'ride' : rideStep ? 'boarding' : currentStep ? 'walk' : null;
             if (guidedJourney.cameraPhase !== cameraPhase) {
@@ -7994,24 +8023,25 @@
             document.getElementById('panel-subtitle').textContent = `Stage ${guidedJourney.stageIndex + 1} of ${guidedJourney.steps.length}`;
             const routeSteps = guidedProgressHtml();
             const leg = guidedJourney.leg;
-            const arrivalTime = leg?.arrival_time?.text || '';
-            const arrivalDate = leg?.arrival_time?.value;
+            const lastRideIndex = guidedJourney.steps.findLastIndex(step => step.travel_mode === google.maps.TravelMode.TRANSIT);
+            const lastRideArrival = guidedJourney.steps[lastRideIndex]?.transit?.arrival_time?.value;
+            const tailSeconds = guidedJourney.steps.slice(lastRideIndex + 1).reduce((sum, step) => sum + Number(step.duration?.value || 0), 0);
+            const arrivalDate = leg?.arrival_time?.value || (lastRideArrival?.getTime ? new Date(lastRideArrival.getTime() + tailSeconds * 1000) : null);
+            const arrivalTime = arrivalDate?.getTime ? new Intl.DateTimeFormat('en-MY', { hour:'numeric', minute:'2-digit', timeZone:'Asia/Kuala_Lumpur' }).format(arrivalDate) : leg?.arrival_time?.text || '';
             const remainingMinutes = !guidedJourney.connectionWarning && arrivalDate?.getTime
                 ? Math.max(1, Math.ceil((arrivalDate.getTime() - Date.now()) / 60000))
                 : null;
             const remainingText = guidedJourney.connectionWarning ? 'Arrival being updated' : remainingMinutes ? `${formatGuidedDuration(remainingMinutes)} remaining` : (leg?.duration?.text || 'In progress');
             const alertPreference = getOffAlertPreference();
             document.getElementById('panel-content').innerHTML = `<div class="guided-nav-card ${rideStep ? 'has-alert-control' : ''}">
-                <div class="guided-nav-route"><div class="guided-nav-route-steps" aria-label="Journey progress">${routeSteps}</div><button class="guided-nav-close" type="button" onclick="backFromGuidedJourney()" aria-label="Back to journey details">&times;</button></div>
+                <div class="guided-nav-route"><div class="guided-nav-route-steps" aria-label="Journey progress">${routeSteps}</div><div class="guided-nav-time" title="${escapeHtml(remainingText)}"><strong>${escapeHtml(remainingMinutes ? formatGuidedDuration(remainingMinutes) : guidedJourney.connectionWarning ? '—' : leg?.duration?.text || '—')}</strong><small>${escapeHtml(guidedJourney.connectionWarning ? 'Updating ETA' : arrivalTime ? `Est. ${arrivalTime}` : 'estimated')}</small></div><button class="guided-nav-close" type="button" onclick="backFromGuidedJourney()" aria-label="Back to journey details">&times;</button></div>
                 <div class="guided-nav-current"><strong>${escapeHtml(details.title)}</strong><small>${escapeHtml(details.meta)}</small></div>
                 ${guidedJourney.connectionWarning ? `<p role="status">${escapeHtml(guidedJourney.connectionWarning)}</p>` : ''}
                 ${rideStep ? guidedAlertControlHtml(alertPreference) : ''}
                 ${showTopStations ? '' : stationProgress}
-                <button class="guided-nav-stage-action" type="button" onclick="advanceGuidedJourney()">${escapeHtml(details.action)}</button>
-                <div class="guided-nav-footer">
+                <div class="guided-nav-actions">
+                    <button class="guided-nav-stage-action" type="button" onclick="advanceGuidedJourney()">${escapeHtml(details.action)}</button>
                     <button class="guided-nav-end" type="button" onclick="confirmEndGuidedJourney()">End</button>
-                    <span></span>
-                    <div class="guided-nav-time"><strong>${escapeHtml(remainingText)}</strong><small>${escapeHtml(arrivalTime)}</small></div>
                 </div>
             </div>`;
             restoreStopList();
@@ -8110,7 +8140,8 @@
                 }
                 if (segment.stepIndex !== guidedJourney.stageIndex) {
                     segment.outline.setPath(segment.path);
-                    segment.routeLine.setPath(segment.path);
+                    segment.routeLine.setPath(guidedJourney.steps[segment.stepIndex]?.travel_mode === google.maps.TravelMode.TRANSIT
+                        ? window.MariBusTransitServices.smoothTransitDisplayPath(segment.path.map(googleStepPoint).filter(Boolean)) : segment.path);
                     return;
                 }
                 if (guidedJourney.steps[guidedJourney.stageIndex]?.travel_mode === google.maps.TravelMode.WALKING) {
@@ -8343,6 +8374,7 @@
             const destinationPlace = journeySelection.to?.place;
             guidedJourney = { routeIndex:Number(routeIndex), leg:route.legs?.[0] || null, steps, stageIndex:0, state:null, stateChangedAt:Date.now(), boardedStageIndex:null, alerted:new Set(), destinationName:destinationPlace?.name || 'your destination', liveStopKey:'', liveStops:[], deviceRideProgress:null, offRouteSamples:0, lastRerouteAt:0, approachInitialMinutes:null };
             guidedJourney.freshnessTimer = setInterval(updateGuidedLiveStatus, 5000);
+            guidedJourney.displayTimer = setInterval(renderGuidedJourney, 30000);
             if (route.alreadyOnboard) {
                 guidedJourney.boardedStageIndex = 0;
                 void loadGuidedRailStops(steps[0]);
@@ -8485,6 +8517,8 @@
         }
 
         function stopGuidedJourney(resetCamera = true) {
+            clearGuidedStationMarkers();
+            if (guidedJourney?.displayTimer) clearInterval(guidedJourney.displayTimer);
             if (guidedJourney?.freshnessTimer) clearInterval(guidedJourney.freshnessTimer);
             if (guidedJourneyWatchId !== null) navigator.geolocation?.clearWatch?.(guidedJourneyWatchId);
             if (guidedJourneyMarkerFrame) cancelAnimationFrame(guidedJourneyMarkerFrame);
@@ -8628,7 +8662,48 @@
 
         function drawJourneyRideStroke(path, color) {
             return new google.maps.Polyline({
-                map:map.native, path, clickable:false, strokeColor:color, strokeOpacity:1, strokeWeight:6.5, zIndex:19,
+                map:map.native, path:window.MariBusTransitServices.smoothTransitDisplayPath(path.map(googleStepPoint).filter(Boolean)), clickable:false, strokeColor:color, strokeOpacity:1, strokeWeight:8, zIndex:19,
+            });
+        }
+
+        function clearGuidedStationMarkers() {
+            guidedStationMarkers.forEach(marker => marker.setMap(null));
+            guidedStationMarkers = [];
+            guidedStationMarkerKey = '';
+        }
+
+        function updateGuidedStationMarkers(step) {
+            if (!guidedJourney || !step || !['metro', 'train', 'monorail', 'tram'].includes(googleTransitVehicleMode(step.transit?.line?.vehicle).icon)) {
+                clearGuidedStationMarkers();
+                return;
+            }
+            const stations = step.railStops?.length ? step.railStops : [step.transit.departure_stop, step.transit.arrival_stop].map(stop => ({ ...googleStepPoint(stop?.location), name:stop?.name || '' }));
+            const current = guidedJourney.liveRideProgress?.stationIndex ?? guidedJourney.deviceRideProgress?.stationIndex ?? 0;
+            const priority = window.MariBusTransitServices.guidanceStationPriority(stations, current);
+            const zoom = map.native.getZoom() || 14;
+            const color = step.railStationColor || googleTransitLineColor(step);
+            const key = JSON.stringify([guidedJourney.stageIndex, current, zoom, color, stations]);
+            if (key === guidedStationMarkerKey) return;
+            clearGuidedStationMarkers();
+            guidedStationMarkerKey = key;
+            const positions = stations.map(station => {
+                const point = { lat:Number(station.lat), lng:Number(station.lng) };
+                const snap = closestWalkingPathIndex((step.railDisplayPath || step.path || []).map(googleStepPoint).filter(Boolean), point);
+                return snap.distance <= 100 ? snap.point : point;
+            });
+            const labelled = [...priority];
+            if (zoom >= 15) stations.forEach((station, index) => {
+                const spacing = 130 * 156543.03 * Math.cos(positions[index].lat * Math.PI / 180) / 2 ** zoom;
+                if (!labelled.includes(index) && labelled.every(other => walkingPathDistance(positions[index], positions[other]) > spacing)) labelled.push(index);
+            });
+            stations.forEach((station, index) => {
+                const position = positions[index];
+                if (![position.lat, position.lng].every(Number.isFinite) || (zoom < 13 && !priority.includes(index))) return;
+                const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14"><circle cx="7" cy="7" r="5" fill="white" stroke="${safeRouteColor(color)}" stroke-width="3"/></svg>`;
+                guidedStationMarkers.push(new google.maps.Marker({ map:map.native, position, clickable:false, optimized:false, zIndex:priority.includes(index) ? 28 : 25,
+                    title:station.name, icon:{ url:`data:image/svg+xml,${encodeURIComponent(svg)}`, scaledSize:new google.maps.Size(14,14), anchor:new google.maps.Point(7,7), labelOrigin:new google.maps.Point(7,-10) },
+                    label:labelled.includes(index) ? { text:`${station.code ? station.code + ' ' : ''}${station.name}`, color:'#141414', fontFamily:'JetBrains Mono', fontSize:'11px', fontWeight:priority.includes(index) ? '800' : '600', className:'guided-map-station-label' } : null,
+                }));
             });
         }
 
@@ -8641,6 +8716,7 @@
         }
 
         function renderGoogleTransitRoute(response, routeIndex, showAlternatives = false) {
+            clearGuidedStationMarkers();
             journeyRouteRevision++;
             if (walkingDirectionsRenderer) walkingDirectionsRenderer.setMap(null);
             routeDirectionsRenderers.forEach(renderer => renderer.setMap(null));
@@ -8672,7 +8748,7 @@
                 ? guidedJourney.steps
                 : rawSteps;
             steps.forEach((step, stepIndex) => {
-                const path = Array.from(step.path || []);
+                const path = Array.from(step.railDisplayPath || step.path || []);
                 if (path.length < 2) return;
                 path.forEach(point => bounds.extend(point));
                 const isTransit = step.travel_mode === google.maps.TravelMode.TRANSIT;
@@ -8685,6 +8761,7 @@
                 if (showAlternatives) guidedRouteSegments.push({ stepIndex, path, outline, routeLine });
             });
             fitJourneyBounds(bounds, 64, !showAlternatives);
+            if (showAlternatives && guidedJourney) updateGuidedStationMarkers(guidedJourney.steps[guidedJourney.stageIndex]);
         }
 
         // Keep Google candidate retrieval independent from rendering so the
