@@ -2,6 +2,7 @@
 
 ## Implemented locally
 
+- Journey details (7 Dec 2026): contrast-aware full route badges, structured walk/wait/board/alight timeline, destination ETA consistent with selection, and fixed Start navigation for existing Google/OTP guidance. Start binds to the displayed response, including walking-only choices. Waiting is scheduled and hidden when timestamps are missing or inconsistent. Local timetable details retain their existing lack of a guidance-start conversion. Phone verification remains pending.
 - Route selection (7 Dec 2026): distinguish destination ETA from vehicle arrival, show separate local approach/transfer/exit walks when known, use consistent per-leg display rounding, honour sorting across providers, and keep one selected-route action outside the scrolling cards. Isolated timing/selection/layout checks cover midnight, missing ETA, departure changes, walking choices and both themes at 320/360/430/1024px. Live provider and phone verification remain pending; seven field cases still lack confirmed coordinates.
 - Navigation visual polish (7 Dec 2026): theme-aware guidance camera controls, larger touch targets, readable station names, destination marker emphasis, and non-colour journey progress cues. Isolated navigation layouts pass at 320/360/430px in light and dark themes; phone verification remains under task 3.
 - Combined MariBus and Google Transit journey results into one ranked list.
