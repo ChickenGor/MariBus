@@ -2,6 +2,8 @@
 
 ## Implemented locally
 
+- OTA preparation (8 Dec 2026): Expo Updates dependency, non-blocking native startup checks, fingerprint compatibility and isolated development/preview/production channels. No forced app reload. Unlinked local builds disable OTA; EAS preview/production require a real project ID. Expo account linkage, a new standalone native build, update delivery/offline/rollback and phone verification remain pending. This does not change the ten-task checklist count.
+
 - Animated native splash (8 Dec 2026): black/grey/lime drifting glows with centred Maribus lettering, automatic fade into the app, no action button, reduced-motion mode and a bounded startup fallback. Native splash uses a matching dark surface and wordmark. TypeScript, startup lifecycle checks, 320/390/430px design layouts and the Android debug APK passed. Phone and release-build appearance remain to verify.
 - Native app icon (8 Dec 2026): user-supplied lime bus artwork configured for Android launcher/adaptive icons and iOS, with an opaque 1024px iOS asset prepared through Expo's image pipeline. Launcher appearance on a phone and native iOS build remain to verify.
 - Native OSM prototype (8 Dec 2026): separate Expo/MapLibre screen with a GTFS rail segment, three station labels, a published but unverified saved bridge, foreground location/accuracy display, lifecycle cleanup and attribution. TypeScript, focused checks, Expo alignment, both platform JS bundles and an arm64 Android debug APK passed. Windows build helper uses a short workspace and CMake object-path hashing. No phone was connected; background navigation, alerts, native iOS compilation and device verification remain. Setup and provenance: `mobile/MAP_PROTOTYPE.md`.

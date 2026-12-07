@@ -14,7 +14,8 @@
     "ios:build": "expo run:ios",
     "start:dev": "expo start --dev-client",
     "test:map": "node tests/map-trial.test.cjs",
-    "test:splash": "node tests/splash.test.cjs"
+    "test:splash": "node tests/splash.test.cjs",
+    "test:updates": "node tests/updates.test.cjs"
   },
   "dependencies": {
     "@maplibre/maplibre-react-native": "^11.5.2",
@@ -26,6 +27,7 @@
     "expo-splash-screen": "~58.0.15",
     "expo-status-bar": "~58.0.5",
     "expo-system-ui": "~58.0.7",
+    "expo-updates": "~58.0.23",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-native": "0.88.1",

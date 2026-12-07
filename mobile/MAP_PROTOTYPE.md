@@ -123,3 +123,48 @@ verify that part again in a standalone release build.
 References: [MapLibre Expo setup](https://maplibre.org/maplibre-react-native/docs/setup/expo/),
 [OpenFreeMap quick start](https://openfreemap.org/quick_start/),
 [OSM copyright](https://www.openstreetmap.org/copyright).
+
+## OTA updates (prepared; Expo linkage pending)
+
+`expo-updates` is installed. Native startup checks for compatible updates without
+waiting for the network (`ON_LOAD`, zero cache wait). Downloaded updates are used
+on a subsequent cold launch; there is no application-triggered reload, resume
+reload or navigation interruption. An embedded bundle remains available offline,
+and Expo's normal recovery measures stay enabled. Fingerprint runtime versions
+separate updates after native dependency/configuration changes.
+
+An unlinked local prototype explicitly disables updates. EAS preview/production
+builds fail with a clear message if the Expo project ID is missing. Development,
+preview and production builds have separate channels. The existing debug APK does
+not contain this setup and is not an OTA acceptance-test build.
+
+To finish setup with the owner's Expo account:
+
+1. Obtain the project UUID from Expo project settings. Set `EXPO_PROJECT_ID` in
+   the shell for both builds and update publishing (or save the real public UUID
+   under `extra.eas.projectId` in app.json). It is not a credential. Do not commit
+   account tokens. No account/project was created by this change.
+2. From `mobile/`, use an authenticated EAS CLI to build an internal standalone
+   preview: `npx eas-cli build --profile preview --platform android`. Configure the
+   same project ID and public app environment for remote builds. This build uses
+   cloud services; it has not been submitted. For iOS, signing/device registration
+   must be set up separately. The Windows `android:apk` helper remains a Metro
+   development build, not the standalone OTA preview.
+3. After installing the preview, publish a harmless visible wording change with
+   `npx eas-cli update --channel preview --message "OTA preview check" --environment preview`.
+   Keep native dependencies/config unchanged for this test and ensure the public
+   app environment matches the build. A project ID supplied only in a local .env
+   must also be available in the build environment.
+4. Open online, allow the update to download, force-close and reopen. Confirm the
+   wording changed. Check offline startup and confirm that staying in the app or
+   backgrounding/resuming never reloads a journey. Test a preview rollback to the
+   known-good update before using the production channel.
+
+Only after preview acceptance should a production build/update be published.
+Native modules, permissions, launcher icons and native splash changes require a
+new binary; OTA cannot upgrade these. Timetables and curated paths served by the
+backend continue to use their own data refresh, not OTA publishing.
+
+Checks: `npm run test:updates`, `npm run typecheck`, `npx expo install --check`.
+See [Expo Update setup](https://docs.expo.dev/eas-update/getting-started/) and
+[runtime compatibility](https://docs.expo.dev/eas-update/runtime-versions/).
