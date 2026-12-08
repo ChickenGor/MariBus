@@ -18,7 +18,8 @@
     "test:updates": "node tests/updates.test.cjs",
     "test:journeys": "node tests/journeys.test.cjs && node tests/journey-screen.test.cjs",
     "android:preview": "powershell.exe -NoProfile -File scripts/build-android.ps1 -Standalone",
-    "test:selected-map": "node tests/selected-map.test.cjs && node tests/journey-map-screen.test.cjs"
+    "test:selected-map": "node tests/selected-map.test.cjs && node tests/journey-map-screen.test.cjs",
+    "test:google-places": "node tests/google-place-picker.test.cjs && node tests/google-place-picker-screen.test.cjs"
   },
   "dependencies": {
     "@maplibre/maplibre-react-native": "^11.5.2",
@@ -38,7 +39,8 @@
     "react-native-maps": "^1.27.2",
     "react-native-safe-area-context": "^5.0.0",
     "react-native-screens": "~4.30.1",
-    "react-native-svg": "15.16.0"
+    "react-native-svg": "15.16.0",
+    "react-native-webview": "14.0.1"
   },
   "devDependencies": {
     "@types/react": "^19.0.0",

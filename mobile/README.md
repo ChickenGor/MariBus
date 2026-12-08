@@ -199,3 +199,27 @@ the checkout, the grey style is embedded, and the APK signing certificate matche
 the previous pedestrian preview. Install to test the visual change; free walking
 requires the server configuration/deployment described above. Native phone and
 iOS rendering remain unverified.
+
+## Google place search
+
+Rail/bus stop suggestions remain in the native search. For businesses,
+landmarks and addresses, type three characters and tap **Google places** in the
+compact header (or **Search Google places** below the full form). Google's
+Places UI Kit opens in an in-app panel with its own results and attribution.
+Choose a place, confirm/edit its journey label and return to the existing route
+planner. This uses the selected coordinates; it does not infer an entrance.
+
+The picker page must be deployed and **Places UI Kit** enabled in the Google
+Cloud project for the existing public web key. The older APK cannot open the
+new native WebView. Setup, SDK constraints, caching and phone checks are in
+[Google place search](../docs/google-place-search.md).
+
+`npm run test:google-places` checks the validated selection bridge and native
+panel lifecycle. `node scripts/check-google-picker.cjs` exercises the hosted page
+with a local SDK stand-in at 320/390/430 px. These tests do not establish that the
+owner's Google API is activated or that live business results have loaded.
+
+Latest standalone APK: `dist/maribus-google-places-arm64.apk` (46.1 MB).
+Android release compilation, embedded source matching, native WebView inclusion
+and matching signing passed. The owner reports Google Cloud UI Kit is enabled;
+the new hosted picker page still needs pushing/deployment and a live phone test.

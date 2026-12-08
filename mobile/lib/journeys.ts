@@ -1,4 +1,4 @@
-export type Place = { id: string; name: string; lat: number; lng: number; kind: 'rail' | 'bus' | 'place' | 'location' };
+export type Place = { id: string; name: string; lat: number; lng: number; kind: 'rail' | 'bus' | 'place' | 'location'; source?:'google-ui-kit'; expiresAt?:number };
 export type Stop = { stop_id: string; stop_name: string; distance_m: number };
 export type Leg = { route_id?: string; trip_id?: string; direction_id?: number; timing_source?: string; headway_seconds?: number; route_short_name: string; route_color: string; departure_time: string; arrival_time: string };
 export type Journey = Leg & { agency: string; total_minutes: number; walk_minutes: number; transfers: number; from_stop: Stop; to_stop: Stop; legs?: Leg[]; transfer_stop?: { stop_name: string; stop_id?: string; board_stop_id?: string; from_stop?: Stop; to_stop?: Stop }; destinationTime: number };
@@ -20,7 +20,7 @@ export function validPlace(value: unknown): value is Place {
     && ['rail', 'bus', 'place', 'location'].includes(p.kind);
 }
 export function restorePlaces(text: string | null): Place[] {
-  try { const data: unknown = JSON.parse(text || '[]'); return Array.isArray(data) ? data.filter(validPlace).slice(0, 12) : []; } catch { return []; }
+  try { const data: unknown = JSON.parse(text || '[]'); return Array.isArray(data) ? data.filter(validPlace).filter(p=>p.source!=='google-ui-kit'||(typeof p.expiresAt==='number'&&Number.isFinite(p.expiresAt)&&p.expiresAt>Date.now()&&p.expiresAt<=Date.now()+30*86400000)).slice(0, 12) : []; } catch { return []; }
 }
 export function remember(items: Place[], place: Place): Place[] { return [place, ...items.filter(p => p.id !== place.id)].filter(p => p.kind !== 'location').slice(0, 12); }
 export function malaysiaClock(now = Date.now()) {

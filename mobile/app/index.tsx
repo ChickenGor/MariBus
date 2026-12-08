@@ -7,6 +7,8 @@ import { ActivityIndicator, AppState, Keyboard, KeyboardAvoidingView, Platform, 
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AGENCIES, journeyTimingLabel, stopSearchQuery, apiRequest, displayTime, malaysiaClock, normalizeJourneys, rankJourneys, remember, restorePlaces, routeColor, routeInk, serviceTimestamp, stopPlaces, type Journey, type Place } from '../lib/journeys';
 import { JourneyMap } from '../components/JourneyMap';
+import { GooglePlacePicker } from '../components/GooglePlacePicker';
+import type { GooglePickerRequest } from '../lib/google-place-picker';
 import { usableFix } from '../lib/map-trial';
 
 const RECENT = 'maribus.native.recent.v1', SAVED = 'maribus.native.saved.v1';
@@ -29,6 +31,7 @@ export default function JourneySearch() {
   const [selected, setSelected] = useState<number | null>(null);
   const [editing, setEditing] = useState(false);
   const [mapJourney, setMapJourney] = useState<{journey:Journey;from:Place;to:Place}|null>(null);
+  const [googlePicker,setGooglePicker]=useState<GooglePickerRequest|null>(null);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null), fromInput = useRef<ComponentRef<typeof TextInput>>(null), toInput = useRef<ComponentRef<typeof TextInput>>(null);
   const query = field === 'from' ? fromText : toText, chosen = field === 'from' ? from : to;
   const alive = useRef(true), generation = useRef(0), lookup = useRef(0), geo = useRef(0);
@@ -44,7 +47,13 @@ export default function JourneySearch() {
     alive.current = true;
     let valid = true;
     void Promise.all([AsyncStorage.getItem(RECENT), AsyncStorage.getItem(SAVED)]).then(([r,s]) => {
-      if (valid) { setRecent(restorePlaces(r)); setSaved(restorePlaces(s)); }
+      if (valid) {
+        const restoredRecent=restorePlaces(r),restoredSaved=restorePlaces(s);
+        setRecent(restoredRecent);setSaved(restoredSaved);
+        // Remove expired Google coordinates from disk, not just the visible list.
+        if((r||'[]')!==JSON.stringify(restoredRecent))persist(RECENT,restoredRecent);
+        if((s||'[]')!==JSON.stringify(restoredSaved))persist(SAVED,restoredSaved);
+      }
     }).catch(() => { if (valid) setStorageMessage('Saved places could not be loaded. You can still search.'); }).finally(() => { if (valid) setHydrated(true); });
     const subscription = AppState.addEventListener('change', state => { if (state === 'background') cancel(); });
     return () => { valid = false; alive.current = false; subscription.remove(); for (const c of requests.current) c.abort(); generation.current++; lookup.current++; geo.current++; };
@@ -172,7 +181,7 @@ export default function JourneySearch() {
         <Text style={[text, styles.name]}>To {to?.name}</Text>
         {button('Edit journey', invalidate)}
       </View> : <View style={[styles.form, editing && styles.typingForm, { backgroundColor: color.card, borderColor: color.line }]}>
-        {editing && <View style={styles.header}><Text style={[text, styles.name]}>{field === 'from' ? 'Starting point' : 'Destination'}</Text>{button('Done', finishTyping)}</View>}
+        {editing && <View style={styles.header}><Text style={[text, styles.name]}>{field === 'from' ? 'From' : 'To'}</Text>{!chosen&&query.trim().length>=3&&button('Google places',()=>{const request={query:query.trim(),field,requestId:`${Date.now()}-${Math.random().toString(36).slice(2)}`};finishTyping();setGooglePicker(request);})}{button('Done', finishTyping)}</View>}
         <View style={editing && field !== 'from' ? styles.hidden : undefined}>
         {!editing && <Text style={[muted, styles.small]}>From</Text>}
         <TextInput ref={fromInput} accessibilityLabel="Starting point" placeholder="Station or address" placeholderTextColor={color.muted} value={fromText} onFocus={() => beginTyping('from')} onPressIn={() => beginTyping('from')} onChangeText={v => edit('from',v)} style={[text, styles.input, { borderColor: field === 'from' ? '#739900' : color.line }]} autoCorrect={false} />
@@ -216,6 +225,7 @@ export default function JourneySearch() {
       {results === null && !busy && <View style={styles.section}>
         {suggesting && <ActivityIndicator color={color.ink} />}
         {!!lookupMessage && <Text accessibilityLiveRegion="polite" style={[muted, styles.small]}>{lookupMessage}</Text>}
+        {!editing&&!chosen && query.trim().length>=3 && button('Search Google places',()=>{const request={query:query.trim(),field,requestId:`${Date.now()}-${Math.random().toString(36).slice(2)}`};finishTyping();setGooglePicker(request);})}
         {suggestions.map(placeRow)}
         {!chosen && query.trim().length >= 3 && button('Search address or place', () => { void addressSearch(); }, false, suggesting)}
         {!!saved.length && <><Text style={[text, styles.subtitle]}>Saved places</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.actions}>{saved.map(p => <View key={p.id}>{button(`★ ${p.name}`, () => choose(p))}</View>)}</ScrollView></>}
@@ -226,6 +236,7 @@ export default function JourneySearch() {
     </ScrollView>
     </KeyboardAvoidingView>
     {mapJourney && <Modal visible animationType="slide" onRequestClose={() => setMapJourney(null)}><JourneyMap {...mapJourney} onClose={() => setMapJourney(null)} /></Modal>}
+    {googlePicker&&<Modal visible animationType="slide" onRequestClose={()=>setGooglePicker(null)}><GooglePlacePicker request={googlePicker} onClose={()=>setGooglePicker(null)} onSelect={place=>{if(field===googlePicker.field)choose(place);setGooglePicker(null);}}/></Modal>}
   </SafeAreaView>;
 }
 const styles = StyleSheet.create({

@@ -20,6 +20,7 @@ const ctx={exports:{},process:{env:{}},setTimeout,clearTimeout,AbortController,r
  if(name==='@react-native-async-storage/async-storage')return{__esModule:true,default:{getItem:async()=>null,setItem:async(k,v)=>writes.push([k,v])}};
  if(name==='../lib/journeys')return{...helper.exports,apiRequest:(path,params,signal)=>new Promise((resolve,reject)=>calls.push({path,params,signal,resolve,reject}))};
  if(name==='../components/JourneyMap')return{JourneyMap:'JourneyMap'};
+ if(name==='../components/GooglePlacePicker')return{GooglePlacePicker:'GooglePlacePicker'};
  if(name==='../lib/map-trial')return{usableFix:()=>true};if(name.endsWith('.ttf'))return 1;throw Error(name);
 }};
 vm.runInNewContext(compile('app/index.tsx'),ctx);
@@ -57,6 +58,11 @@ async function select(label,name,id){input(label,name);await pause(380);render()
  const aliases=calls.splice(0);assert.equal(aliases.find(r=>r.params.agency==='rapid-rail-kl').params.q,'IOI PUCHONG JAYA');
  assert.equal(aliases.find(r=>r.params.agency==='rapid-bus-kl').params.q,'IOI MALL PUCHONG');
  aliases.forEach(r=>r.resolve({data:r.params.agency==='rapid-rail-kl'?[place('IOI PUCHONG JAYA','SP24')]:[]}));await flush();
+ press('Google places');let picker=nodes(tree).find(n=>n.type==='GooglePlacePicker');assert.ok(picker,'Google picker opens from compact typing header');picker.props.onClose();render();assert.ok(!nodes(tree).some(n=>n.type==='GooglePlacePicker'),'Back dismisses picker without changing the endpoint');
  press('Use IOI PUCHONG JAYA as destination');assert.ok(text(tree).includes('Rail station'));
+ input('Destination','Lotus Puchong');press('Google places');picker=nodes(tree).find(n=>n.type==='GooglePlacePicker');
+ picker.props.onSelect({id:'google:ChIJ_fixture_lotus',name:'Lotus Puchong',lat:3.03,lng:101.61,kind:'place',source:'google-ui-kit',expiresAt:Date.now()+30*86400000});render();
+ assert.ok(!nodes(tree).some(n=>n.type==='GooglePlacePicker'),'selection closes Google panel');
+ assert.equal(nodes(tree).find(n=>n.type==='TextInput'&&n.props.accessibilityLabel==='Destination').props.value,'Lotus Puchong','selected Google coordinates/label feed the existing journey endpoint');
  console.log('Screen checks passed: stop selection, persistence, partial results, destination ETA, summary and late-response cancellation');
 })().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>{for(const h of hooks)h?.cleanup?.();});
