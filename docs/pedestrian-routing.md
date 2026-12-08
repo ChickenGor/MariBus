@@ -67,6 +67,18 @@ graph; this preview does not change that approval workflow.
 
 ## Evidence and limits
 
+Deployed check (8 Dec 2026, after owner deployment of `8aa6300`): the Puchong
+bridge endpoints return HTTP 200, `provider:openrouteservice`, `source:osm`,
+491 m / 354 seconds, with ~3.5 m and ~1.5 m unconfirmed endpoint gaps. Three
+saved Postman assertions pass against production. The Alam Sutera station pin
+to the saved footpath's endpoint returns HTTP 200, `source:osm+community`,
+313 m / 251 seconds, using both `alam-sutera-transit-pin-access` and
+`walking-path-mx5lhgc5`. This verifies the deployed connection and saved path
+selection, not the full walk to the community centre or physical accessibility.
+Earlier fixture coordinates and an overseas example returned 502/no connected
+route under the strict snapping checks; those failures did not establish a bad
+API key. The saved check now defaults to the confirmed Puchong endpoints.
+
 Free-provider integration (8 Dec 2026): 13 pedestrian API/graph tests pass,
 including real HTTP POST authentication/body serialization, response provenance,
 cache reuse, missing key, malformed/disconnected geometry, 403/429 cooldown,
