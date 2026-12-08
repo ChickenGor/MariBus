@@ -2,8 +2,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useFonts } from 'expo-font';
 import * as Location from 'expo-location';
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, useColorScheme, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
+import { ActivityIndicator, AppState, Keyboard, KeyboardAvoidingView, Platform, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, useColorScheme, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AGENCIES, journeyTimingLabel, stopSearchQuery, apiRequest, displayTime, malaysiaClock, normalizeJourneys, rankJourneys, remember, restorePlaces, routeColor, routeInk, serviceTimestamp, stopPlaces, type Journey, type Place } from '../lib/journeys';
 import { usableFix } from '../lib/map-trial';
@@ -26,6 +26,8 @@ export default function JourneySearch() {
   const [results, setResults] = useState<Journey[] | null>(null), [searchDate, setSearchDate] = useState('');
   const [mode, setMode] = useState<'fastest' | 'walking'>('fastest');
   const [selected, setSelected] = useState<number | null>(null);
+  const [editing, setEditing] = useState(false);
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null), fromInput = useRef<ComponentRef<typeof TextInput>>(null), toInput = useRef<ComponentRef<typeof TextInput>>(null);
   const query = field === 'from' ? fromText : toText, chosen = field === 'from' ? from : to;
   const alive = useRef(true), generation = useRef(0), lookup = useRef(0), geo = useRef(0);
   const requests = useRef(new Set<AbortController>());
@@ -45,16 +47,29 @@ export default function JourneySearch() {
     const subscription = AppState.addEventListener('change', state => { if (state === 'background') cancel(); });
     return () => { valid = false; alive.current = false; subscription.remove(); for (const c of requests.current) c.abort(); generation.current++; lookup.current++; geo.current++; };
   }, [cancel]);
+  useEffect(() => {
+    const hidden = Keyboard.addListener('keyboardDidHide', () => {
+      setEditing(false);
+    });
+    return () => hidden.remove();
+  }, []);
+  useEffect(() => {
+    if (editing) scroll.current?.scrollTo({ y: 0, animated: false });
+  }, [editing, field]);
+  function beginTyping(which: 'from' | 'to') { setField(which); setEditing(true); }
+  function finishTyping() {
+    setEditing(false); fromInput.current?.blur(); toInput.current?.blur(); Keyboard.dismiss();
+  }
   function persist(key: string, places: Place[]) {
     writeQueue.current = writeQueue.current.then(() => AsyncStorage.setItem(key, JSON.stringify(places))).catch(() => { if (alive.current) setStorageMessage('Could not save changes on this phone.'); });
   }
   function invalidate() { cancel(); setResults(null); setSelected(null); setMessage(''); }
   function edit(which: 'from' | 'to', value: string) {
-    invalidate(); setField(which); setSuggestions([]); setLookupMessage('');
+    invalidate(); beginTyping(which); setSuggestions([]); setLookupMessage('');
     if (which === 'from') { setFrom(null); setFromText(value); } else { setTo(null); setToText(value); }
   }
   function choose(place: Place) {
-    invalidate(); setSuggestions([]); setLookupMessage('');
+    finishTyping(); invalidate(); setSuggestions([]); setLookupMessage('');
     if (field === 'from') { setFrom(place); setFromText(place.name); setField('to'); }
     else { setTo(place); setToText(place.name); }
     if (hydrated && place.kind !== 'location') { const next = remember(recent, place); setRecent(next); persist(RECENT, next); }
@@ -113,6 +128,7 @@ export default function JourneySearch() {
   }
   async function search() {
     if (!from || !to || busy) return;
+    finishTyping();
     if (Math.abs(from.lat-to.lat) + Math.abs(from.lng-to.lng) < .0001) { setMessage('Choose different starting and destination points.'); return; }
     cancel(); const ticket = ++generation.current, controller = new AbortController(); requests.current.add(controller);
     const timing = malaysiaClock(); setSearchDate(timing.date); setBusy(true); setResults(null); setMessage(''); setSelected(null);
@@ -145,22 +161,31 @@ export default function JourneySearch() {
   }
   const sorted = rankJourneys(results || [], mode);
   return <SafeAreaView style={[styles.screen, { backgroundColor: color.bg }]}>
-    <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={styles.content}>
-      <View style={styles.header}><Text style={[text, styles.brand]}>MariBus</Text><Text style={[muted, styles.small]}>Public transit</Text></View>
-      <Text style={[text, styles.title]}>{results !== null ? 'Your journey' : 'Where are we going?'}</Text>
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" keyboardDismissMode="none" contentContainerStyle={[styles.content, editing && styles.typingContent]}>
+      {!editing && <View style={styles.header}><Text style={[text, styles.brand]}>MariBus</Text><Text style={[muted, styles.small]}>Public transit</Text></View>}
+      {!editing && <Text style={[text, styles.title]}>{results !== null ? 'Your journey' : 'Where are we going?'}</Text>}
       {results !== null ? <View style={[styles.form, { backgroundColor: color.card, borderColor: color.line }]}>
         <Text style={[muted, styles.small]}>From {from?.name}</Text>
         <Text style={[text, styles.name]}>To {to?.name}</Text>
         {button('Edit journey', invalidate)}
-      </View> : <View style={[styles.form, { backgroundColor: color.card, borderColor: color.line }]}>
-        <Text style={[muted, styles.small]}>From</Text>
-        <TextInput accessibilityLabel="Starting point" placeholder="Station or address" placeholderTextColor={color.muted} value={fromText} onFocus={() => setField('from')} onChangeText={v => edit('from',v)} style={[text, styles.input, { borderColor: field === 'from' ? '#739900' : color.line }]} autoCorrect={false} />
-        <Text style={[muted, styles.small]}>To</Text>
-        <TextInput accessibilityLabel="Destination" placeholder="Where to?" placeholderTextColor={color.muted} value={toText} onFocus={() => setField('to')} onChangeText={v => edit('to',v)} style={[text, styles.input, { borderColor: field === 'to' ? '#739900' : color.line }]} autoCorrect={false} returnKeyType="search" onSubmitEditing={() => { if (from && to) void search(); }} />
+      </View> : <View style={[styles.form, editing && styles.typingForm, { backgroundColor: color.card, borderColor: color.line }]}>
+        {editing && <View style={styles.header}><Text style={[text, styles.name]}>{field === 'from' ? 'Starting point' : 'Destination'}</Text>{button('Done', finishTyping)}</View>}
+        <View style={editing && field !== 'from' ? styles.hidden : undefined}>
+        {!editing && <Text style={[muted, styles.small]}>From</Text>}
+        <TextInput ref={fromInput} accessibilityLabel="Starting point" placeholder="Station or address" placeholderTextColor={color.muted} value={fromText} onFocus={() => beginTyping('from')} onPressIn={() => beginTyping('from')} onChangeText={v => edit('from',v)} style={[text, styles.input, { borderColor: field === 'from' ? '#739900' : color.line }]} autoCorrect={false} />
+        </View>
+        <View style={editing && field !== 'to' ? styles.hidden : undefined}>
+        {!editing && <Text style={[muted, styles.small]}>To</Text>}
+        <TextInput ref={toInput} accessibilityLabel="Destination" placeholder="Where to?" placeholderTextColor={color.muted} value={toText} onFocus={() => beginTyping('to')} onPressIn={() => beginTyping('to')} onChangeText={v => edit('to',v)} style={[text, styles.input, { borderColor: field === 'to' ? '#739900' : color.line }]} autoCorrect={false} returnKeyType="search" onSubmitEditing={() => { if (from && to) void search(); }} />
+        </View>
+        {editing && <Text numberOfLines={1} style={[muted, styles.small]}>{field === 'from' ? `To: ${toText || 'Choose a destination'}` : `From: ${fromText || 'Choose a starting point'}`}</Text>}
+        <View style={editing ? styles.hidden : undefined}>
         <View style={styles.actions}>{button(locating ? 'Locating…' : '◎ My location', () => { void locate(); }, false, locating)}{button('⇄ Swap', () => { invalidate(); setFrom(to); setTo(from); setFromText(toText); setToText(fromText); })}</View>
         <Text style={[muted, styles.small]}>Leave now · Malaysia time</Text>
         {button(busy ? 'Finding journeys…' : 'Find transit routes →', () => { void search(); }, true, !from || !to || busy || locating)}
         {busy && <View style={styles.actions}><ActivityIndicator color={color.ink} />{button('Cancel search', invalidate)}</View>}
+        </View>
       </View>}
       {!!message && <Text accessibilityLiveRegion="polite" style={[text, styles.message]}>{message}</Text>}
       {results !== null && <View style={styles.section}>
@@ -196,9 +221,11 @@ export default function JourneySearch() {
         {!!storageMessage && <Text style={[muted, styles.small]}>{storageMessage}</Text>}
       </View>}
     </ScrollView>
+    </KeyboardAvoidingView>
   </SafeAreaView>;
 }
 const styles = StyleSheet.create({
+  hidden: { display: 'none' }, typingContent: { padding: 12, gap: 10 }, typingForm: { padding: 12, gap: 6, borderRadius: 16 },
   screen: { flex: 1 }, content: { padding: 20, gap: 18, paddingBottom: 40 }, header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, brand: { fontSize: 25, fontWeight: '800' }, mapLink: { padding: 14, textDecorationLine: 'underline' }, title: { fontSize: 24, fontWeight: '700' },
   form: { borderWidth: 1, borderRadius: 22, padding: 18, gap: 12 }, input: { fontSize: 16, minHeight: 52, borderBottomWidth: 1, paddingVertical: 12 }, actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10 }, button: { minHeight: 48, borderWidth: 1, borderRadius: 14, padding: 13, justifyContent: 'center', alignItems: 'center' }, buttonText: { fontSize: 13, fontWeight: '700' }, small: { fontSize: 12, lineHeight: 20 }, message: { fontSize: 13, lineHeight: 22 }, section: { gap: 14 }, subtitle: { fontSize: 17, fontWeight: '700' }, place: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1 }, placeMain: { flex: 1, flexDirection: 'row', gap: 14, paddingVertical: 14, alignItems: 'center' }, icon: { fontSize: 23 }, name: { fontSize: 14, lineHeight: 21 }, save: { padding: 14, minHeight: 48, minWidth: 48 }, route: { borderWidth: 1, borderRadius: 20, padding: 18, gap: 12 }, routeHeader: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }, duration: { fontSize: 23, fontWeight: '700' }, eta: { fontSize: 12 }, badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, badge: { borderRadius: 9, paddingHorizontal: 12, paddingVertical: 8 },
 });

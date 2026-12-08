@@ -70,3 +70,22 @@ For the optional original Google comparison screen, enable **Maps SDK for Androi
 The project is configured for iPhone and iPad. Building or publishing iOS requires an Apple Developer account and either a Mac with Xcode or an Expo Application Services (EAS) build account.
 
 The optional Google comparison screen can display Rapid KL buses. Next migration steps are a selected-journey map, full trip details, navigation, inter-operator routing, account sync and notifications.
+
+## Keyboard search layout
+
+Focusing either endpoint enters a compact typing layout. The active input stays
+mounted, the list scrolls to the top, and the heading, inactive input and route
+controls collapse. The other endpoint stays visible as a single-line summary.
+Done, selection or system keyboard dismissal restores the form. Tapping a
+previously focused input reopens compact mode, including after Android Back.
+Suggestions accept the first tap and scroll without dismissing the keyboard.
+iOS uses keyboard avoidance; Android retains the generated `adjustResize` mode.
+
+Interaction checks and 12 reduced-viewport layouts cover both endpoints at
+320/390/430px widths and 360/440px available heights. These are simulated keyboard
+viewports, not native keyboard/device verification. Test Android/iOS keyboard
+opening, Back/Done, scrolling, first-tap selection and larger text on a phone.
+
+The standalone keyboard-layout APK is `dist/maribus-keyboard-fix-arm64.apk`
+(45.9 MB). Its embedded source matches this screen and its signing certificate
+matches the previous preview, so it can be installed as an update.

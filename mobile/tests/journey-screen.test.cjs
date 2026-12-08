@@ -2,7 +2,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
 assert.doesNotThrow(()=>new TextDecoder('utf-8',{fatal:true}).decode(fs.readFileSync('app/index.tsx')), 'native UI source must retain UTF-8 labels');
 const compile=p=>ts.transpileModule(fs.readFileSync(p,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText;
 const helper={exports:{},URL,URLSearchParams,fetch};vm.runInNewContext(compile('lib/journeys.ts'),helper);
-const hooks=[],effects=[];let cursor=0,tree,calls=[],writes=[];
+const hooks=[],effects=[];let cursor=0,tree,calls=[],writes=[],keyboardHidden,scrolls=[];
 const same=(a,b)=>a&&b&&a.length===b.length&&a.every((v,i)=>v===b[i]);
 const react={
  useState(v){const i=cursor++;hooks[i]??={value:v};return[hooks[i].value,v=>{hooks[i].value=typeof v==='function'?v(hooks[i].value):v;}];},
@@ -16,22 +16,34 @@ const ctx={exports:{},process:{env:{}},setTimeout,clearTimeout,AbortController,r
  if(name==='expo-font')return{useFonts:()=>[true]};if(name==='expo-location')return{};
  if(name==='expo-router')return{Link:'Link',useFocusEffect:fn=>react.useEffect(fn,[fn])};
  if(name==='react-native-safe-area-context')return{SafeAreaView:'SafeAreaView'};
- if(name==='react-native')return{Text:'Text',View:'View',Pressable:'Pressable',TextInput:'TextInput',ScrollView:'ScrollView',ActivityIndicator:'ActivityIndicator',StyleSheet:{create:s=>s},useColorScheme:()=> 'light',AppState:{addEventListener:()=>({remove(){}})}};
+ if(name==='react-native')return{KeyboardAvoidingView:'KeyboardAvoidingView',Platform:{OS:'android'},Keyboard:{dismiss(){},addListener:(_,fn)=>{keyboardHidden=fn;return{remove(){}}}},Text:'Text',View:'View',Pressable:'Pressable',TextInput:'TextInput',ScrollView:'ScrollView',ActivityIndicator:'ActivityIndicator',StyleSheet:{create:s=>s},useColorScheme:()=> 'light',AppState:{addEventListener:()=>({remove(){}})}};
  if(name==='@react-native-async-storage/async-storage')return{__esModule:true,default:{getItem:async()=>null,setItem:async(k,v)=>writes.push([k,v])}};
  if(name==='../lib/journeys')return{...helper.exports,apiRequest:(path,params,signal)=>new Promise((resolve,reject)=>calls.push({path,params,signal,resolve,reject}))};
  if(name==='../lib/map-trial')return{usableFix:()=>true};if(name.endsWith('.ttf'))return 1;throw Error(name);
 }};
 vm.runInNewContext(compile('app/index.tsx'),ctx);
-function render(){cursor=0;tree=ctx.exports.default();while(effects.length)effects.shift()();}
+function render(){cursor=0;tree=ctx.exports.default();for(const n of nodes(tree)){if(n.props?.ref)n.props.ref.current=n.type==='ScrollView'?{scrollTo:options=>scrolls.push(options)}:{blur(){}};}while(effects.length)effects.shift()();}
 function nodes(n){if(!n||typeof n!=='object')return[];if(Array.isArray(n))return n.flatMap(nodes);return[n,...nodes(n.props?.children)];}
+function visibleNodes(n){if(!n||typeof n!=='object')return[];if(Array.isArray(n))return n.flatMap(visibleNodes);if([n.props?.style].flat(8).filter(Boolean).some(s=>s.display==='none'))return[];return[n,...visibleNodes(n.props?.children)];}
 function text(n){if(typeof n==='string'||typeof n==='number')return String(n);if(Array.isArray(n))return n.map(text).join('');return n?text(n.props?.children):'';}
 function input(label,v){nodes(tree).find(n=>n.type==='TextInput'&&n.props.accessibilityLabel===label).props.onChangeText(v);render();}
 function press(label){const n=nodes(tree).find(n=>n.type==='Pressable'&&(n.props.accessibilityLabel===label||text(n)===label));assert.ok(n,`Missing ${label}`);assert.ok(!n.props.disabled);n.props.onPress();render();}
 const flush=async()=>{for(let i=0;i<8;i++)await Promise.resolve();render();},pause=ms=>new Promise(r=>setTimeout(r,ms));
 const place=(name,id)=>({stop_id:id,stop_name:name,stop_lat:id==='SP24'?3.05:3.03,stop_lon:101.61});
-async function select(label,name,id){input(label,name);await pause(380);render();const requests=calls.splice(0);assert.equal(requests.length,2);requests.forEach((r,i)=>r.resolve({data:i===0?[place(name,id)]:[]}));await flush();press(`Use ${name} as ${label==='Starting point'?'starting point':'destination'}`);}
+async function select(label,name,id){input(label,name);await pause(380);render();const requests=calls.splice(0);assert.equal(requests.length,2);requests.forEach((r,i)=>r.resolve({data:i===0?[place(name,id)]:[]}));await flush();press(`Use ${name} as ${label==='Starting point'?'starting point':'destination'}`);assert.ok(text(tree).includes('Where are we going?'),'selection restores full form');}
 (async()=>{
- render();await flush();await select('Starting point','Pusat Bandar Puchong','SP25');await select('Destination','IOI Puchong Jaya','SP24');
+ render();await flush();
+ const starting=nodes(tree).find(n=>n.type==='TextInput'&&n.props.accessibilityLabel==='Starting point');
+ starting.props.onFocus();render();
+ assert.ok(!text(tree).includes('Where are we going?'),'large heading hidden while typing');
+ assert.ok(nodes(tree).some(n=>n.type==='Pressable'&&text(n)==='Done'));
+ assert.equal(visibleNodes(tree).filter(n=>n.type==='TextInput').length,1,'inactive endpoint collapses');
+ assert.ok(!visibleNodes(tree).some(n=>n.type==='Pressable'&&text(n)==='Find transit routes →'),'route controls leave room for suggestions');
+ assert.ok(scrolls.some(o=>o.y===0),'typing resets list to the active field');
+ keyboardHidden();render();assert.ok(text(tree).includes('Where are we going?'),'system keyboard dismissal restores form');
+ starting.props.onPressIn();render();assert.ok(!text(tree).includes('Where are we going?'),'retapping a still-focused input reopens compact search');
+ press('Done');assert.ok(text(tree).includes('Where are we going?'));
+ await select('Starting point','Pusat Bandar Puchong','SP25');await select('Destination','IOI Puchong Jaya','SP24');
 
  press('Find transit routes →');const first=calls.splice(0);assert.equal(first.length,2);
  input('Destination','Cheras');first.forEach(r=>r.resolve({data:[]}));await flush();

@@ -17,7 +17,7 @@ const ctx={exports:{},process:{env:{}},require(n){
  if(n==='expo-font')return{useFonts:()=>[true]};if(n==='expo-location')return{};
  if(n==='expo-router')return{useFocusEffect:()=>{},Link:({children})=>React.createElement('a',{href:'#'},children)};
  if(n==='react-native-safe-area-context')return{SafeAreaView:View};
- if(n==='react-native')return{Text,View,Pressable:Button,TextInput:Input,ScrollView:Scroll,ActivityIndicator:()=>React.createElement('span',{},'Loading…'),StyleSheet:{create:s=>s},useColorScheme:()=>dark?'dark':'light'};
+ if(n==='react-native')return{KeyboardAvoidingView:View,Platform:{OS:'android'},Keyboard:{},Text,View,Pressable:Button,TextInput:Input,ScrollView:Scroll,ActivityIndicator:()=>React.createElement('span',{},'Loading…'),StyleSheet:{create:s=>s},useColorScheme:()=>dark?'dark':'light'};
  if(n==='@react-native-async-storage/async-storage')return{__esModule:true,default:{}};
  if(n==='../lib/journeys')return helpers.exports;if(n==='../lib/map-trial')return{};if(n.endsWith('.ttf'))return 1;throw Error(n);
 }};
@@ -36,5 +36,25 @@ const routes=helpers.exports.normalizeJourneys([{route_short_name:'SPL',route_co
   if(width===390&&!dark)await page.screenshot({path:`dist/journey-${scenario}-preview.png`,fullPage:true});
   await page.close();
  }
- console.log('Native journey design checks passed at 320/390/430px in light/dark themes; previews in dist/journey-*-preview.png');
+
+ // Reduced viewports simulate the space above a keyboard, not native animation.
+ for(const width of [320,390,430])for(const height of [360,440])for(const active of ['from','to']){
+  dark=false;index=0;
+  const first=active==='from'?from:to, second={...first,id:'second',name:active==='from'?'Pusat Bandar Damansara':'SJ610 IOI MALL PUCHONG',kind:active==='from'?'rail':'bus'};
+  seed=[active==='from'?null:from,null,active,active==='from'?'pusat bandar':from.name,active==='to'?'ioi mall puchong':'',[first,second],[],[],true,false,false,false,'','','',null,'','fastest',null,true];
+  const markup=renderToStaticMarkup(React.createElement(ctx.exports.default));
+  const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:2});
+  await page.setContent(`<style>@font-face{font-family:JetBrainsMono;src:url(data:font/ttf;base64,${fs.readFileSync('assets/JetBrainsMono.ttf').toString('base64')})}*{box-sizing:border-box}body{margin:0;font-family:JetBrainsMono,monospace}button,input{font:inherit}</style>${markup}`);
+  const input=page.locator('input:visible');
+  if(await input.count()!==1)throw Error('Typing must show exactly one input');
+  const bar=await input.boundingBox();if(!bar||bar.y>120)throw Error('Active input too low');
+  if(await page.getByText('Where are we going?',{exact:true}).count())throw Error('Heading remained during typing');
+  for(const place of [first,second]){
+   const box=await page.getByText(place.name,{exact:true}).first().boundingBox();
+   if(!box||box.y+box.height>height)throw Error(`Suggestions covered at ${width}x${height} (${active})`);
+  }
+  if(width===390&&height===440&&active==='from')await page.screenshot({path:'dist/journey-keyboard-preview.png'});
+  await page.close();
+ }
+ console.log('Native journey design checks passed at 320/390/430px in light/dark themes and 12 keyboard-sized viewports; previews in dist/journey-*-preview.png');
 }finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});
