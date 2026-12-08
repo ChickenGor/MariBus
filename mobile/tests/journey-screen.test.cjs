@@ -16,9 +16,10 @@ const ctx={exports:{},process:{env:{}},setTimeout,clearTimeout,AbortController,r
  if(name==='expo-font')return{useFonts:()=>[true]};if(name==='expo-location')return{};
  if(name==='expo-router')return{Link:'Link',useFocusEffect:fn=>react.useEffect(fn,[fn])};
  if(name==='react-native-safe-area-context')return{SafeAreaView:'SafeAreaView'};
- if(name==='react-native')return{KeyboardAvoidingView:'KeyboardAvoidingView',Platform:{OS:'android'},Keyboard:{dismiss(){},addListener:(_,fn)=>{keyboardHidden=fn;return{remove(){}}}},Text:'Text',View:'View',Pressable:'Pressable',TextInput:'TextInput',ScrollView:'ScrollView',ActivityIndicator:'ActivityIndicator',StyleSheet:{create:s=>s},useColorScheme:()=> 'light',AppState:{addEventListener:()=>({remove(){}})}};
+ if(name==='react-native')return{Modal:'Modal',KeyboardAvoidingView:'KeyboardAvoidingView',Platform:{OS:'android'},Keyboard:{dismiss(){},addListener:(_,fn)=>{keyboardHidden=fn;return{remove(){}}}},Text:'Text',View:'View',Pressable:'Pressable',TextInput:'TextInput',ScrollView:'ScrollView',ActivityIndicator:'ActivityIndicator',StyleSheet:{create:s=>s},useColorScheme:()=> 'light',AppState:{addEventListener:()=>({remove(){}})}};
  if(name==='@react-native-async-storage/async-storage')return{__esModule:true,default:{getItem:async()=>null,setItem:async(k,v)=>writes.push([k,v])}};
  if(name==='../lib/journeys')return{...helper.exports,apiRequest:(path,params,signal)=>new Promise((resolve,reject)=>calls.push({path,params,signal,resolve,reject}))};
+ if(name==='../components/JourneyMap')return{JourneyMap:'JourneyMap'};
  if(name==='../lib/map-trial')return{usableFix:()=>true};if(name.endsWith('.ttf'))return 1;throw Error(name);
 }};
 vm.runInNewContext(compile('app/index.tsx'),ctx);
@@ -51,7 +52,7 @@ async function select(label,name,id){input(label,name);await pause(380);render()
  await pause(380);render();calls.splice(0).forEach((r,i)=>r.resolve({data:i===0?[{...place('Cheras','SP10'),stop_lat:3.1}]:[]}));await flush();press('Use Cheras as destination');
  press('Find transit routes →');const second=calls.splice(0),stop={stop_id:'SP25',stop_name:'Pusat Bandar Puchong',distance_m:78};
  second[0].resolve({data:[{route_short_name:'SPL',route_color:'76232F',departure_time:'18:00',arrival_time:'18:20',total_minutes:30,walk_minutes:2,transfers:0,from_stop:stop,to_stop:{...stop,stop_name:'Cheras'}}]});second[1].reject(Error('offline'));await flush();
- assert.ok(text(tree).includes('Some services could not be checked'));assert.ok(text(tree).includes('Arrive ≈ 6:21 pm'));press('Journey summary');assert.ok(text(tree).includes('Get off at Cheras'));assert.ok(writes.length>0);
+ assert.ok(text(tree).includes('Some services could not be checked'));assert.ok(text(tree).includes('Arrive ≈ 6:21 pm'));press('View journey map');assert.ok(nodes(tree).some(n=>n.type==='Modal'),'map opens without replacing results');nodes(tree).find(n=>n.type==='Modal').props.onRequestClose();render();assert.ok(text(tree).includes('Transit options'),'Back retains route results');press('Journey summary');assert.ok(text(tree).includes('Get off at Cheras'));assert.ok(writes.length>0);
  press('Edit journey');input('Destination','IOI MALL PUCHONG');await pause(380);render();
  const aliases=calls.splice(0);assert.equal(aliases.find(r=>r.params.agency==='rapid-rail-kl').params.q,'IOI PUCHONG JAYA');
  assert.equal(aliases.find(r=>r.params.agency==='rapid-bus-kl').params.q,'IOI MALL PUCHONG');

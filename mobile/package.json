@@ -17,7 +17,8 @@
     "test:splash": "node tests/splash.test.cjs",
     "test:updates": "node tests/updates.test.cjs",
     "test:journeys": "node tests/journeys.test.cjs && node tests/journey-screen.test.cjs",
-    "android:preview": "powershell.exe -NoProfile -File scripts/build-android.ps1 -Standalone"
+    "android:preview": "powershell.exe -NoProfile -File scripts/build-android.ps1 -Standalone",
+    "test:selected-map": "node tests/selected-map.test.cjs && node tests/journey-map-screen.test.cjs"
   },
   "dependencies": {
     "@maplibre/maplibre-react-native": "^11.5.2",

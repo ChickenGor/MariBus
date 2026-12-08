@@ -89,3 +89,44 @@ opening, Back/Done, scrolling, first-tap selection and larger text on a phone.
 The standalone keyboard-layout APK is `dist/maribus-keyboard-fix-arm64.apk`
 (45.9 MB). Its embedded source matches this screen and its signing certificate
 matches the previous preview, so it can be installed as an update.
+
+## Selected journey map
+
+Each result now has **View journey map**. The native modal fetches the selected
+trip's full shape/ordered stops from the existing `/api/routes/<id>` endpoint,
+then clips to the chosen boarding/alighting section. Transfers retain separate
+legs and route colours. Board/Get off/Change markers, station names, the service
+terminus and an Overview control accompany the route. Closing returns to the
+same results and sort order. Requests/timers are cancelled on close; loading
+errors have retry and back actions. No backend changes are required for this UI.
+
+Grey dashed walking links show endpoint connections only. They are not verified
+pedestrian paths or directions. If the transit shape is missing or cannot align
+with ordered stops, the line is explicitly labelled schematic and drawn dashed.
+No location watch, live train marker, turn guidance or navigation start is
+introduced. The OSM trial remains separate and is not used as journey geometry.
+
+Run `npm run test:selected-map` for actual GTFS cropping, direction/loop handling,
+transfer connections, HTTP aborts, timeout and unmount checks. The fixture is a
+public Puchong route response, with no account data, and is not bundled into the
+app. `node scripts/preview-selected-map.cjs` checks 320/390/430px light/dark
+layouts and writes a geometry-only design preview (no map tiles/native renderer).
+`powershell.exe -NoProfile -File scripts/check-selected-route.ps1` runs four
+read-only Postman assertions against the hosted route endpoint, without event
+reporting; reports stay in ignored `dist/`. Existing owner/workspace discovery
+remains unavailable through this installed CLI; the checked contract is the
+repository endpoint plus its live response.
+
+Phone checks: open Pusat Bandar Puchong to IOI Puchong Jaya, tap View journey map,
+check the maroon section, both station labels and direction towards Sentul Timur.
+Pan/zoom, use Overview, then Back and confirm the previous results remain. Test a
+longer/transfer route, a non-station origin, offline/retry, closing during loading,
+large text, and Android/iOS map rendering. Preview timings remain timetable
+estimates. The standalone Android artifact is `dist/maribus-journey-map-arm64.apk`;
+phone and native iOS verification remain pending.
+
+The selected-map Android APK compiled at 45.9 MB. Its embedded screen/geometry
+sources match this checkout and its signature verifies against the retained
+preview build key. Earlier APK files were no longer present for direct artifact
+certificate comparison. Native renderer/gesture/label behaviour still needs a
+phone check; the design preview is only a geometry/layout simulation.

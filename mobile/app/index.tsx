@@ -3,9 +3,10 @@ import { useFonts } from 'expo-font';
 import * as Location from 'expo-location';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
-import { ActivityIndicator, AppState, Keyboard, KeyboardAvoidingView, Platform, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, useColorScheme, View } from 'react-native';
+import { ActivityIndicator, AppState, Keyboard, KeyboardAvoidingView, Platform, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, useColorScheme, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AGENCIES, journeyTimingLabel, stopSearchQuery, apiRequest, displayTime, malaysiaClock, normalizeJourneys, rankJourneys, remember, restorePlaces, routeColor, routeInk, serviceTimestamp, stopPlaces, type Journey, type Place } from '../lib/journeys';
+import { JourneyMap } from '../components/JourneyMap';
 import { usableFix } from '../lib/map-trial';
 
 const RECENT = 'maribus.native.recent.v1', SAVED = 'maribus.native.saved.v1';
@@ -27,6 +28,7 @@ export default function JourneySearch() {
   const [mode, setMode] = useState<'fastest' | 'walking'>('fastest');
   const [selected, setSelected] = useState<number | null>(null);
   const [editing, setEditing] = useState(false);
+  const [mapJourney, setMapJourney] = useState<{journey:Journey;from:Place;to:Place}|null>(null);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null), fromInput = useRef<ComponentRef<typeof TextInput>>(null), toInput = useRef<ComponentRef<typeof TextInput>>(null);
   const query = field === 'from' ? fromText : toText, chosen = field === 'from' ? from : to;
   const alive = useRef(true), generation = useRef(0), lookup = useRef(0), geo = useRef(0);
@@ -198,6 +200,7 @@ export default function JourneySearch() {
           <Text style={[muted, styles.small]}>{journey.walk_minutes} min walk · {journey.transfers} {journey.transfers === 1 ? 'transfer' : 'transfers'}</Text>
           <Text style={[text, styles.small]}>Board {journey.from_stop.stop_name}</Text>
           <Text style={[muted, styles.small]}>{journeyTimingLabel(journey)} · {displayTime(serviceTimestamp(searchDate, journey.departure_time))}</Text>
+          {button('View journey map', () => { if(from && to) { finishTyping(); setMapJourney({journey,from,to}); } })}
           {button(selected === index ? 'Hide summary' : 'Journey summary', () => setSelected(selected === index ? null : index))}
           {selected === index && <View style={styles.section}>
             <Text style={[text, styles.small]}>Walk to {journey.from_stop.stop_name} · approximately {Math.ceil(journey.from_stop.distance_m / 78)} min</Text>
@@ -222,6 +225,7 @@ export default function JourneySearch() {
       </View>}
     </ScrollView>
     </KeyboardAvoidingView>
+    {mapJourney && <Modal visible animationType="slide" onRequestClose={() => setMapJourney(null)}><JourneyMap {...mapJourney} onClose={() => setMapJourney(null)} /></Modal>}
   </SafeAreaView>;
 }
 const styles = StyleSheet.create({
