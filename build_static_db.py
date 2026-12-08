@@ -32,6 +32,7 @@ SCHEMAS = {
     "trips": ["route_id", "service_id", "trip_id", "trip_headsign", "direction_id", "shape_id"],
     "stops": ["stop_id", "stop_code", "stop_name", "stop_lat", "stop_lon", "location_type", "parent_station", "wheelchair_boarding"],
     "stop_times": ["trip_id", "arrival_time", "departure_time", "stop_id", "stop_sequence", "shape_dist_traveled"],
+    "frequencies": ["trip_id", "start_time", "end_time", "headway_secs", "exact_times"],
     "shapes": ["shape_id", "shape_pt_lat", "shape_pt_lon", "shape_pt_sequence", "shape_dist_traveled"],
     "calendar": ["service_id", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "start_date", "end_date"],
     "calendar_dates": ["service_id", "date", "exception_type"],
@@ -39,7 +40,7 @@ SCHEMAS = {
 
 REAL_COLUMNS = {"stop_lat", "stop_lon", "shape_pt_lat", "shape_pt_lon", "shape_dist_traveled"}
 INTEGER_COLUMNS = {
-    "route_type", "direction_id", "stop_sequence", "pickup_type", "drop_off_type",
+    "headway_secs", "exact_times", "route_type", "direction_id", "stop_sequence", "pickup_type", "drop_off_type",
     "shape_pt_sequence", "location_type", "wheelchair_boarding", "monday", "tuesday",
     "wednesday", "thursday", "friday", "saturday", "sunday", "exception_type",
 }
@@ -48,6 +49,7 @@ INDEXES = [
     "CREATE INDEX idx_trip_routes_trip ON trip_routes(agency_id, trip_id)",
     "CREATE INDEX idx_trip_routes_route ON trip_routes(agency_id, route_id)",
     "CREATE INDEX idx_stops_location ON stops(agency_id, stop_lat, stop_lon)",
+    "CREATE INDEX idx_frequencies_trip ON frequencies(agency_id, trip_id)",
     "CREATE INDEX idx_stop_times_stop ON stop_times(agency_id, stop_id)",
     "CREATE INDEX idx_stop_times_stop_trip ON stop_times(agency_id, stop_id, trip_id, stop_sequence)",
     "CREATE INDEX idx_stop_times_trip ON stop_times(agency_id, trip_id, stop_sequence)",
@@ -104,6 +106,8 @@ def create_indexes(connection):
 
 def copy_agency_table(source, destination, table, agency):
     columns = [row[1] for row in source.execute(f"PRAGMA table_info({table})")]
+    if not columns and table == "frequencies":
+        return  # Backward-compatible packaging of pre-frequency snapshots.
     placeholders = ",".join("?" for _ in columns)
     insert = f"INSERT INTO {table} ({','.join(columns)}) VALUES ({placeholders})"
     cursor = source.execute(f"SELECT {','.join(columns)} FROM {table} WHERE agency_id=?", (agency,))

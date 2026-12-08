@@ -49,3 +49,12 @@ See the [routing regression catalogue](docs/routing-regression-catalogue.md) for
 - Already on board uses a confirmed service, direction, and last stop. It estimates progress from route geometry and timetable durations, then checks every downstream stop with up to three concurrent workers. Large routes increase provider requests and search latency. Exact-trip live matching depends on feed identifiers.
 - Contribution mode supports GPS recording, endpoint trimming, device-local draft save/restore, and explicit publication to Firestore. Recording stops when the page is hidden. Published paths enter routing; review and connection checks remain necessary.
 - The regression command executes three deterministic timetable endpoint tests and validates seven field cases. All seven field cases still lack confirmed coordinates. Deployed smoke checks cover UI basics, while complete trip flows and real GPS behavior remain pending.
+
+## Rail timetable repair - 8 Dec 2026
+
+`build_static_db.py` retains frequencies. `transit_frequency.py` expands bounded
+planning windows with explicit estimated/scheduled provenance. The shared journey
+row helper handles service-day shifts and numeric GTFS clock comparisons. A
+validated single-agency refresh helper preserves other feeds. Deploy the new
+runtime and rail package together; see `docs/rail-frequency-repair.md`. Station
+arrival boards are separate and have not been migrated to frequency expansion.

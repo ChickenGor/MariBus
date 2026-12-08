@@ -24,6 +24,13 @@ class MariBusApiTests(unittest.TestCase):
         self.assertEqual(trips[0]['departure_time'], '-00:10')
         self.assertEqual(trips[0]['total_minutes'], 30)
         self.assertEqual(trips[0]['wait_minutes'], 0)
+        frequency_first = {**first, 'timing_source': 'frequency_estimate', 'headway_seconds': 300}
+        with patch.object(maribus, 'service_day_journey_rows', side_effect=[[frequency_first], [second]]):
+            mixed = maribus.one_transfer_journeys(connection, 'test', origin, destination, {'daily'}, 1800, date(2026, 12, 2), 'arrive_by')
+        self.assertEqual(mixed[0]['timing_source'], 'frequency_estimate')
+        self.assertEqual(mixed[0]['legs'][0]['timing_source'], 'frequency_estimate')
+        self.assertEqual(mixed[0]['legs'][1]['timing_source'], 'scheduled')
+
         with patch.object(maribus, 'service_day_journey_rows', side_effect=[[first], [second]]):
             late = maribus.one_transfer_journeys(connection, 'test', origin, destination, {'daily'}, 600, date(2026, 12, 2), 'arrive_by')
         self.assertEqual(late, [])

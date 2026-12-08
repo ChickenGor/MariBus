@@ -40,5 +40,10 @@ async function select(label,name,id){input(label,name);await pause(380);render()
  press('Find transit routes →');const second=calls.splice(0),stop={stop_id:'SP25',stop_name:'Pusat Bandar Puchong',distance_m:78};
  second[0].resolve({data:[{route_short_name:'SPL',route_color:'76232F',departure_time:'18:00',arrival_time:'18:20',total_minutes:30,walk_minutes:2,transfers:0,from_stop:stop,to_stop:{...stop,stop_name:'Cheras'}}]});second[1].reject(Error('offline'));await flush();
  assert.ok(text(tree).includes('Some services could not be checked'));assert.ok(text(tree).includes('Arrive ≈ 6:21 pm'));press('Journey summary');assert.ok(text(tree).includes('Get off at Cheras'));assert.ok(writes.length>0);
+ press('Edit journey');input('Destination','IOI MALL PUCHONG');await pause(380);render();
+ const aliases=calls.splice(0);assert.equal(aliases.find(r=>r.params.agency==='rapid-rail-kl').params.q,'IOI PUCHONG JAYA');
+ assert.equal(aliases.find(r=>r.params.agency==='rapid-bus-kl').params.q,'IOI MALL PUCHONG');
+ aliases.forEach(r=>r.resolve({data:r.params.agency==='rapid-rail-kl'?[place('IOI PUCHONG JAYA','SP24')]:[]}));await flush();
+ press('Use IOI PUCHONG JAYA as destination');assert.ok(text(tree).includes('Rail station'));
  console.log('Screen checks passed: stop selection, persistence, partial results, destination ETA, summary and late-response cancellation');
 })().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>{for(const h of hooks)h?.cleanup?.();});

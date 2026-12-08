@@ -15,6 +15,7 @@ assert.deepEqual(Array.from(ctx.localJourneyWalkMinutes({
     legs:[{},{}], boardingWalk:{ legs:[{ duration:{ value:901 } }] },
     transferWalk:{ legs:[{ duration:{ value:61 } }] }, exitWalk:{ legs:[{ duration:{ value:1861 } }] },
 })), [16,2,32]);
+assert.match(ctx.localJourneyTimeLabel({timing_source:'frequency_estimate',departure_time:'12:02:00',arrival_time:'12:04:00',to_stop:{distance_m:0}}), /Estimated board ~/);
 assert.match(ctx.localJourneyTimeLabel({ departure_time:'23:40:00', arrival_time:'24:05:00', exitWalk:{ legs:[{ duration:{ value:900 } }] } }), /Destination ~12:20 am \(next day\)/);
 assert.match(ctx.localJourneyTimeLabel({ departure_time:'13:42:00', arrival_time:'13:57:00', exitWalk:{ legs:[{ duration:{ value:1860 } }] } }), /Destination ~2:28 pm/);
 assert.match(ctx.localJourneyTimeLabel({ departure_time:'13:42:00', arrival_time:'13:57:00' }), /Alight 1:57 pm · Destination ETA unavailable/);

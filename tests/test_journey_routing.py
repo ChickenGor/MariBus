@@ -74,6 +74,34 @@ class JourneyRoutingTests(unittest.TestCase):
         self.add_trip('missed', 'weekday', '08:00:00', '08:20:00')
         self.assertEqual(self.search('2026-12-01', '08:10'), [])
 
+    def test_frequency_trains_exist_at_noon_and_are_estimates(self):
+        self.add_trip('template', 'weekday', '6:00:00', '6:02:00')
+        self.connection.execute('CREATE TABLE frequencies (agency_id TEXT, trip_id TEXT, start_time TEXT, end_time TEXT, headway_secs INTEGER, exact_times INTEGER)')
+        self.connection.execute("INSERT INTO frequencies VALUES ('test','template','6:00:00','24:00:00',300,NULL)")
+        trips = self.search('2026-12-01', '12:00')
+        self.assertEqual(len(trips), 6)
+        self.assertEqual(trips[0]['departure_time'], '12:00')
+        self.assertEqual(trips[0]['arrival_time'], '12:02')
+        self.assertEqual(trips[0]['timing_source'], 'frequency_estimate')
+        self.assertEqual(trips[0]['headway_seconds'], 300)
+        self.assertEqual(self.search('2026-12-01', '23:59'), [])
+
+    def test_unpadded_exact_times_are_compared_numerically(self):
+        self.add_trip('morning', 'weekday', '6:05:00', '6:20:00')
+        trips = self.search('2026-12-01', '06:00')
+        self.assertEqual(trips[0]['departure_time'], '06:05')
+        self.assertEqual(trips[0]['timing_source'], 'scheduled')
+
+    def test_frequency_offsets_follow_first_stop_and_cross_midnight(self):
+        from transit_frequency import instances
+        row = {'departure_time':'6:10:00', 'arrival_time':'6:20:00'}
+        periods = [{'start_time':'23:55:00','end_time':'24:05:00','headway_secs':300,'exact_times':1}]
+        rows = list(instances(row, periods, 21600, 86400, 90000, maribus.gtfs_seconds))
+        self.assertEqual([r['departure_time'] for r in rows], [86700, 87000])
+        self.assertTrue(all(r['timing_source']=='scheduled' for r in rows))
+        self.assertEqual(rows[0]['arrival_time']-rows[0]['departure_time'], 600)
+        self.assertEqual(list(instances(row,[{**periods[0],'headway_secs':0}],21600,0,90000,maribus.gtfs_seconds)), [])
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -44,14 +44,12 @@ short paths plus CMake object hashing for both the app and library projects.
   read-only Postman assertions against production, without reporting events.
   Responses are saved under ignored `dist/`. The noon bus case is a positive
   control; an empty rail response passes envelope checks, not route coverage.
-- On 8 Dec, production stop lookup and noon bus journeys responded successfully.
-  The SP25 to SP24 rail queries returned no journeys both nearby and directly.
-  Local rail data contains 48 template trips rather than a full day of explicit
-  departures. Whether frequency expansion or
-  another feed limitation explains the missing options needs a separate backend
-  investigation before rail parity claims.
-  Postman workspace/owner discovery was unavailable (`postman status` unsupported
-  by the installed CLI); verification uses repository contracts and local reports.
+- Production initially returned no SP25 to SP24 rail journeys. The local repair
+  now imports 106 official frequency intervals and returns noon SPL estimates.
+  Native search maps the IOI Mall Puchong landmark to the actual IOI Puchong Jaya
+  station for rail lookup, preserving the original bus lookup. Backend deployment
+  is required before the hosted API supplies the repaired rail results. See
+  [repair contract and rollout](../docs/rail-frequency-repair.md).
 - Phone GPS/geocoding, keyboard/screen reader, persistence after restart, weak
   network/offline behaviour and native iOS runtime still require device testing.
 

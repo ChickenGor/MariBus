@@ -8,9 +8,10 @@ import tempfile
 from datetime import datetime, timezone
 
 from build_static_db import REQUIRED_ROUTE_AGENCIES, STATIC_URLS
+from app import gtfs_seconds
 
 
-COUNT_TABLES = ("routes", "trips", "stops", "stop_times", "shapes")
+COUNT_TABLES = ("routes", "trips", "stops", "stop_times", "shapes", "frequencies")
 DROP_GUARD_TABLES = ("routes", "trips", "stops", "stop_times")
 MINIMUM_BASELINE_RATIO = 0.60
 
@@ -21,7 +22,7 @@ def query_value(connection, sql, parameters=()):
 
 def count_metrics(connection, agency):
     return {
-        table: query_value(connection, f"SELECT COUNT(*) FROM {table} WHERE agency_id=?", (agency,))
+        table: (0 if table == "frequencies" and not connection.execute("SELECT 1 FROM sqlite_master WHERE name='frequencies'").fetchone() else query_value(connection, f"SELECT COUNT(*) FROM {table} WHERE agency_id=?", (agency,)))
         for table in COUNT_TABLES
     }
 
@@ -89,6 +90,22 @@ def validate(database_path, baseline_directory=None):
         "warnings": [],
     }
     try:
+        if connection.execute("SELECT 1 FROM sqlite_master WHERE name='frequencies'").fetchone():
+            grouped = {}
+            for row in connection.execute('SELECT agency_id,trip_id,start_time,end_time,headway_secs,exact_times FROM frequencies'):
+                agency, trip, start, end, headway, exact = row
+                start, end = gtfs_seconds(start), gtfs_seconds(end)
+                if start is None or end is None or start < 0 or end <= start or not isinstance(headway,int) or headway <= 0 or str(exact or '0') not in ('0','1'):
+                    report['errors'].append(f'{agency}: invalid frequency interval for {trip}')
+                    continue
+                exists = connection.execute('SELECT 1 FROM trips WHERE agency_id=? AND trip_id=?', (agency,trip)).fetchone()
+                if not exists:
+                    report['errors'].append(f'{agency}: frequency references missing trip {trip}')
+                grouped.setdefault((agency,trip), []).append((start,end))
+            for (agency,trip), periods in grouped.items():
+                ordered = sorted(periods)
+                if any(a[1] > b[0] for a,b in zip(ordered,ordered[1:])):
+                    report['errors'].append(f'{agency}: overlapping frequency intervals for {trip}')
         orphan_trip_agencies, orphan_stop_counts, trips_without_times = integrity_issues(connection)
         for agency in STATIC_URLS:
             metrics = agency_metrics(connection, agency)
@@ -113,7 +130,7 @@ def validate(database_path, baseline_directory=None):
                 )
 
             if baseline:
-                for table in DROP_GUARD_TABLES:
+                for table in (*DROP_GUARD_TABLES, "frequencies"):
                     old_count = baseline.get(table, 0)
                     if old_count and metrics[table] < old_count * MINIMUM_BASELINE_RATIO:
                         percentage = round((1 - metrics[table] / old_count) * 100)

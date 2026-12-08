@@ -5,7 +5,7 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, useColorScheme, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { AGENCIES, apiRequest, displayTime, malaysiaClock, normalizeJourneys, rankJourneys, remember, restorePlaces, routeColor, routeInk, serviceTimestamp, stopPlaces, type Journey, type Place } from '../lib/journeys';
+import { AGENCIES, journeyTimingLabel, stopSearchQuery, apiRequest, displayTime, malaysiaClock, normalizeJourneys, rankJourneys, remember, restorePlaces, routeColor, routeInk, serviceTimestamp, stopPlaces, type Journey, type Place } from '../lib/journeys';
 import { usableFix } from '../lib/map-trial';
 
 const RECENT = 'maribus.native.recent.v1', SAVED = 'maribus.native.saved.v1';
@@ -71,7 +71,7 @@ export default function JourneySearch() {
     const debounce = setTimeout(() => {
       setSuggesting(true); setLookupMessage('');
       timeout = setTimeout(() => controller.abort(), 12000);
-      void Promise.allSettled(AGENCIES.map(agency => apiRequest('/api/stops', { agency, q: query.trim(), limit: '8' }, controller.signal, base).then(r => stopPlaces(r.data, agency)))).then(rows => {
+      void Promise.allSettled(AGENCIES.map(agency => apiRequest('/api/stops', { agency, q: stopSearchQuery(query, agency), limit: '8' }, controller.signal, base).then(r => stopPlaces(r.data, agency)))).then(rows => {
         if (!alive.current || ticket !== lookup.current) return;
         const places = rows.flatMap(r => r.status === 'fulfilled' ? r.value : []);
         setSuggestions(places); // Rail query is deliberately first, regardless of response order.
@@ -165,19 +165,19 @@ export default function JourneySearch() {
       {!!message && <Text accessibilityLiveRegion="polite" style={[text, styles.message]}>{message}</Text>}
       {results !== null && <View style={styles.section}>
         <Text style={[text, styles.subtitle]}>Transit options</Text>
-        <Text style={[muted, styles.small]}>Scheduled · walking estimates · not live arrivals</Text>
+        <Text style={[muted, styles.small]}>Timetable estimates · not live arrivals</Text>
         <View style={styles.actions}>{button(`${mode === 'fastest' ? '✓ ' : ''}Earliest arrival`, () => { setMode('fastest'); setSelected(null); })}{button(`${mode === 'walking' ? '✓ ' : ''}Less walking`, () => { setMode('walking'); setSelected(null); })}</View>
         {sorted.map((journey,index) => <View key={`${journey.agency}:${journey.from_stop.stop_id}:${journey.departure_time}:${index}`} style={[styles.route, { backgroundColor: color.card, borderColor: color.line }]}>
           <View style={styles.routeHeader}><Text style={[text, styles.duration]}>{Math.ceil(journey.total_minutes)} min</Text><Text style={[text, styles.eta]}>Arrive ≈ {displayTime(journey.destinationTime)}{malaysiaClock(journey.destinationTime).date !== searchDate ? ' (+1 day)' : ''}</Text></View>
           <View style={styles.badges}>{(journey.legs || [journey]).map((leg,i) => <View key={i} style={[styles.badge, { backgroundColor: routeColor(leg.route_color || journey.route_color) }]}><Text style={[text, styles.small, { color: routeInk(leg.route_color || journey.route_color) }]}>{leg.route_short_name}</Text></View>)}</View>
           <Text style={[muted, styles.small]}>{journey.walk_minutes} min walk · {journey.transfers} {journey.transfers === 1 ? 'transfer' : 'transfers'}</Text>
           <Text style={[text, styles.small]}>Board {journey.from_stop.stop_name}</Text>
-          <Text style={[muted, styles.small]}>Scheduled {displayTime(serviceTimestamp(searchDate, journey.departure_time))}</Text>
+          <Text style={[muted, styles.small]}>{journeyTimingLabel(journey)} · {displayTime(serviceTimestamp(searchDate, journey.departure_time))}</Text>
           {button(selected === index ? 'Hide summary' : 'Journey summary', () => setSelected(selected === index ? null : index))}
           {selected === index && <View style={styles.section}>
             <Text style={[text, styles.small]}>Walk to {journey.from_stop.stop_name} · approximately {Math.ceil(journey.from_stop.distance_m / 78)} min</Text>
             {!!journey.transfer_stop && <Text style={[text, styles.small]}>Change at {journey.transfer_stop.stop_name}</Text>}
-            <Text style={[text, styles.small]}>Get off at {journey.to_stop.stop_name} · scheduled {displayTime(serviceTimestamp(searchDate, journey.arrival_time))}</Text>
+            <Text style={[text, styles.small]}>Get off at {journey.to_stop.stop_name} · {journeyTimingLabel(journey).toLowerCase()} {displayTime(serviceTimestamp(searchDate, journey.arrival_time))}</Text>
             <Text style={[text, styles.small]}>Walk to {to?.name} · approximately {Math.ceil(journey.to_stop.distance_m / 78)} min</Text>
             <Text style={[muted, styles.small]}>Walking uses approximate stop distances, not a checked pedestrian route. Fare unavailable. Map guidance is the next migration step.</Text>
           </View>}

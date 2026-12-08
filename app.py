@@ -2,6 +2,7 @@ import json
 import base64
 import gzip
 import math
+import re
 import os
 import shutil
 import sqlite3
@@ -24,6 +25,7 @@ from flask import Flask, has_request_context, jsonify, redirect, request, send_f
 from flask_cors import CORS
 from google.protobuf.json_format import MessageToDict
 from google.transit import gtfs_realtime_pb2
+from transit_frequency import instances as frequency_instances, journey_timing
 
 
 app = Flask(__name__)
@@ -935,32 +937,55 @@ def nearby_stops(connection, agency, latitude, longitude, limit=6, radius_km=5):
 
 
 def service_day_journey_rows(connection, sql, params, agency, service_date, active_services):
-    """Read trips from adjacent calendars on the requested day's clock."""
+    """Read exact trips and frequency estimates on adjacent service calendars."""
     rows = []
     prefix = params[:-(len(active_services) + 2)]
-    start = gtfs_seconds(params[-2])
-    end = gtfs_seconds(params[-1])
+    start, end = gtfs_seconds(params[-2]), gtfs_seconds(params[-1])
     marks = ",".join("?" for _ in active_services)
+    connection.create_function('gtfs_seconds', 1, gtfs_seconds, deterministic=True)
+    periods, bases = {}, {}
+    if table_exists(connection, 'frequencies'):
+        for value in connection.execute("SELECT * FROM frequencies WHERE agency_id=?", (agency,)):
+            value = dict(value)
+            periods.setdefault(value['trip_id'], []).append(value)
+        if periods:
+            # One query per template, shared across service days and stop pairs.
+            for trip_id in periods:
+                first = connection.execute("""SELECT departure_time FROM stop_times
+                    WHERE agency_id=? AND trip_id=? ORDER BY CAST(stop_sequence AS INTEGER) LIMIT 1""",
+                    (agency, trip_id)).fetchone()
+                bases[trip_id] = gtfs_seconds(first['departure_time']) if first else None
+    time_clause = re.compile(r'(\w+\.departure_time)\s+BETWEEN\s+\?\s+AND\s+\?', re.I)
+    frequency_test = 'EXISTS (SELECT 1 FROM frequencies f WHERE f.agency_id=t.agency_id AND f.trip_id=t.trip_id)'
+
+    def clock(seconds):
+        return f"{format_gtfs_seconds(seconds)}:{abs(seconds) % 60:02d}"
+
     for offset in (-1, 0, 1):
         day = service_date + timedelta(days=offset)
         services = active_service_ids(connection, agency, day)
         if not services:
             continue
-        shifted_start = max(0, start - offset * 86400)
-        shifted_end = end - offset * 86400
+        shifted_start, shifted_end = max(0, start - offset * 86400), end - offset * 86400
         if shifted_end < shifted_start:
             continue
         query = sql.replace(f"t.service_id IN ({marks})", f"t.service_id IN ({','.join('?' for _ in services)})")
-        def clock(seconds):
-            return f"{format_gtfs_seconds(seconds)}:{abs(seconds) % 60:02d}"
-        parameters = [*prefix, *services, clock(shifted_start), clock(shifted_end)]
-        for row in connection.execute(query, parameters).fetchall():
-            item = dict(row)
-            for key in ("departure_time", "arrival_time"):
-                seconds = gtfs_seconds(item.get(key))
+        normal = time_clause.sub(r'gtfs_seconds(\1) BETWEEN ? AND ?', query)
+        if periods:
+            normal = normal.replace('t.service_id IN', f'NOT {frequency_test} AND t.service_id IN', 1)
+        candidates = [dict(row) for row in connection.execute(normal, [*prefix, *services, shifted_start, shifted_end]).fetchall()]
+        if periods:
+            templates = time_clause.sub(frequency_test, query)
+            for row in connection.execute(templates, [*prefix, *services]).fetchall():
+                row = dict(row)
+                candidates.extend(frequency_instances(row, periods.get(row['trip_id'], []), bases.get(row['trip_id']), shifted_start, shifted_end, gtfs_seconds))
+        for item in candidates:
+            for key in ('departure_time', 'arrival_time'):
+                value = item.get(key)
+                seconds = value if isinstance(value, int) else gtfs_seconds(value)
                 if seconds is not None:
                     item[key] = clock(seconds + offset * 86400)
-            item["service_date"] = day.isoformat()
+            item['service_date'] = day.isoformat()
             rows.append(item)
     return rows
 
@@ -1104,6 +1129,7 @@ def one_transfer_journeys(connection, agency, origin_map, destination_map, activ
                 initial_wait = 0
                 total_minutes = math.ceil((second["arrival_seconds"] - first["departure_seconds"]) / 60) + math.ceil(origin["distance_m"] / 78) + destination_walk_minutes
             results.append({
+                **journey_timing(first, second),
                 "transfers": 1, "total_minutes": total_minutes, "walk_minutes": walking_minutes,
                 "walk_distance_m": walking_distance, "wait_minutes": initial_wait,
                 "transfer_wait_minutes": math.ceil(transfer_wait / 60),
@@ -1122,8 +1148,8 @@ def one_transfer_journeys(connection, agency, origin_map, destination_map, activ
                 "route_id": first["route_id"], "route_short_name": first["route_short_name"] or "Route",
                 "route_color": first["route_color"] or "2563EB", "headsign": second["trip_headsign"] or "",
                 "legs": [
-                    {"trip_id": first["trip_id"], "direction_id": first["direction_id"], "route_id": first["route_id"], "route_short_name": first["route_short_name"] or "Route", "route_color": first["route_color"] or "2563EB", "headsign": first["trip_headsign"] or "", "departure_time": format_gtfs_seconds(first["departure_seconds"]), "arrival_time": format_gtfs_seconds(first["arrival_seconds"])},
-                    {"trip_id": second["trip_id"], "direction_id": second["direction_id"], "route_id": second["route_id"], "route_short_name": second["route_short_name"] or "Route", "route_color": second["route_color"] or "2563EB", "headsign": second["trip_headsign"] or "", "departure_time": format_gtfs_seconds(second["departure_seconds"]), "arrival_time": format_gtfs_seconds(second["arrival_seconds"])},
+                    {**journey_timing(first), "trip_id": first["trip_id"], "direction_id": first["direction_id"], "route_id": first["route_id"], "route_short_name": first["route_short_name"] or "Route", "route_color": first["route_color"] or "2563EB", "headsign": first["trip_headsign"] or "", "departure_time": format_gtfs_seconds(first["departure_seconds"]), "arrival_time": format_gtfs_seconds(first["arrival_seconds"])},
+                    {**journey_timing(second), "trip_id": second["trip_id"], "direction_id": second["direction_id"], "route_id": second["route_id"], "route_short_name": second["route_short_name"] or "Route", "route_color": second["route_color"] or "2563EB", "headsign": second["trip_headsign"] or "", "departure_time": format_gtfs_seconds(second["departure_seconds"]), "arrival_time": format_gtfs_seconds(second["arrival_seconds"])},
                 ],
             })
     deduplicated = {}
@@ -1520,6 +1546,7 @@ def plan_journey():
             continue
         seen.add(signature)
         journeys.append({
+            **journey_timing(row),
             "trip_id": row["trip_id"],
             "service_date": row["service_date"],
             "route_id": row["route_id"],
@@ -1541,7 +1568,7 @@ def plan_journey():
     return jsonify({
         "success": True,
         "data": journeys[:limit],
-        "notice": "Direct scheduled journeys; walking and transfers are coming next",
+        "notice": "Timetable journeys; frequency-based departure times are estimates",
     })
 
 
@@ -1654,6 +1681,7 @@ def plan_nearby_journey():
         wait_minutes = max(0, math.ceil((departure_seconds - requested_seconds) / 60) - origin_walk_minutes) if time_mode == "depart_at" else 0
         ride_minutes = math.ceil((arrival_seconds - departure_seconds) / 60)
         journeys.append({
+            **journey_timing(row),
             "trip_id": row["trip_id"], "route_id": row["route_id"],
             "route_short_name": row["route_short_name"] or "Route",
             "route_long_name": row["route_long_name"] or "", "route_color": row["route_color"] or "2563EB",

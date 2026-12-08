@@ -1,8 +1,18 @@
 export type Place = { id: string; name: string; lat: number; lng: number; kind: 'rail' | 'bus' | 'place' | 'location' };
 export type Stop = { stop_id: string; stop_name: string; distance_m: number };
-export type Leg = { route_short_name: string; route_color: string; departure_time: string; arrival_time: string };
+export type Leg = { timing_source?: string; headway_seconds?: number; route_short_name: string; route_color: string; departure_time: string; arrival_time: string };
 export type Journey = Leg & { agency: string; total_minutes: number; walk_minutes: number; transfers: number; from_stop: Stop; to_stop: Stop; legs?: Leg[]; transfer_stop?: { stop_name: string }; destinationTime: number };
 export const AGENCIES = ['rapid-rail-kl', 'rapid-bus-kl'];
+// A landmark is a search alias, never a replacement for the station's identity.
+export function stopSearchQuery(query: string, agency: string): string {
+  const normalized = query.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  if (agency === 'rapid-rail-kl') {
+    if (['ioi mall puchong', 'ioi puchong mall', 'ioi mall'].includes(normalized)) return 'IOI PUCHONG JAYA';
+    return query.trim().replace(/^(lrt|mrt|monorail)\s+/i, '');
+  }
+  return query.trim();
+}
+
 export function validPlace(value: unknown): value is Place {
   const p = value as Place;
   return !!p && typeof p.id === 'string' && typeof p.name === 'string' && p.name.length > 0 && p.name.length <= 500
@@ -64,4 +74,12 @@ export async function apiRequest(path: string, params: Record<string,string>, si
 export function stopPlaces(data: unknown, agency: string): Place[] {
   if (!Array.isArray(data)) return [];
   return data.filter(s => s && typeof s.stop_id === 'string' && s.stop_lat !== null && s.stop_lon !== null).map(s => ({ id: `${agency}:${s.stop_id}`, name: s.stop_name, lat: Number(s.stop_lat), lng: Number(s.stop_lon), kind: agency === 'rapid-rail-kl' ? 'rail' : 'bus' })).filter(validPlace);
+}
+
+export function journeyTimingLabel(journey: Leg & { transfers?: number }): string {
+  if (journey.timing_source !== 'frequency_estimate') return 'Scheduled';
+  if ((journey.transfers || 0) > 0) return 'Estimated';
+  const headway = journey.headway_seconds;
+  return typeof headway === 'number' && Number.isFinite(headway) && headway > 0
+    ? `Estimated · every ${Math.ceil(headway / 60)} min` : 'Estimated';
 }
