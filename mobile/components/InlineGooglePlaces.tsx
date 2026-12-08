@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, Text, View } from 'react-native';
 import { WebView } from 'react-native-webview';
-import { pickerSelection, pickerUrl } from '../lib/google-place-picker';
+import { pickerSelection, pickerSource, pickerUrl } from '../lib/google-place-picker';
 import type { Place } from '../lib/journeys';
 export type InlineGooglePlacesProps={query:string;field:'from'|'to';onSelect:(place:Place)=>void};
 // Keep one SDK document while typing; each query has a separate acceptance token.
@@ -33,7 +33,7 @@ export function InlineGooglePlaces({query,field,onSelect}:InlineGooglePlacesProp
     onShouldStartLoadWithRequest={n=>n.isTopFrame===false||n.url===url||n.url==='about:blank'}
     onOpenWindow={e=>{try{if(new URL(e.nativeEvent.targetUrl).protocol==='https:')void Linking.openURL(e.nativeEvent.targetUrl).catch(()=>{});}catch{}}}
     onMessage={event=>{
-      if(!current.current||expectedUrl.current!==url||event.nativeEvent.url!==url||event.nativeEvent.data.length>4096)return;
+      if(!current.current||expectedUrl.current!==url||!pickerSource(event.nativeEvent.url,url)||event.nativeEvent.data.length>4096)return;
       let value;try{value=JSON.parse(event.nativeEvent.data);}catch{return;}
       if(value.requestId!==active.current||!active.current)return;
       if(value.type==='google-inline-ready'){setReady(true);return;}

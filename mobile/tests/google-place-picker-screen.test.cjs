@@ -17,7 +17,7 @@ function mount(){
  const tree=ctx.exports.GooglePlacePicker({request:{query:'IOI Mall',field:'to',requestId:'r1'},onSelect:p=>selected.push(p),onClose:()=>closed++});
  function nodes(n){if(Array.isArray(n))return n.flatMap(nodes);return n&&typeof n==='object'?[n,...nodes(n.props?.children)]:[];}
  const all=nodes(tree),web=all.find(n=>n.type==='WebView').props,cleanups=effects.map(fn=>fn());
- const event=(url=web.source.uri)=>({nativeEvent:{url,data:JSON.stringify({type:'google-place',requestId:'r1-0',id:'ChIJ_fixture_place',name:'My mall',lat:3.04,lng:101.62})}});
+ const event=(url=new URL(web.source.uri).origin)=>({nativeEvent:{url,data:JSON.stringify({type:'google-place',requestId:'r1-0',id:'ChIJ_fixture_place',name:'My mall',lat:3.04,lng:101.62})}});
  return{web,selected,timers,writes,event,cleanup:()=>cleanups.forEach(fn=>fn?.()),close:()=>all.find(n=>n.type==='Pressable').props.onPress(),closed:()=>closed};
 }
 const valid=mount();valid.web.onMessage(valid.event('https://untrusted.example'));assert.equal(valid.selected.length,0);

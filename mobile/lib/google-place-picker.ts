@@ -6,8 +6,17 @@ export function pickerUrl(request:GooglePickerRequest,base?:string){
   url.search=new URLSearchParams({q:request.query.slice(0,200),request:request.requestId}).toString();
   return url.href;
 }
+// Android's WEB_MESSAGE_LISTENER supplies sourceOrigin, while iOS/legacy
+// Android supply the full document URL. Navigation stays locked to the page;
+// the per-query nonce still authenticates every accepted bridge message.
+export function pickerSource(sourceUrl:string,expectedUrl:string):boolean{
+  if(sourceUrl===expectedUrl)return true;
+  try{const source=new URL(sourceUrl),expected=new URL(expectedUrl);
+    return source.origin===expected.origin&&source.pathname==='/'&&!source.search&&!source.hash&&!source.username&&!source.password;
+  }catch{return false;}
+}
 export function pickerSelection(raw:string,sourceUrl:string,expectedUrl:string,requestId:string,now=Date.now()):Place|null{
-  if(raw.length>4096||sourceUrl!==expectedUrl)return null;
+  if(raw.length>4096||!pickerSource(sourceUrl,expectedUrl))return null;
   try{
     const p=JSON.parse(raw);
     if(p?.type!=='google-place'||p.requestId!==requestId||typeof p.id!=='string'||!/^[A-Za-z0-9_-]{5,256}$/.test(p.id)||typeof p.name!=='string')return null;

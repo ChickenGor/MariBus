@@ -14,3 +14,5 @@ assert.equal(read({...payload,id:'<script>'}),null);assert.equal(pickerSelection
 assert.equal(j.exports.restorePlaces(JSON.stringify([p])).length,1);
 assert.equal(j.exports.restorePlaces(JSON.stringify([{...p,expiresAt:now-1}])).length,0);
 console.log('Google place bridge checks passed: trusted origin, session, bounds, payload, safe query URL and cache expiry');
+
+assert.ok(read(payload,new URL(url).origin),'modern Android origin-only bridge accepted');assert.ok(read(payload,new URL(url).origin+'/'),'origin with trailing slash accepted');assert.equal(read(payload,new URL(url).origin+'/another-page'),null);assert.equal(read(payload,'https://example.com.attacker.test'),null);assert.equal(read(payload,new URL(url).origin+'/?different=1'),null);

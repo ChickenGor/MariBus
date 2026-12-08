@@ -7,7 +7,7 @@ function mount(){const hooks=[],effects=[],timers=[],injected=[],selected=[];let
  vm.runInNewContext(compile('components/InlineGooglePlaces.tsx'),ctx);
  function nodes(n){return Array.isArray(n)?n.flatMap(nodes):n&&typeof n==='object'?[n,...nodes(n.props?.children)]:[]}
  function render(next=query){query=next;cursor=0;tree=ctx.exports.InlineGooglePlaces({query,field:'to',onSelect:p=>selected.push(p)});for(const n of nodes(tree))if(n.props?.ref)n.props.ref.current={injectJavaScript:s=>injected.push(JSON.parse(s.slice('window.mariBusSetQuery?.('.length,-');true;'.length)))};while(effects.length)effects.shift()();}
- function web(){return nodes(tree).find(n=>n.type==='WebView').props}function message(value,url=web().source.uri){web().onMessage({nativeEvent:{url,data:JSON.stringify(value)}})}
+ function web(){return nodes(tree).find(n=>n.type==='WebView').props}function message(value,url=new URL(web().source.uri).origin){web().onMessage({nativeEvent:{url,data:JSON.stringify(value)}})}
  const tick=ms=>{for(const t of timers.filter(t=>t.ms===ms&&!t.cleared&&!t.ran)){t.ran=true;t.fn()}};
  render();return{render,web,message,tick,timers,injected,selected,nodes:()=>nodes(tree),cleanup:()=>hooks.forEach(h=>h.cleanup?.())};
 }
