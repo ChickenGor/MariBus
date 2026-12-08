@@ -22,7 +22,7 @@ const ctx={exports:{},process:{env:{}},setTimeout,clearTimeout,AbortController,r
  if(name==='../lib/google-transit')return{googleJourneys:async()=>({journeys:googleRows})};
  if(name==='../components/GoogleJourneyMap')return{GoogleJourneyMap:'GoogleJourneyMap'};
  if(name==='../components/JourneyMap')return{JourneyMap:'JourneyMap'};
- if(name==='../components/GooglePlacePicker')return{GooglePlacePicker:'GooglePlacePicker'};
+ if(name==='../components/InlineGooglePlaces')return{InlineGooglePlaces:'InlineGooglePlaces'};
  if(name==='../lib/map-trial')return{usableFix:()=>true};if(name.endsWith('.ttf'))return 1;throw Error(name);
 }};
 vm.runInNewContext(compile('app/index.tsx'),ctx);
@@ -60,12 +60,13 @@ async function select(label,name,id){input(label,name);await pause(380);render()
  const aliases=calls.splice(0);assert.equal(aliases.find(r=>r.params.agency==='rapid-rail-kl').params.q,'IOI PUCHONG JAYA');
  assert.equal(aliases.find(r=>r.params.agency==='rapid-bus-kl').params.q,'IOI MALL PUCHONG');
  aliases.forEach(r=>r.resolve({data:r.params.agency==='rapid-rail-kl'?[place('IOI PUCHONG JAYA','SP24')]:[]}));await flush();
- press('Google places');let picker=nodes(tree).find(n=>n.type==='GooglePlacePicker');assert.ok(picker,'Google picker opens from compact typing header');picker.props.onClose();render();assert.ok(!nodes(tree).some(n=>n.type==='GooglePlacePicker'),'Back dismisses picker without changing the endpoint');
+ assert.ok(!nodes(tree).some(n=>n.type==='Modal'),'place search does not open a modal');
  press('Use IOI PUCHONG JAYA as destination');assert.ok(text(tree).includes('Rail station'));
- input('Destination','Lotus Puchong');press('Google places');picker=nodes(tree).find(n=>n.type==='GooglePlacePicker');
+ input('Destination','Lotus Puchong');let picker=nodes(tree).find(n=>n.type==='InlineGooglePlaces');assert.ok(picker,'typing shows inline places without a second button');assert.equal(picker.props.query,'Lotus Puchong');
  picker.props.onSelect({id:'google:ChIJ_fixture_lotus',name:'Lotus Puchong',lat:3.035,lng:101.616,kind:'place',source:'google-ui-kit',expiresAt:Date.now()+30*86400000});render();
- assert.ok(!nodes(tree).some(n=>n.type==='GooglePlacePicker'),'selection closes Google panel');
- assert.equal(nodes(tree).find(n=>n.type==='TextInput'&&n.props.accessibilityLabel==='Destination').props.value,'Lotus Puchong','selected Google coordinates/label feed the existing journey endpoint');
+ assert.ok(!nodes(tree).some(n=>n.type==='InlineGooglePlaces'),'selection closes suggestions');
+ assert.equal(nodes(tree).find(n=>n.type==='TextInput'&&n.props.accessibilityLabel==='Destination').props.value,'Lotus Puchong');
  googleRows=[{provider:'google',agency:'google',route_short_name:'SJ02',route_color:'#F2E200',total_minutes:25,walk_minutes:5,transfers:0,from_stop:stop,to_stop:stop,departure_time:'18:00',arrival_time:'18:20',destinationTime:Date.now()+25*60000}];press('Find transit routes →');calls.splice(0).forEach(r=>r.resolve({data:[]}));await flush();assert.ok(text(tree).includes('Google Maps · transit estimates'));press('View journey map');assert.ok(nodes(tree).some(n=>n.type==='GoogleJourneyMap'),'Google route uses Google map');assert.ok(!nodes(tree).some(n=>n.type==='JourneyMap'),'Google geometry never goes to MapLibre');
+ nodes(tree).find(n=>n.type==='Modal').props.onRequestClose();render();press('Edit journey');input('Starting point','KL Sentral');picker=nodes(tree).find(n=>n.type==='InlineGooglePlaces');assert.equal(picker.props.field,'from');picker.props.onSelect({id:'google:ChIJ_fixture_origin',name:'KL Sentral',lat:3.134,lng:101.686,kind:'place',source:'google-ui-kit',expiresAt:Date.now()+30*86400000});render();assert.equal(nodes(tree).find(n=>n.type==='TextInput'&&n.props.accessibilityLabel==='Starting point').props.value,'KL Sentral');assert.equal(nodes(tree).find(n=>n.type==='TextInput'&&n.props.accessibilityLabel==='Destination').props.value,'Lotus Puchong','origin selection preserves destination');
  console.log('Screen checks passed: stop selection, persistence, partial results, destination ETA, summary and late-response cancellation');
 })().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>{for(const h of hooks)h?.cleanup?.();});

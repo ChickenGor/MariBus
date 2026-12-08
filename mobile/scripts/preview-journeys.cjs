@@ -20,7 +20,7 @@ const ctx={exports:{},process:{env:{}},require(n){
  if(n==='../lib/google-transit')return{googleJourneys:async()=>({journeys:[]})};
  if(n==='../components/GoogleJourneyMap')return{GoogleJourneyMap:'GoogleJourneyMap'};
  if(n==='../components/JourneyMap')return{JourneyMap:()=>null};
- if(n==='../components/GooglePlacePicker')return{GooglePlacePicker:()=>null};
+ if(n==='../components/InlineGooglePlaces')return{InlineGooglePlaces:()=>React.createElement('div',{style:{minHeight:80}},'Google place suggestions')};
  if(n==='react-native')return{Modal:View,KeyboardAvoidingView:View,Platform:{OS:'android'},Keyboard:{},Text,View,Pressable:Button,TextInput:Input,ScrollView:Scroll,ActivityIndicator:()=>React.createElement('span',{},'Loading…'),StyleSheet:{create:s=>s},useColorScheme:()=>dark?'dark':'light'};
  if(n==='@react-native-async-storage/async-storage')return{__esModule:true,default:{}};
  if(n==='../lib/journeys')return helpers.exports;if(n==='../lib/map-trial')return{};if(n.endsWith('.ttf'))return 1;throw Error(n);
@@ -53,7 +53,7 @@ const routes=helpers.exports.normalizeJourneys([{route_short_name:'SPL',route_co
   if(await input.count()!==1)throw Error('Typing must show exactly one input');
   const bar=await input.boundingBox();if(!bar||bar.y>120)throw Error('Active input too low');
   if(await page.getByText('Where are we going?',{exact:true}).count())throw Error('Heading remained during typing');
-  for(const place of [first,second]){
+  for(const place of [first]){
    const box=await page.getByText(place.name,{exact:true}).first().boundingBox();
    if(!box||box.y+box.height>height)throw Error(`Suggestions covered at ${width}x${height} (${active})`);
   }

@@ -9,8 +9,7 @@ import { AGENCIES, journeyTimingLabel, stopSearchQuery, apiRequest, displayTime,
 import { googleJourneys } from '../lib/google-transit';
 import { GoogleJourneyMap } from '../components/GoogleJourneyMap';
 import { JourneyMap } from '../components/JourneyMap';
-import { GooglePlacePicker } from '../components/GooglePlacePicker';
-import type { GooglePickerRequest } from '../lib/google-place-picker';
+import { InlineGooglePlaces } from '../components/InlineGooglePlaces';
 import { usableFix } from '../lib/map-trial';
 
 const RECENT = 'maribus.native.recent.v1', SAVED = 'maribus.native.saved.v1';
@@ -33,7 +32,6 @@ export default function JourneySearch() {
   const [selected, setSelected] = useState<number | null>(null);
   const [editing, setEditing] = useState(false);
   const [mapJourney, setMapJourney] = useState<{journey:Journey;from:Place;to:Place}|null>(null);
-  const [googlePicker,setGooglePicker]=useState<GooglePickerRequest|null>(null);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null), fromInput = useRef<ComponentRef<typeof TextInput>>(null), toInput = useRef<ComponentRef<typeof TextInput>>(null);
   const query = field === 'from' ? fromText : toText, chosen = field === 'from' ? from : to;
   const alive = useRef(true), generation = useRef(0), lookup = useRef(0), geo = useRef(0);
@@ -103,7 +101,7 @@ export default function JourneySearch() {
         if (!alive.current || ticket !== lookup.current) return;
         const places = rows.flatMap(r => r.status === 'fulfilled' ? r.value : []);
         setSuggestions(places); // Rail query is deliberately first, regardless of response order.
-        setLookupMessage(rows.some(r => r.status === 'rejected') ? 'Some stop results are unavailable. Try again or search an address.' : places.length ? '' : 'No matching stops. Try an address or place below.');
+        setLookupMessage(rows.some(r => r.status === 'rejected') ? 'Some station results are unavailable. Place search may still be available.' : places.length ? '' : 'No matching stations. Checking places below.');
       }).finally(() => { clearTimeout(timeout); requests.current.delete(controller); if (alive.current && ticket === lookup.current) setSuggesting(false); });
     }, 350);
     return () => { clearTimeout(debounce); clearTimeout(timeout); controller.abort(); requests.current.delete(controller); };
@@ -122,22 +120,6 @@ export default function JourneySearch() {
       if ((position.coords.accuracy ?? Infinity) > 100) setMessage('Location accuracy is low. Check your starting point before searching.');
     } catch (e) { if (alive.current && ticket === geo.current) setMessage(e instanceof Error ? e.message : 'Location unavailable. Enter a starting point.'); }
     finally { clearTimeout(timeout); if (alive.current && ticket === geo.current) setLocating(false); }
-  }
-  async function addressSearch() {
-    const text = query.trim(); if (text.length < 3) return;
-    const ticket = ++lookup.current; setSuggesting(true); setLookupMessage('');
-    let timeout: ReturnType<typeof setTimeout> | undefined;
-    try {
-      // Android's native geocoder requires foreground location permission.
-      const permission = await Location.requestForegroundPermissionsAsync();
-      if (ticket !== lookup.current) return;
-      if (permission.status !== 'granted') throw new Error('Address lookup needs location permission. You can still select a transit stop.');
-      const locations = await Promise.race([Location.geocodeAsync(`${text}, Malaysia`), new Promise<never>((_,reject) => { timeout = setTimeout(() => reject(new Error('Address lookup timed out. Try a more specific address.')), 12000); })]);
-      if (!alive.current || ticket !== lookup.current) return;
-      setSuggestions(locations.slice(0,5).map((p,i) => ({ id: `place:${p.latitude}:${p.longitude}`, name: `${text}${locations.length > 1 ? ` (${i+1})` : ''}`, lat: p.latitude, lng: p.longitude, kind: 'place' })));
-      setLookupMessage(locations.length ? 'Address matches — select your destination carefully.' : 'No address found. Try a street, area and city.');
-    } catch (e) { if (alive.current && ticket === lookup.current) setLookupMessage(e instanceof Error ? e.message : 'Address lookup unavailable. Try a transit stop.'); }
-    finally { clearTimeout(timeout); if (alive.current && ticket === lookup.current) setSuggesting(false); }
   }
   async function search() {
     if (!from || !to || busy) return;
@@ -183,7 +165,7 @@ export default function JourneySearch() {
         <Text style={[text, styles.name]}>To {to?.name}</Text>
         {button('Edit journey', invalidate)}
       </View> : <View style={[styles.form, editing && styles.typingForm, { backgroundColor: color.card, borderColor: color.line }]}>
-        {editing && <View style={styles.header}><Text style={[text, styles.name]}>{field === 'from' ? 'From' : 'To'}</Text>{!chosen&&query.trim().length>=3&&button('Google places',()=>{const request={query:query.trim(),field,requestId:`${Date.now()}-${Math.random().toString(36).slice(2)}`};finishTyping();setGooglePicker(request);})}{button('Done', finishTyping)}</View>}
+        {editing && <View style={styles.header}><Text style={[text, styles.name]}>{field === 'from' ? 'From' : 'To'}</Text>{button('Done', finishTyping)}</View>}
         <View style={editing && field !== 'from' ? styles.hidden : undefined}>
         {!editing && <Text style={[muted, styles.small]}>From</Text>}
         <TextInput ref={fromInput} accessibilityLabel="Starting point" placeholder="Station or address" placeholderTextColor={color.muted} value={fromText} onFocus={() => beginTyping('from')} onPressIn={() => beginTyping('from')} onChangeText={v => edit('from',v)} style={[text, styles.input, { borderColor: field === 'from' ? '#739900' : color.line }]} autoCorrect={false} />
@@ -228,9 +210,9 @@ export default function JourneySearch() {
       {results === null && !busy && <View style={styles.section}>
         {suggesting && <ActivityIndicator color={color.ink} />}
         {!!lookupMessage && <Text accessibilityLiveRegion="polite" style={[muted, styles.small]}>{lookupMessage}</Text>}
-        {!editing&&!chosen && query.trim().length>=3 && button('Search Google places',()=>{const request={query:query.trim(),field,requestId:`${Date.now()}-${Math.random().toString(36).slice(2)}`};finishTyping();setGooglePicker(request);})}
-        {suggestions.map(placeRow)}
-        {!chosen && query.trim().length >= 3 && button('Search address or place', () => { void addressSearch(); }, false, suggesting)}
+        <View>{suggestions.filter(p=>p.kind==='rail').map(placeRow)}</View>
+        {!chosen && query.trim().length>=3 && <InlineGooglePlaces key={field} query={query} field={field} onSelect={choose}/>}
+        <View>{suggestions.filter(p=>p.kind!=='rail').map(placeRow)}</View>
         {!!saved.length && <><Text style={[text, styles.subtitle]}>Saved places</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.actions}>{saved.map(p => <View key={p.id}>{button(`★ ${p.name}`, () => choose(p))}</View>)}</ScrollView></>}
         {!!recent.length && <View style={styles.actions}><Text style={[text, styles.subtitle]}>Recent searches</Text>{button('Clear', () => { setRecent([]); persist(RECENT, []); })}</View>}
         {recent.map(placeRow)}
@@ -239,7 +221,7 @@ export default function JourneySearch() {
     </ScrollView>
     </KeyboardAvoidingView>
     {mapJourney && <Modal visible animationType="slide" onRequestClose={() => setMapJourney(null)}>{mapJourney.journey.provider === 'google' ? <GoogleJourneyMap {...mapJourney} onClose={() => setMapJourney(null)} /> : <JourneyMap {...mapJourney} onClose={() => setMapJourney(null)} />}</Modal>}
-    {googlePicker&&<Modal visible animationType="slide" onRequestClose={()=>setGooglePicker(null)}><GooglePlacePicker request={googlePicker} onClose={()=>setGooglePicker(null)} onSelect={place=>{if(field===googlePicker.field)choose(place);setGooglePicker(null);}}/></Modal>}
+
   </SafeAreaView>;
 }
 const styles = StyleSheet.create({

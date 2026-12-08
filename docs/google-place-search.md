@@ -1,11 +1,8 @@
 # Google place picker for the native app
 
-The native search keeps rail-first timetable suggestions and adds an explicit
-Google places button for shops, malls, landmarks and addresses. A hosted page at
-`/static/google-place-picker.html` runs Google's **Places UI Kit Place Search
-Element** inside a full-screen WebView. It renders the Google-owned result list
-with attribution; MariBus does not scrape that list or re-render ordinary Places
-API results on the OSM map. Queries run on explicit submit, not every keystroke.
+From and To now search places directly: after three characters and a 650 ms pause, an inline Google Places UI Kit list appears below matching rail stations and above bus stops. No separate button, modal, second input or confirmation is used. Google owns the result cards and attribution; MariBus does not scrape or re-render business data. The compact name/address template requests at most three Google results.
+
+The hosted page `/static/google-place-picker.html?inline=1` stays mounted while typing. Queries are injected as safely serialized data and each receives a separate nonce. Older-query/field/origin messages and duplicate selections are rejected. Content height is measured by ResizeObserver so the surrounding native list scrolls above the keyboard. A ready handshake hides the old form if an outdated page is deployed; the timeout offers retry while station search remains available. The original full-page picker remains supported for older app versions.
 
 The existing `/api/config` supplies its public, HTTP-referrer-restricted Maps
 JavaScript key. Google Cloud must have billing, Maps JavaScript API and Places
@@ -15,8 +12,8 @@ The new static page must be deployed before using the new APK.
 
 Only the UI Kit selection event's place ID and coordinates leave the Google
 component. Its documented output does not promise business-name/address fields,
-so a user-editable journey label is returned instead of calling ordinary Place
-Details for more data. Google selections expire from on-device saved/recent
+so the text typed by the user becomes the journey label instead of calling ordinary Place
+Details for more data. Exact selected coordinates and ID are retained; the label is not claimed to be the business name returned by Google. Google selections expire from on-device saved/recent
 data after 30 days. Search pages use no persistent WebView cache/storage; the
 bridge validates its origin, request ID, payload size, coordinate ranges and
 expiry. Closing/unmounting discards the panel; old selections cannot update a
@@ -44,9 +41,7 @@ until the deployed picker loads using the owner's enabled/restricted key.
    The picker uses the existing public web key, not the Android SDK key.
 3. Install the new standalone native APK (WebView is a new native dependency;
    the older grey-map APK does not contain the picker).
-4. Type at least three characters, tap **Google places** in the compact header
-   or **Search Google places** below the full form, then select the result in
-   Google's list. Confirm/edit its journey label and tap **Use selected place**.
+4. Type at least three characters directly in From or To. Pause briefly, scroll past matching rail stations if needed, and tap the place in Google's inline list. Its coordinates select the endpoint immediately; there is no separate Google search button. The typed text supplies the journey label.
 5. Check both origin/destination, keyboard visibility, Back/cancel, offline/retry,
    address/landmark disambiguation and returning to route selection. Google
    place coordinates do not themselves prove a usable pedestrian entrance.
@@ -59,9 +54,13 @@ keyboard layouts pass. No live Google result or native phone selection has yet
 been verified. The earlier GPS walking failure still needs the user's exact
 starting point; this search feature does not establish that issue is fixed.
 
-Android standalone build passed (46.1 MB). Its four embedded search/picker source
+Earlier full-panel Android standalone build passed (46.1 MB). Its four embedded search/picker source
 files match this checkout, the WebView runtime and native package are included,
 and its signature matches the previous grey-map preview. Three saved Postman
 assertions pass against the local Flask picker page. The owner reports Places
 UI Kit is enabled in Google Cloud; live results still require deployment and
 verification. Artifact: `mobile/dist/maribus-google-places-arm64.apk`.
+
+Inline revision (8 December 2026): TypeScript, query debounce/session/resize/timeout/cleanup tests, parent one-tap handoff, hybrid/transit regression checks, hosted page SDK stand-ins at 320/390/430 px and keyboard layout fixtures pass locally. The SDK stand-in confirms one document load across query changes and stale-list rejection; it is not a live Google or phone test. Publish both static files before installing the inline-search APK. Phone testing must still confirm native keyboard/WebView taps and actual Google results; iOS compilation remains pending.
+
+Final inline Android standalone build passed in 2m11s: `mobile/dist/maribus-inline-search-arm64.apk` (46.1 MB, arm64, non-debuggable). Embedded search and inline component sources match this checkout, including the measured outer WebView container height. Signing certificate matches the previous hybrid/Places APK. Deployment and actual phone Google/keyboard checks remain pending.

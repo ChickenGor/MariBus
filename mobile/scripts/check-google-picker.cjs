@@ -35,6 +35,28 @@ customElements.define('gmp-place-search',class extends HTMLElement{
    await page.getByText('Google places could not load.',{exact:false}).waitFor();
    await page.close();
   }
-  console.log('Google picker SDK stand-in passed at 320/390/430px: hosted page, selection, label, changed-query invalidation, stale event rejection and SDK error');
+  for(const width of [320,390,430]){
+   const page=await browser.newPage({viewport:{width,height:350}});let sdkLoads=0;
+   await page.addInitScript(()=>{window.messages=[];window.ReactNativeWebView={postMessage:raw=>window.messages.push(JSON.parse(raw))};});
+   await page.route('**/static/google-place-picker.html*',r=>r.fulfill({contentType:'text/html',body:fs.readFileSync('../static/google-place-picker.html','utf8')}));
+   await page.route('**/static/google-place-picker.js',r=>r.fulfill({contentType:'application/javascript',body:fs.readFileSync('../static/google-place-picker.js','utf8')}));
+   await page.route('**/api/config',r=>r.fulfill({json:{google_maps_api_key:'fixture-not-real'}}));
+   await page.route('https://maps.googleapis.com/**',r=>{sdkLoads++;return r.fulfill({contentType:'application/javascript',body:mock});});
+   await page.goto('http://127.0.0.1:5078/static/google-place-picker.html?request=session&inline=1');
+   await page.evaluate(()=>window.mariBusSetQuery({query:'IOI Mall',requestId:'q1'}));
+   await page.getByText('Choose your place below.').waitFor();
+   if(await page.locator('#search').isVisible())throw Error('Inline search duplicated the native input');
+   await page.evaluate(()=>{window.oldResult=document.querySelector('gmp-place-search');window.mariBusSetQuery({query:'Sunway Pyramid',requestId:'q2'});});
+   await page.waitForFunction(()=>window.messages.some(m=>m.type==='google-status'&&m.requestId==='q2'&&m.status==='loaded'));
+   await page.evaluate(()=>{const e=new Event('gmp-select');e.place={id:'ChIJ_old_place',location:{lat:()=>3,lng:()=>101}};window.oldResult.dispatchEvent(e);});
+   if(await page.evaluate(()=>window.messages.some(m=>m.type==='google-place')))throw Error('Inline query accepted stale selection');
+   await page.evaluate(()=>{const e=new Event('gmp-select');e.place={id:'ChIJ_fixture_sunway',location:{lat:()=>3.073,lng:()=>101.605}};document.querySelector('gmp-place-search').dispatchEvent(e);});
+   const selected=await page.evaluate(()=>window.messages.filter(m=>m.type==='google-place'));
+   if(selected.length!==1||selected[0].requestId!=='q2'||selected[0].name!=='Sunway Pyramid')throw Error('Inline single-tap selection failed');
+   if(sdkLoads!==1)throw Error('SDK document reloaded while typing');
+   if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1))throw Error('Inline results overflow');
+   await page.close();
+  }
+  console.log('Google picker SDK stand-in passed at 320/390/430px: hosted and inline pages, one-tap selection, persistent SDK, resize, changed-query invalidation, stale event rejection and SDK error');
  }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});
