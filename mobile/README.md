@@ -1,13 +1,59 @@
 # MariBus Native
 
-## OSM prototype · 8 December 2026
+## Native journey search · 8 December 2026
 
-A separate **Open OSM map** screen now tests MapLibre, native foreground GPS,
-SPL station labels and a saved Puchong bridge. It requires a native development
-build, not Expo Go. See [the trial instructions](MAP_PROTOTYPE.md) for setup,
-data provenance, limitations and phone checks. The original Google screen remains.
+The home screen now searches rail/bus stops and native address matches, accepts
+foreground current location, and keeps recent/favourite places on this phone.
+It calls the existing Flask `/api/stops` and `/api/journeys/nearby` endpoints for
+Rapid Rail and Klang Valley buses. Rail suggestions appear first. Results show
+scheduled boarding/alighting, route colours, walking estimates and destination
+ETA, with earliest-arrival/less-walking sorting and expandable summaries.
 
-The React Native replacement for the existing Capacitor WebView app. It uses the current Flask API, so both clients can be developed in parallel.
+This is the first transit migration slice, not full web-app parity. It does not
+yet draw a selected journey, provide navigation, combine rail and bus operators,
+use the web app's Google comparisons/curated walking network, sync accounts or
+supply live arrival times. Saved items here are separate from web saved items.
+The MapLibre trial remains at `/map-prototype` for development; it is not the
+selected-journey map. See [map trial instructions](MAP_PROTOTYPE.md).
+
+**Standalone phone preview:** `npm run android:preview` creates
+`dist/maribus-preview-arm64.apk` with embedded JavaScript. It opens journey search
+without Metro or the developer launcher. This is an internal release-mode build
+using Expo's generated debug signing, not a store-signed release. It may require
+uninstalling an older preview with a different signing key. A rebuild is needed
+for the newly added local-storage native module. Existing debug APKs are unchanged.
+
+`npm run android:apk` still creates the developer client that requires Metro.
+OTA remains disabled until a real Expo project is linked; see the OTA setup in
+[MAP_PROTOTYPE.md](MAP_PROTOTYPE.md). No store upload or OTA publication is part
+of this change.
+
+## Verification
+
+Standalone Android arm64 preview compiled on 8 Dec: **45.9 MB** (43.8 MiB).
+APK signature verification passed; the manifest has no debuggable flag, and the
+Hermes bundle contains the final native transit screen. This establishes a
+standalone package, not a phone launch/GPS test. Windows native compilation uses
+short paths plus CMake object hashing for both the app and library projects.
+
+- `npm run typecheck` and `npm run test:journeys` cover request/response handling,
+  cancellations, partial failures, storage validation, sorting and midnight ETA.
+- `node scripts/preview-journeys.cjs` checks the actual screen's design layout at
+  320/390/430px in both themes through DOM adapters; this is not a phone rendering.
+- `powershell.exe -NoProfile -File scripts/check-live-transit.ps1` runs saved
+  read-only Postman assertions against production, without reporting events.
+  Responses are saved under ignored `dist/`. The noon bus case is a positive
+  control; an empty rail response passes envelope checks, not route coverage.
+- On 8 Dec, production stop lookup and noon bus journeys responded successfully.
+  The SP25 to SP24 rail queries returned no journeys both nearby and directly.
+  Local rail data contains 48 template trips rather than a full day of explicit
+  departures. Whether frequency expansion or
+  another feed limitation explains the missing options needs a separate backend
+  investigation before rail parity claims.
+  Postman workspace/owner discovery was unavailable (`postman status` unsupported
+  by the installed CLI); verification uses repository contracts and local reports.
+- Phone GPS/geocoding, keyboard/screen reader, persistence after restart, weak
+  network/offline behaviour and native iOS runtime still require device testing.
 
 ## First run
 
@@ -15,7 +61,7 @@ The React Native replacement for the existing Capacitor WebView app. It uses the
 2. Install dependencies: `npm install`.
 3. Start the development server: `npm run android`.
 
-For local backend testing on an Android emulator, set `EXPO_PUBLIC_API_URL` to `http://10.0.2.2:5000`. A physical device needs the computer's LAN address instead.
+For local backend testing on an Android emulator, set `EXPO_PUBLIC_API_URL` to `http://10.0.2.2:5000`. For a physical device, use an HTTPS development endpoint; the native client rejects insecure public/LAN HTTP URLs.
 
 ## Google Maps setup
 
@@ -25,4 +71,4 @@ For the optional original Google comparison screen, enable **Maps SDK for Androi
 
 The project is configured for iPhone and iPad. Building or publishing iOS requires an Apple Developer account and either a Mac with Xcode or an Expo Application Services (EAS) build account.
 
-The map currently proves the native migration path: it displays live Rapid KL buses from `/api/live-buses` and can request foreground location. Next screens should cover nearby stops, route details, journey planning, sign-in, saved journeys, and push notifications.
+The optional Google comparison screen can display Rapid KL buses. Next migration steps are a selected-journey map, full trip details, navigation, inter-operator routing, account sync and notifications.

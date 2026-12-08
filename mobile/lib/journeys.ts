@@ -1,0 +1,67 @@
+export type Place = { id: string; name: string; lat: number; lng: number; kind: 'rail' | 'bus' | 'place' | 'location' };
+export type Stop = { stop_id: string; stop_name: string; distance_m: number };
+export type Leg = { route_short_name: string; route_color: string; departure_time: string; arrival_time: string };
+export type Journey = Leg & { agency: string; total_minutes: number; walk_minutes: number; transfers: number; from_stop: Stop; to_stop: Stop; legs?: Leg[]; transfer_stop?: { stop_name: string }; destinationTime: number };
+export const AGENCIES = ['rapid-rail-kl', 'rapid-bus-kl'];
+export function validPlace(value: unknown): value is Place {
+  const p = value as Place;
+  return !!p && typeof p.id === 'string' && typeof p.name === 'string' && p.name.length > 0 && p.name.length <= 500
+    && Number.isFinite(p.lat) && Math.abs(p.lat) <= 90 && Number.isFinite(p.lng) && Math.abs(p.lng) <= 180
+    && ['rail', 'bus', 'place', 'location'].includes(p.kind);
+}
+export function restorePlaces(text: string | null): Place[] {
+  try { const data: unknown = JSON.parse(text || '[]'); return Array.isArray(data) ? data.filter(validPlace).slice(0, 12) : []; } catch { return []; }
+}
+export function remember(items: Place[], place: Place): Place[] { return [place, ...items.filter(p => p.id !== place.id)].filter(p => p.kind !== 'location').slice(0, 12); }
+export function malaysiaClock(now = Date.now()) {
+  const local = new Date(now + 8 * 3600_000).toISOString();
+  return { date: local.slice(0, 10), time: local.slice(11, 16) };
+}
+export function serviceTimestamp(date: string, clock: string): number {
+  if (typeof clock !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^-?\d+:\d{2}(:\d{2})?$/.test(clock)) return NaN;
+  const sign = clock.startsWith('-') ? -1 : 1;
+  const [h, m, s = 0] = clock.replace('-', '').split(':').map(Number);
+  if (m > 59 || s > 59) return NaN;
+  return Date.parse(`${date}T00:00:00+08:00`) + sign * (h * 3600 + m * 60 + s) * 1000;
+}
+export function displayTime(timestamp: number): string {
+  if (!Number.isFinite(timestamp)) return 'Time unavailable';
+  const d = new Date(timestamp + 8 * 3600_000), h = d.getUTCHours();
+  return `${h % 12 || 12}:${String(d.getUTCMinutes()).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`;
+}
+export function routeColor(color: string) { return typeof color === 'string' && /^#?[0-9a-f]{6}$/i.test(color) ? `#${color.replace('#', '')}` : '#525B65'; }
+export function routeInk(color: string) {
+  const hex = routeColor(color).slice(1), [r,g,b] = [0,2,4].map(i => parseInt(hex.slice(i,i+2),16) / 255).map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4);
+  return .2126*r + .7152*g + .0722*b > .179 ? '#111111' : '#ffffff';
+}
+export function normalizeJourneys(data: unknown, agency: string, date: string): Journey[] {
+  if (!Array.isArray(data)) return [];
+  return data.flatMap(j => {
+    if (!j || !Number.isFinite(j.total_minutes) || j.total_minutes < 0 || !Number.isFinite(j.walk_minutes) || j.walk_minutes < 0
+      || !Number.isFinite(j.transfers) || j.transfers < 0 || typeof j.route_short_name !== 'string') return [];
+    for (const stop of [j.from_stop, j.to_stop]) if (!stop || typeof stop.stop_name !== 'string' || typeof stop.stop_id !== 'string' || !Number.isFinite(stop.distance_m) || stop.distance_m < 0) return [];
+    const arrival = serviceTimestamp(date, j.arrival_time || ''), departure = serviceTimestamp(date, j.departure_time || '');
+    if (!Number.isFinite(arrival) || !Number.isFinite(departure) || arrival < departure) return [];
+    if (j.transfers > 0 && (!Array.isArray(j.legs) || j.legs.length < 2 || j.legs.some((l: Leg) => !l || typeof l.route_short_name !== 'string'))) return [];
+    return [{ ...j, agency, transfer_stop: j.transfer_stop && typeof j.transfer_stop.stop_name === 'string' ? j.transfer_stop : undefined, route_color: routeColor(j.route_color || ''), destinationTime: arrival + Math.ceil(j.to_stop.distance_m / 78) * 60000 }];
+  });
+}
+export function rankJourneys(items: Journey[], mode: 'fastest' | 'walking' = 'fastest') {
+  return [...items].sort((a,b) => mode === 'walking' ? a.walk_minutes - b.walk_minutes || a.destinationTime - b.destinationTime : a.destinationTime - b.destinationTime || a.walk_minutes - b.walk_minutes);
+}
+export function apiBase(value?: string) {
+  const url = new URL(value || 'https://mari-bus.vercel.app');
+  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && ['localhost', '127.0.0.1', '10.0.2.2'].includes(url.hostname))) throw new Error('Use an HTTPS MariBus API URL.');
+  return url.origin;
+}
+export async function apiRequest(path: string, params: Record<string,string>, signal: AbortSignal, base?: string): Promise<{data: unknown; notice?: string}> {
+  const response = await fetch(`${apiBase(base)}${path}?${new URLSearchParams(params)}`, { signal });
+  if (!response.ok) throw new Error(response.status === 429 ? 'Too many searches. Please wait a moment.' : `Transit service unavailable (${response.status}). Try again.`);
+  const body = await response.json();
+  if (body?.success !== true || !Array.isArray(body.data)) throw new Error('The transit service could not complete this search. Try again.');
+  return { data: body.data, notice: typeof body.notice === 'string' ? body.notice : undefined };
+}
+export function stopPlaces(data: unknown, agency: string): Place[] {
+  if (!Array.isArray(data)) return [];
+  return data.filter(s => s && typeof s.stop_id === 'string' && s.stop_lat !== null && s.stop_lon !== null).map(s => ({ id: `${agency}:${s.stop_id}`, name: s.stop_name, lat: Number(s.stop_lat), lng: Number(s.stop_lon), kind: agency === 'rapid-rail-kl' ? 'rail' : 'bus' })).filter(validPlace);
+}

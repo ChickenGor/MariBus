@@ -1,3 +1,4 @@
+param([switch]$Standalone)
 $ErrorActionPreference = 'Stop'
 $sourceRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
 $buildRoot = Join-Path $env:USERPROFILE ('mb-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
@@ -32,18 +33,31 @@ android {
     }
 }
 '@
+    Add-Content -LiteralPath (Join-Path $buildRoot 'android\build.gradle') -Value @'
+
+// Keep third-party native library object paths below Windows/Ninja limits too.
+subprojects { subproject ->
+    subproject.plugins.withId('com.android.library') {
+        subproject.android.defaultConfig.externalNativeBuild.cmake.arguments '-DCMAKE_OBJECT_PATH_MAX=200'
+    }
+}
+'@
     Push-Location (Join-Path $buildRoot 'android')
     try {
         # Physical Android preview. Normal release builds can include other ABIs.
-        & .\gradlew.bat :app:assembleDebug '-PreactNativeArchitectures=arm64-v8a' --no-daemon --console=plain --max-workers=2
+        $buildTask = if ($Standalone) { ':app:assembleRelease' } else { ':app:assembleDebug' }
+        & .\gradlew.bat $buildTask '-PreactNativeArchitectures=arm64-v8a' --no-daemon --console=plain --max-workers=2
         if ($LASTEXITCODE -ne 0) { throw 'Android native compilation failed.' }
     } finally { Pop-Location }
     $outputDir = Join-Path $sourceRoot 'dist'
     New-Item -ItemType Directory -Force -Path $outputDir | Out-Null
-    $apk = Join-Path $outputDir 'map-prototype-arm64.apk'
-    Copy-Item -LiteralPath (Join-Path $buildRoot 'android\app\build\outputs\apk\debug\app-debug.apk') -Destination $apk
-    Write-Host "Development APK: $apk"
-    Write-Host 'Install on an arm64 Android phone; then run npm run start:dev from mobile/.'
+    $apkName = if ($Standalone) { 'maribus-preview-arm64.apk' } else { 'map-prototype-arm64.apk' }
+    $apk = Join-Path $outputDir $apkName
+    $variant = if ($Standalone) { 'release' } else { 'debug' }
+    Copy-Item -LiteralPath (Join-Path $buildRoot "android\app\build\outputs\apk\$variant\app-$variant.apk") -Destination $apk
+    Write-Host "APK: $apk"
+    if ($Standalone) { Write-Host 'Standalone internal preview: no Metro server required. Not a store-signed release.' }
+    else { Write-Host 'Development client: run npm run start:dev from mobile/.' }
 } finally {
     Pop-Location
     Write-Host "Build cache retained at $buildRoot. It can be removed manually after testing."

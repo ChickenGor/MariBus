@@ -2,6 +2,8 @@
 
 ## Implemented locally
 
+- Native transit slice (8 Dec 2026): home screen now supports rail-first stop search, native address lookup, foreground current location, on-phone saved/recent places, backend scheduled journey results, destination ETA, sorting and summaries. Focused interaction/HTTP fixture checks and small-screen light/dark layouts passed. Live stop lookup and a noon bus journey returned data; the Puchong rail positive case returned no journeys and requires backend timetable investigation. No journey map, inter-operator routing or navigation parity yet. Standalone Android arm64 release-mode preview compiled (45.9 MB); embedded transit code and APK signature verified. Phone verification remains pending; ten-task count unchanged.
+
 - OTA preparation (8 Dec 2026): Expo Updates dependency, non-blocking native startup checks, fingerprint compatibility and isolated development/preview/production channels. No forced app reload. Unlinked local builds disable OTA; EAS preview/production require a real project ID. Expo account linkage, a new standalone native build, update delivery/offline/rollback and phone verification remain pending. This does not change the ten-task checklist count.
 
 - Animated native splash (8 Dec 2026): black/grey/lime drifting glows with centred Maribus lettering, automatic fade into the app, no action button, reduced-motion mode and a bounded startup fallback. Native splash uses a matching dark surface and wordmark. TypeScript, startup lifecycle checks, 320/390/430px design layouts and the Android debug APK passed. Phone and release-build appearance remain to verify.

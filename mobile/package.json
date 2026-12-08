@@ -15,10 +15,13 @@
     "start:dev": "expo start --dev-client",
     "test:map": "node tests/map-trial.test.cjs",
     "test:splash": "node tests/splash.test.cjs",
-    "test:updates": "node tests/updates.test.cjs"
+    "test:updates": "node tests/updates.test.cjs",
+    "test:journeys": "node tests/journeys.test.cjs && node tests/journey-screen.test.cjs",
+    "android:preview": "powershell.exe -NoProfile -File scripts/build-android.ps1 -Standalone"
   },
   "dependencies": {
     "@maplibre/maplibre-react-native": "^11.5.2",
+    "@react-native-async-storage/async-storage": "2.2.0",
     "expo": "~58.1.1",
     "expo-dev-client": "~58.0.22",
     "expo-font": "~58.0.12",

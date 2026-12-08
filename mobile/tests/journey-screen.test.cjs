@@ -1,0 +1,44 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),ts=require('typescript');
+assert.doesNotThrow(()=>new TextDecoder('utf-8',{fatal:true}).decode(fs.readFileSync('app/index.tsx')), 'native UI source must retain UTF-8 labels');
+const compile=p=>ts.transpileModule(fs.readFileSync(p,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText;
+const helper={exports:{},URL,URLSearchParams,fetch};vm.runInNewContext(compile('lib/journeys.ts'),helper);
+const hooks=[],effects=[];let cursor=0,tree,calls=[],writes=[];
+const same=(a,b)=>a&&b&&a.length===b.length&&a.every((v,i)=>v===b[i]);
+const react={
+ useState(v){const i=cursor++;hooks[i]??={value:v};return[hooks[i].value,v=>{hooks[i].value=typeof v==='function'?v(hooks[i].value):v;}];},
+ useRef(v){const i=cursor++;return hooks[i]??={current:v};},
+ useCallback(fn,deps){const i=cursor++;if(!hooks[i]||!same(hooks[i].deps,deps))hooks[i]={fn,deps};return hooks[i].fn;},
+ useEffect(fn,deps){const i=cursor++;if(!hooks[i]||!same(hooks[i].deps,deps)){const old=hooks[i];hooks[i]={deps};effects.push(()=>{old?.cleanup?.();hooks[i].cleanup=fn();});}}
+};
+const jsx=(type,props)=>({type,props});
+const ctx={exports:{},process:{env:{}},setTimeout,clearTimeout,AbortController,require(name){
+ if(name==='react')return react;if(name==='react/jsx-runtime')return{jsx,jsxs:jsx,Fragment:'Fragment'};
+ if(name==='expo-font')return{useFonts:()=>[true]};if(name==='expo-location')return{};
+ if(name==='expo-router')return{Link:'Link',useFocusEffect:fn=>react.useEffect(fn,[fn])};
+ if(name==='react-native-safe-area-context')return{SafeAreaView:'SafeAreaView'};
+ if(name==='react-native')return{Text:'Text',View:'View',Pressable:'Pressable',TextInput:'TextInput',ScrollView:'ScrollView',ActivityIndicator:'ActivityIndicator',StyleSheet:{create:s=>s},useColorScheme:()=> 'light',AppState:{addEventListener:()=>({remove(){}})}};
+ if(name==='@react-native-async-storage/async-storage')return{__esModule:true,default:{getItem:async()=>null,setItem:async(k,v)=>writes.push([k,v])}};
+ if(name==='../lib/journeys')return{...helper.exports,apiRequest:(path,params,signal)=>new Promise((resolve,reject)=>calls.push({path,params,signal,resolve,reject}))};
+ if(name==='../lib/map-trial')return{usableFix:()=>true};if(name.endsWith('.ttf'))return 1;throw Error(name);
+}};
+vm.runInNewContext(compile('app/index.tsx'),ctx);
+function render(){cursor=0;tree=ctx.exports.default();while(effects.length)effects.shift()();}
+function nodes(n){if(!n||typeof n!=='object')return[];if(Array.isArray(n))return n.flatMap(nodes);return[n,...nodes(n.props?.children)];}
+function text(n){if(typeof n==='string'||typeof n==='number')return String(n);if(Array.isArray(n))return n.map(text).join('');return n?text(n.props?.children):'';}
+function input(label,v){nodes(tree).find(n=>n.type==='TextInput'&&n.props.accessibilityLabel===label).props.onChangeText(v);render();}
+function press(label){const n=nodes(tree).find(n=>n.type==='Pressable'&&(n.props.accessibilityLabel===label||text(n)===label));assert.ok(n,`Missing ${label}`);assert.ok(!n.props.disabled);n.props.onPress();render();}
+const flush=async()=>{for(let i=0;i<8;i++)await Promise.resolve();render();},pause=ms=>new Promise(r=>setTimeout(r,ms));
+const place=(name,id)=>({stop_id:id,stop_name:name,stop_lat:id==='SP24'?3.05:3.03,stop_lon:101.61});
+async function select(label,name,id){input(label,name);await pause(380);render();const requests=calls.splice(0);assert.equal(requests.length,2);requests.forEach((r,i)=>r.resolve({data:i===0?[place(name,id)]:[]}));await flush();press(`Use ${name} as ${label==='Starting point'?'starting point':'destination'}`);}
+(async()=>{
+ render();await flush();await select('Starting point','Pusat Bandar Puchong','SP25');await select('Destination','IOI Puchong Jaya','SP24');
+
+ press('Find transit routes →');const first=calls.splice(0);assert.equal(first.length,2);
+ input('Destination','Cheras');first.forEach(r=>r.resolve({data:[]}));await flush();
+ assert.ok(!text(tree).includes('Transit options'),'cancelled response cannot reopen results');assert.ok(first.every(r=>r.signal.aborted));
+ await pause(380);render();calls.splice(0).forEach((r,i)=>r.resolve({data:i===0?[{...place('Cheras','SP10'),stop_lat:3.1}]:[]}));await flush();press('Use Cheras as destination');
+ press('Find transit routes →');const second=calls.splice(0),stop={stop_id:'SP25',stop_name:'Pusat Bandar Puchong',distance_m:78};
+ second[0].resolve({data:[{route_short_name:'SPL',route_color:'76232F',departure_time:'18:00',arrival_time:'18:20',total_minutes:30,walk_minutes:2,transfers:0,from_stop:stop,to_stop:{...stop,stop_name:'Cheras'}}]});second[1].reject(Error('offline'));await flush();
+ assert.ok(text(tree).includes('Some services could not be checked'));assert.ok(text(tree).includes('Arrive ≈ 6:21 pm'));press('Journey summary');assert.ok(text(tree).includes('Get off at Cheras'));assert.ok(writes.length>0);
+ console.log('Screen checks passed: stop selection, persistence, partial results, destination ETA, summary and late-response cancellation');
+})().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>{for(const h of hooks)h?.cleanup?.();});

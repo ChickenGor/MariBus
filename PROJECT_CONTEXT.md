@@ -13,7 +13,7 @@ MariBus is a web-first Malaysian public transport planner. Current rider testing
 | `gtfs_agencies/`, `gtfs_static.db` | Transit feed inputs and the static timetable database |
 | `otp/` | OpenTripPlanner integration resources |
 | `android/`, `www/`, `capacitor.config.json` | Capacitor Android wrapper and web assets |
-| `mobile/` | Separate Expo native starter; experimental MapLibre OSM screen, foreground GPS and bundled Puchong trial geometry. See `mobile/MAP_PROTOTYPE.md`; not a production cutover. |
+| `mobile/` | Expo native migration: journey search, local saved/recent places and scheduled bus/rail results; separate experimental MapLibre OSM/GPS screen. See `mobile/README.md` for coverage gaps. See `mobile/MAP_PROTOTYPE.md`; not a production cutover. |
 | `tests/` | Transit, journey regression, and browser smoke checks |
 | `.github/workflows/` | Python API CI, production smoke checks, and scheduled GTFS refresh |
 
