@@ -26,6 +26,7 @@ from flask_cors import CORS
 from google.protobuf.json_format import MessageToDict
 from google.transit import gtfs_realtime_pb2
 from transit_frequency import instances as frequency_instances, journey_timing
+from pedestrian_routing import point as walking_point, walking_route
 
 
 app = Flask(__name__)
@@ -1278,6 +1279,21 @@ def get_route(route_id):
             "shape": rows_to_dicts(shape), "geometry_source": geometry_source,
         },
     })
+
+
+@app.get('/api/walking-route')
+@rate_limited(30, 60, 'walking-route')
+def get_walking_route():
+    try:
+        origin = walking_point(request.args.get('from_lon'), request.args.get('from_lat'))
+        destination = walking_point(request.args.get('to_lon'), request.args.get('to_lat'))
+        return jsonify(success=True, data=walking_route(origin, destination))
+    except (ValueError, TypeError):
+        return jsonify(success=False, error='Valid walking coordinates within 10 km are required.'), 400
+    except RuntimeError as error:
+        return jsonify(success=False, error=str(error)), 503
+    except ConnectionError as error:
+        return jsonify(success=False, error=str(error)), 502
 
 
 @app.post("/api/directions")

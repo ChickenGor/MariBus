@@ -19,8 +19,9 @@ export function JourneyMap({ journey, from, to, onClose }: JourneyMapProps) {
     let current=true;const controller=new AbortController();
     setLoading(true);setError('');setData(null);
     const timeout=setTimeout(()=>controller.abort(),25000);
-    void loadSelectedMap(journey,from,to,controller.signal,process.env.EXPO_PUBLIC_API_URL).then(value=>{if(current)setData(value);}).catch(reason=>{
+    void loadSelectedMap(journey,from,to,controller.signal,process.env.EXPO_PUBLIC_API_URL,value=>{if(current)setData(value);}).then(value=>{if(current)setData(value);}).catch(reason=>{
       if(current)setError(controller.signal.aborted?'Route details timed out. Please retry.':reason instanceof Error?reason.message:'Could not load this journey.');
+      if(current)setData(prior=>prior?{...prior,walks:prior.walks.map(w=>w.status==='loading'?{...w,status:'unavailable'}:w)}:prior);
       controller.abort();
     }).finally(()=>{clearTimeout(timeout);if(current)setLoading(false);});
     return()=>{current=false;clearTimeout(timeout);controller.abort();};
@@ -48,6 +49,7 @@ export function JourneyMap({ journey, from, to, onClose }: JourneyMapProps) {
           <Layer id="journey-ride-line" type="line" filter={['all',['==',['get','kind'],'ride'],['!=',['get','schematic'],true]]} layout={{'line-cap':'round','line-join':'round'}} paint={{'line-color':['get','color'],'line-width':7}} />
           <Layer id="journey-schematic-line" type="line" filter={['all',['==',['get','kind'],'ride'],['==',['get','schematic'],true]]} paint={{'line-color':['get','color'],'line-width':5,'line-dasharray':[2,2]}} />
           <Layer id="journey-connection" type="line" filter={['==',['get','kind'],'connection']} paint={{'line-color':'#6B7280','line-width':3,'line-dasharray':[1,2]}} />
+          <Layer id="journey-walking-line" type="line" filter={['==',['get','kind'],'walk']} layout={{'line-cap':'round','line-join':'round'}} paint={{'line-color':['get','color'],'line-width':4,'line-dasharray':[2,1]}} />
           <Layer id="journey-stations" type="circle" filter={['==',['get','kind'],'station']} paint={{'circle-radius':['case',['==',['get','role'],'stop'],4,7],'circle-color':'#FFFFFF','circle-stroke-color':['get','color'],'circle-stroke-width':3}} />
           <Layer id="journey-station-labels" type="symbol" filter={['==',['get','role'],'stop']} minzoom={12} layout={{'text-field':['get','label'],'text-font':['Noto Sans Regular'],'text-size':11,'text-offset':[1,0],'text-anchor':'left','text-max-width':14}} paint={{'text-color':'#172017','text-halo-color':'#FFFFFF','text-halo-width':2}} />
           <Layer id="journey-boarding-labels" type="symbol" filter={['all',['==',['get','kind'],'station'],['!=',['get','role'],'stop']]} layout={{'text-field':['get','label'],'text-font':['Noto Sans Regular'],'text-size':12,'text-offset':[1,0],'text-anchor':'left','text-max-width':17}} paint={{'text-color':'#172017','text-halo-color':'#FFFFFF','text-halo-width':2}} />
@@ -67,7 +69,8 @@ export function JourneyMap({ journey, from, to, onClose }: JourneyMapProps) {
         <Text style={[text,styles.small]}>{index?'Change at':'Board'} {leg.stops[0].name}</Text>
         <Text style={[text,styles.small]}>{index===data.legs.length-1?'Get off at':'Transfer at'} {leg.stops.at(-1)!.name}</Text>
       </View>)}
-      {!!data?.connections&&<Text style={[text,styles.small]}>Walking links are approximate endpoint connections, not verified walking directions.</Text>}
+      {data?.walks?.map(walk=><View key={walk.role} style={{gap:4}}><Text style={[text,styles.small]}>{walk.role}: {walk.status==='loading'?'checking pedestrian paths…':walk.status==='unavailable'?'pedestrian route unavailable · grey link is approximate':`${Math.ceil(walk.seconds!/60)} min · ${Math.round(walk.metres!)} m · OSM${walk.community?' + saved paths':''}`}</Text>{walk.community&&<Text style={[text,styles.small]}>Amber: published community paths · not field-verified. Snapshot {walk.snapshot}.</Text>}{walk.gaps&&<Text style={[text,styles.small]}>Grey endpoint gaps need an access check.</Text>}</View>)}
+      {!!data?.connections&&<Text style={[text,styles.small]}>Planner times above still use approximate walks. Walking previews do not confirm boarding feasibility or step-free access.</Text>}
       <Text style={[text,styles.small]}>Route preview · navigation has not started</Text>
       <View style={styles.row}><Pressable accessibilityRole="link" onPress={()=>{void Linking.openURL('https://www.openstreetmap.org/copyright').catch(()=>{});}}><Text style={[text,styles.credit]}>© OpenStreetMap contributors</Text></Pressable><Pressable accessibilityRole="link" onPress={()=>{void Linking.openURL('https://openfreemap.org/').catch(()=>{});}}><Text style={[text,styles.credit]}>OpenFreeMap</Text></Pressable></View>
     </ScrollView>

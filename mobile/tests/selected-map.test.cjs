@@ -19,8 +19,19 @@ const loop=m.trimRoute(synthetic,'C','D',leg);assert.equal(loop.schematic,false)
 const getStop=id=>{const s=fixture.data.stops.find(s=>s.stop_id===id);return {stop_id:id,stop_name:s.stop_name,distance_m:0};};
 const place=id=>{const s=fixture.data.stops.find(s=>s.stop_id===id);return {id,name:s.stop_name,lng:s.stop_lon,lat:s.stop_lat,kind:'rail'};};
 const journey={...leg,agency:'rapid-rail-kl',total_minutes:4,walk_minutes:0,transfers:0,from_stop:getStop('SP25'),to_stop:getStop('SP24'),destinationTime:0};
-const calls=[];
-const server=http.createServer((req,res)=>{calls.push(req.url);res.setHeader('content-type','application/json');res.end(JSON.stringify(fixture));});
+const calls=[];let walkingMode='unavailable';
+const server=http.createServer((req,res)=>{calls.push(req.url);res.setHeader('content-type','application/json');
+ if(req.url.startsWith('/api/walking-route')){
+  if(walkingMode==='unavailable'){res.statusCode=503;res.end(JSON.stringify({success:false,error:'Not configured'}));return;}
+  const p=new URL(req.url,'http://localhost').searchParams;
+  const a=[Number(p.get('from_lon')),Number(p.get('from_lat'))],b=[Number(p.get('to_lon')),Number(p.get('to_lat'))],mid=[(a[0]+b[0])/2,(a[1]+b[1])/2+.0002];
+  const segments=walkingMode==='community'?[{kind:'osm',coordinates:[a,mid]},{kind:'community',coordinates:[mid,b]}]:[{kind:'osm',coordinates:[a,mid,b]}];
+  if(walkingMode==='disconnected')segments[0].coordinates[0]=[0,0];
+  const body={success:true,data:{segments,distance_m:1000,duration_seconds:800,source:walkingMode==='community'?'osm+community':'osm',snapshot_date:'2026-12-03'}};
+  if(walkingMode==='slow'){setTimeout(()=>res.end(JSON.stringify(body)),100);return;}
+  res.end(JSON.stringify(body));return;
+ }
+ res.end(JSON.stringify(fixture));});
 (async()=>{
  await new Promise(r=>server.listen(0,'127.0.0.1',r));const base=`http://127.0.0.1:${server.address().port}`;
  try{
@@ -32,12 +43,25 @@ const server=http.createServer((req,res)=>{calls.push(req.url);res.setHeader('co
   assert.ok(map.collection.features.some(f=>f.properties.role==='board'));assert.ok(map.collection.features.some(f=>f.properties.role==='alight'));
   const walk=await m.loadSelectedMap(journey,{...place('SP25'),lng:101.62},place('SP24'),signal,base);
   assert.equal(walk.connections,1);assert.equal(walk.collection.features.find(f=>f.properties.kind==='connection').geometry.coordinates.length,2,'connections are not fabricated road paths');
+  assert.equal(walk.walks[0].status,'unavailable','older/unconfigured backend preserves the map');
+  walkingMode='community';let early;
+  const routed=await m.loadSelectedMap(journey,{...place('SP25'),lng:101.62},place('SP24'),signal,base,data=>{early=data;});
+  assert.equal(early.walks[0].status,'loading','transit preview is delivered before pedestrian response');
+  assert.equal(routed.walks[0].status,'routed');assert.equal(routed.walks[0].community,true);
+  assert.equal(routed.walks[0].seconds,800);assert.equal(routed.collection.features.filter(f=>f.properties.kind==='walk').length,2);
+  assert.equal(routed.collection.features.filter(f=>f.properties.kind==='connection').length,0);
+  walkingMode='disconnected';
+  const invalid=await m.loadSelectedMap(journey,{...place('SP25'),lng:101.62},place('SP24'),signal,base);
+  assert.equal(invalid.walks[0].status,'unavailable','disconnected geometry never becomes directions');
+  walkingMode='slow';const pendingController=new AbortController();
+  await assert.rejects(m.loadSelectedMap(journey,{...place('SP25'),lng:101.62},place('SP24'),pendingController.signal,base,()=>{setTimeout(()=>pendingController.abort(),10);}),/abort/i);
+  walkingMode='unavailable';
   const transfer={...journey,transfers:1,legs:[leg,leg],to_stop:getStop('SP21'),transfer_stop:{stop_name:'Change',from_stop:getStop('SP24'),to_stop:getStop('SP22')}};
   const two=await m.loadSelectedMap(transfer,place('SP25'),place('SP21'),signal,base);
   assert.equal(two.legs.length,2);assert.equal(two.connections,1,'different transfer boarding stop is connected explicitly');
   assert.equal(two.collection.features.filter(f=>f.properties.kind==='ride').length,2);
   const c=new AbortController();c.abort();await assert.rejects(m.loadSelectedMap(journey,place('SP25'),place('SP24'),c.signal,base),/abort/i);
   assert.ok(map.bounds[0][0]<=map.bounds[1][0]&&map.bounds[0][1]<=map.bounds[1][1]);
-  console.log('Selected map checks passed: actual GTFS trimming, direction, loop order, schematic fallback, transfers, approximate links, real HTTP and abort');
+  console.log('Selected map checks passed: GTFS trimming/direction/loops, progressive pedestrian requests, published paths, disconnected response fallback, transfers, real HTTP and abort during walking');
  }finally{server.closeAllConnections();await new Promise(r=>server.close(r));}
 })().catch(e=>{console.error(e);process.exitCode=1;});

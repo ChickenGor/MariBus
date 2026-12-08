@@ -1,0 +1,460 @@
+{
+  "snapshot_date": "2026-12-03",
+  "notice": "Published community contributions, not field-verified. Station alignment copied from existing web implementation.",
+  "paths": [
+    {
+      "id": "walking-path-mwxgtoux",
+      "name": "Unnamed walking path",
+      "status": "published",
+      "pathType": "covered_walkway",
+      "points": [
+        {
+          "lat": 3.075867,
+          "lng": 101.586038
+        },
+        {
+          "lat": 3.075871,
+          "lng": 101.586233
+        },
+        {
+          "lat": 3.07605,
+          "lng": 101.58624
+        },
+        {
+          "lat": 3.076061,
+          "lng": 101.586317
+        },
+        {
+          "lat": 3.076416,
+          "lng": 101.586291
+        },
+        {
+          "lat": 3.076421,
+          "lng": 101.586385
+        }
+      ]
+    },
+    {
+      "id": "walking-path-mwxh1mrh",
+      "name": "Unnamed walking path",
+      "status": "published",
+      "pathType": "stairs",
+      "points": [
+        {
+          "lat": 3.032461,
+          "lng": 101.616789
+        },
+        {
+          "lat": 3.032465,
+          "lng": 101.616836
+        }
+      ]
+    },
+    {
+      "id": "walking-path-mwxh21g5",
+      "name": "Unnamed walking path",
+      "status": "published",
+      "pathType": "pedestrian_bridge",
+      "points": [
+        {
+          "lat": 3.032465,
+          "lng": 101.616836,
+          "junctionPathId": "walking-path-mwxh1mrh"
+        },
+        {
+          "lat": 3.032993,
+          "lng": 101.616852
+        }
+      ]
+    },
+    {
+      "id": "walking-path-mwxh2pxr",
+      "name": "Unnamed walking path",
+      "status": "published",
+      "pathType": "stairs",
+      "points": [
+        {
+          "lat": 3.032993,
+          "lng": 101.616852,
+          "junctionPathId": "walking-path-mwxh21g5"
+        },
+        {
+          "lat": 3.032993,
+          "lng": 101.616852,
+          "junctionPathId": "walking-path-mwxh21g5"
+        },
+        {
+          "lat": 3.032961,
+          "lng": 101.616935
+        }
+      ]
+    },
+    {
+      "id": "walking-path-mwxh32qx",
+      "name": "Unnamed walking path",
+      "status": "published",
+      "pathType": "stairs",
+      "points": [
+        {
+          "lat": 3.032686,
+          "lng": 101.616843,
+          "junctionPathId": "walking-path-mwxh21g5"
+        },
+        {
+          "lat": 3.032672,
+          "lng": 101.616938
+        }
+      ]
+    },
+    {
+      "id": "walking-path-mwxh3pdp",
+      "name": "Unnamed walking path",
+      "status": "published",
+      "pathType": "footpath",
+      "points": [
+        {
+          "lat": 3.032672,
+          "lng": 101.616938,
+          "junctionPathId": "walking-path-mwxh32qx"
+        },
+        {
+          "lat": 3.032672,
+          "lng": 101.616938,
+          "junctionPathId": "walking-path-mwxh32qx"
+        }
+      ]
+    },
+    {
+      "id": "walking-path-mwxh4jg6",
+      "name": "Unnamed walking path",
+      "status": "published",
+      "pathType": "footpath",
+      "points": [
+        {
+          "lat": 3.032672,
+          "lng": 101.616937,
+          "junctionPathId": "walking-path-mwxh32qx"
+        },
+        {
+          "lat": 3.032672,
+          "lng": 101.616938,
+          "junctionPathId": "walking-path-mwxh32qx"
+        },
+        {
+          "lat": 3.032672,
+          "lng": 101.616938,
+          "junctionPathId": "walking-path-mwxh32qx"
+        },
+        {
+          "lat": 3.032672,
+          "lng": 101.617045
+        },
+        {
+          "lat": 3.032668,
+          "lng": 101.6171
+        },
+        {
+          "lat": 3.032667,
+          "lng": 101.617171
+        },
+        {
+          "lat": 3.032632,
+          "lng": 101.617221
+        },
+        {
+          "lat": 3.032579,
+          "lng": 101.617221
+        },
+        {
+          "lat": 3.032487,
+          "lng": 101.617222
+        }
+      ]
+    },
+    {
+      "id": "walking-path-mwxh6j1i",
+      "name": "Unnamed walking path",
+      "status": "published",
+      "pathType": "covered_walkway",
+      "points": [
+        {
+          "lat": 3.032961,
+          "lng": 101.616935,
+          "junctionPathId": "walking-path-mwxh2pxr"
+        },
+        {
+          "lat": 3.032942,
+          "lng": 101.617017
+        },
+        {
+          "lat": 3.03294,
+          "lng": 101.617109
+        },
+        {
+          "lat": 3.032938,
+          "lng": 101.61727
+        },
+        {
+          "lat": 3.032935,
+          "lng": 101.617334
+        },
+        {
+          "lat": 3.033033,
+          "lng": 101.617331
+        },
+        {
+          "lat": 3.03304,
+          "lng": 101.617059
+        },
+        {
+          "lat": 3.033048,
+          "lng": 101.616987
+        },
+        {
+          "lat": 3.033092,
+          "lng": 101.616912
+        },
+        {
+          "lat": 3.033155,
+          "lng": 101.616868
+        },
+        {
+          "lat": 3.033222,
+          "lng": 101.61685
+        },
+        {
+          "lat": 3.033291,
+          "lng": 101.616854
+        },
+        {
+          "lat": 3.033389,
+          "lng": 101.616873
+        },
+        {
+          "lat": 3.033375,
+          "lng": 101.616941
+        },
+        {
+          "lat": 3.033441,
+          "lng": 101.616954
+        },
+        {
+          "lat": 3.03347,
+          "lng": 101.616842
+        }
+      ]
+    },
+    {
+      "id": "walking-path-mwxh6uk9",
+      "name": "Unnamed walking path",
+      "status": "published",
+      "pathType": "escalator",
+      "points": [
+        {
+          "lat": 3.03347,
+          "lng": 101.616843,
+          "junctionPathId": "walking-path-mwxh6j1i"
+        },
+        {
+          "lat": 3.033655,
+          "lng": 101.616883
+        }
+      ]
+    },
+    {
+      "id": "walking-path-mwxh75bq",
+      "name": "Unnamed walking path",
+      "status": "published",
+      "pathType": "stairs",
+      "points": [
+        {
+          "lat": 3.033439,
+          "lng": 101.616954,
+          "junctionPathId": "walking-path-mwxh6j1i"
+        },
+        {
+          "lat": 3.033635,
+          "lng": 101.616997
+        }
+      ]
+    },
+    {
+      "id": "walking-path-mwxh8n4d",
+      "name": "Unnamed walking path",
+      "status": "published",
+      "pathType": "pedestrian_bridge",
+      "points": [
+        {
+          "lat": 3.033635,
+          "lng": 101.616997,
+          "junctionPathId": "walking-path-mwxh75bq"
+        },
+        {
+          "lat": 3.033655,
+          "lng": 101.616883,
+          "junctionPathId": "walking-path-mwxh6uk9"
+        },
+        {
+          "lat": 3.033655,
+          "lng": 101.616883,
+          "junctionPathId": "walking-path-mwxh6uk9"
+        },
+        {
+          "lat": 3.033655,
+          "lng": 101.616883,
+          "junctionPathId": "walking-path-mwxh6uk9"
+        },
+        {
+          "lat": 3.033655,
+          "lng": 101.616883,
+          "junctionPathId": "walking-path-mwxh6uk9"
+        },
+        {
+          "lat": 3.033769,
+          "lng": 101.616864
+        },
+        {
+          "lat": 3.033932,
+          "lng": 101.616433
+        },
+        {
+          "lat": 3.033874,
+          "lng": 101.616408
+        },
+        {
+          "lat": 3.03386,
+          "lng": 101.616437
+        },
+        {
+          "lat": 3.033661,
+          "lng": 101.616341
+        },
+        {
+          "lat": 3.033721,
+          "lng": 101.616137
+        }
+      ]
+    },
+    {
+      "id": "walking-path-mwxh93fs",
+      "name": "Unnamed walking path",
+      "status": "published",
+      "pathType": "covered_walkway",
+      "points": [
+        {
+          "lat": 3.033721,
+          "lng": 101.616137,
+          "junctionPathId": "walking-path-mwxh8n4d"
+        },
+        {
+          "lat": 3.033776,
+          "lng": 101.616075
+        },
+        {
+          "lat": 3.033948,
+          "lng": 101.615627
+        },
+        {
+          "lat": 3.034139,
+          "lng": 101.615564
+        },
+        {
+          "lat": 3.034209,
+          "lng": 101.61559
+        }
+      ]
+    },
+    {
+      "id": "walking-path-mwxh9l3b",
+      "name": "Unnamed walking path",
+      "status": "published",
+      "pathType": "stairs",
+      "points": [
+        {
+          "lat": 3.033863,
+          "lng": 101.615848,
+          "junctionPathId": "walking-path-mwxh93fs"
+        },
+        {
+          "lat": 3.033977,
+          "lng": 101.615885
+        }
+      ]
+    },
+    {
+      "id": "walking-path-mwxhbfvi",
+      "name": "Unnamed walking path",
+      "status": "published",
+      "pathType": "covered_walkway",
+      "points": [
+        {
+          "lat": 3.033782,
+          "lng": 101.616058,
+          "junctionPathId": "walking-path-mwxh93fs"
+        },
+        {
+          "lat": 3.033783,
+          "lng": 101.616057,
+          "junctionPathId": "walking-path-mwxh93fs"
+        },
+        {
+          "lat": 3.033658,
+          "lng": 101.615998
+        }
+      ]
+    },
+    {
+      "id": "walking-path-mx5lhgc5",
+      "name": "Unnamed walking path",
+      "status": "published",
+      "pathType": "footpath",
+      "points": [
+        {
+          "lat": 3.054714,
+          "lng": 101.656386
+        },
+        {
+          "lat": 3.054858,
+          "lng": 101.656826
+        },
+        {
+          "lat": 3.054533,
+          "lng": 101.656976
+        },
+        {
+          "lat": 3.054696,
+          "lng": 101.657335
+        },
+        {
+          "lat": 3.054772,
+          "lng": 101.6573
+        },
+        {
+          "lat": 3.054342,
+          "lng": 101.65628
+        },
+        {
+          "lat": 3.054216,
+          "lng": 101.656072
+        }
+      ]
+    },
+    {
+      "id": "alam-sutera-transit-pin-access",
+      "name": "Alam Sutera station pin alignment",
+      "pathType": "station",
+      "status": "published",
+      "points": [
+        {
+          "lat": 3.05458,
+          "lng": 101.65648
+        },
+        {
+          "lat": 3.054714,
+          "lng": 101.656386,
+          "junctionPathId": "walking-path-mx5lhgc5"
+        }
+      ]
+    }
+  ]
+}

@@ -9,10 +9,10 @@ Rapid Rail and Klang Valley buses. Rail suggestions appear first. Results show
 scheduled boarding/alighting, route colours, walking estimates and destination
 ETA, with earliest-arrival/less-walking sorting and expandable summaries.
 
-This is the first transit migration slice, not full web-app parity. It does not
-yet draw a selected journey, provide navigation, combine rail and bus operators,
-use the web app's Google comparisons/curated walking network, sync accounts or
-supply live arrival times. Saved items here are separate from web saved items.
+This is a transit migration slice, not full web-app parity. It includes a selected
+journey map and optional pedestrian previews, but does not yet provide navigation,
+combine rail and bus operators, use Google comparisons, sync accounts or supply
+live arrival times. Saved items here are separate from web saved items.
 The MapLibre trial remains at `/map-prototype` for development; it is not the
 selected-journey map. See [map trial instructions](MAP_PROTOTYPE.md).
 
@@ -69,7 +69,7 @@ For the optional original Google comparison screen, enable **Maps SDK for Androi
 
 The project is configured for iPhone and iPad. Building or publishing iOS requires an Apple Developer account and either a Mac with Xcode or an Expo Application Services (EAS) build account.
 
-The optional Google comparison screen can display Rapid KL buses. Next migration steps are a selected-journey map, full trip details, navigation, inter-operator routing, account sync and notifications.
+The optional Google comparison screen can display Rapid KL buses. Next migration steps are full trip details, navigation, inter-operator routing, account sync and notifications.
 
 ## Keyboard search layout
 
@@ -98,10 +98,11 @@ then clips to the chosen boarding/alighting section. Transfers retain separate
 legs and route colours. Board/Get off/Change markers, station names, the service
 terminus and an Overview control accompany the route. Closing returns to the
 same results and sort order. Requests/timers are cancelled on close; loading
-errors have retry and back actions. No backend changes are required for this UI.
+errors have retry and back actions. Transit geometry uses the existing backend;
+the optional pedestrian preview requires the new walking endpoint below.
 
-Grey dashed walking links show endpoint connections only. They are not verified
-pedestrian paths or directions. If the transit shape is missing or cannot align
+Grey dashed walking links show approximate endpoint connections when pedestrian
+routing is unavailable. They are not verified directions. If the transit shape is missing or cannot align
 with ordered stops, the line is explicitly labelled schematic and drawn dashed.
 No location watch, live train marker, turn guidance or navigation start is
 introduced. The OSM trial remains separate and is not used as journey geometry.
@@ -130,3 +131,42 @@ sources match this checkout and its signature verifies against the retained
 preview build key. Earlier APK files were no longer present for direct artifact
 certificate comparison. Native renderer/gesture/label behaviour still needs a
 phone check; the design preview is only a geometry/layout simulation.
+
+## Pedestrian preview
+
+The map shows transit geometry first while checking access/transfer/egress walks
+through `/api/walking-route`. Blue dashed paths are OSM pedestrian routes; amber
+paths are published community contributions, explicitly not field-verified.
+Small grey snaps remain unconfirmed access gaps. Missing/old/unconfigured
+backends preserve approximate links and explain that walking is unavailable.
+Closing aborts requests; malformed or disconnected walking geometry is rejected.
+
+Walking distance/duration is shown separately. Planner duration, destination ETA,
+departure selection and ranking still use the existing walking estimates; this
+does not establish that a selected departure can be reached. Navigation and
+step-free access remain outside this preview.
+
+Deploy the updated backend and configure a pedestrian-profile `WALKING_OSRM_URL`.
+The server includes a small public-geometry snapshot of contributed paths; it
+does not yet subscribe to new Firebase edits. Hosting, refresh details and API
+contract are in [pedestrian routing](../docs/pedestrian-routing.md).
+
+Checks: `python -m unittest discover -s tests -p test_pedestrian_routing.py -q`
+from the repository root; `npm run test:selected-map` in `mobile/`;
+`node scripts/preview-selected-map.cjs --walking` for six design layouts;
+`powershell.exe -NoProfile -File scripts/check-walking-route.ps1 -BaseUrl <backend>`
+for saved Postman assertions. The local Postman run used a real HTTP fixture
+provider and passed three assertions; it did not exercise the hosted backend.
+
+The saved Puchong bridge network and Alam Sutera station-pin/footpath connection
+pass deterministic graph/HTTP fixture checks. Their full door-to-door field
+cases remain unverified. A single read-only public OSRM foot check returned
+approximately 490 m / 394 seconds between the Puchong snapshot endpoints,
+including small unconfirmed snap gaps; no public demo router is enabled in app
+defaults. Android/iOS phone rendering and walking feasibility still need testing.
+
+New standalone artifact: `dist/maribus-pedestrian-preview-arm64.apk` (45.9 MB).
+The release-mode arm64 build passed, embedded map sources match this checkout,
+and APK signature verification matches the previous journey-map preview. This
+does not deploy the backend or enable a router. Until those are configured,
+the phone shows the labelled approximate walking fallback.
