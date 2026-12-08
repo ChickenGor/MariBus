@@ -223,3 +223,5 @@ Latest standalone APK: `dist/maribus-google-places-arm64.apk` (46.1 MB).
 Android release compilation, embedded source matching, native WebView inclusion
 and matching signing passed. The owner reports Google Cloud UI Kit is enabled;
 the new hosted picker page still needs pushing/deployment and a live phone test.
+
+Native hybrid routing: see `../docs/native-hybrid-routing.md`. Google Transit options use Google Maps; MariBus timetable options keep MapLibre. Run `npm run test:hybrid` for the provider normalization and SJ02 boarding checks.

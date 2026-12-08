@@ -1,7 +1,7 @@
 export type Place = { id: string; name: string; lat: number; lng: number; kind: 'rail' | 'bus' | 'place' | 'location'; source?:'google-ui-kit'; expiresAt?:number };
 export type Stop = { stop_id: string; stop_name: string; distance_m: number };
 export type Leg = { route_id?: string; trip_id?: string; direction_id?: number; timing_source?: string; headway_seconds?: number; route_short_name: string; route_color: string; departure_time: string; arrival_time: string };
-export type Journey = Leg & { agency: string; total_minutes: number; walk_minutes: number; transfers: number; from_stop: Stop; to_stop: Stop; legs?: Leg[]; transfer_stop?: { stop_name: string; stop_id?: string; board_stop_id?: string; from_stop?: Stop; to_stop?: Stop }; destinationTime: number };
+export type Journey = Leg & { provider?: 'google'; googleRoute?: import('./google-transit').GoogleRoute; agency: string; total_minutes: number; walk_minutes: number; transfers: number; from_stop: Stop; to_stop: Stop; legs?: Leg[]; transfer_stop?: { stop_name: string; stop_id?: string; board_stop_id?: string; from_stop?: Stop; to_stop?: Stop }; destinationTime: number };
 export const AGENCIES = ['rapid-rail-kl', 'rapid-bus-kl'];
 // A landmark is a search alias, never a replacement for the station's identity.
 export function stopSearchQuery(query: string, agency: string): string {

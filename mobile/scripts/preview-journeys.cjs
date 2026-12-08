@@ -17,6 +17,8 @@ const ctx={exports:{},process:{env:{}},require(n){
  if(n==='expo-font')return{useFonts:()=>[true]};if(n==='expo-location')return{};
  if(n==='expo-router')return{useFocusEffect:()=>{},Link:({children})=>React.createElement('a',{href:'#'},children)};
  if(n==='react-native-safe-area-context')return{SafeAreaView:View};
+ if(n==='../lib/google-transit')return{googleJourneys:async()=>({journeys:[]})};
+ if(n==='../components/GoogleJourneyMap')return{GoogleJourneyMap:'GoogleJourneyMap'};
  if(n==='../components/JourneyMap')return{JourneyMap:()=>null};
  if(n==='../components/GooglePlacePicker')return{GooglePlacePicker:()=>null};
  if(n==='react-native')return{Modal:View,KeyboardAvoidingView:View,Platform:{OS:'android'},Keyboard:{},Text,View,Pressable:Button,TextInput:Input,ScrollView:Scroll,ActivityIndicator:()=>React.createElement('span',{},'Loading…'),StyleSheet:{create:s=>s},useColorScheme:()=>dark?'dark':'light'};

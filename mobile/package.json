@@ -19,6 +19,7 @@
     "test:journeys": "node tests/journeys.test.cjs && node tests/journey-screen.test.cjs",
     "android:preview": "powershell.exe -NoProfile -File scripts/build-android.ps1 -Standalone",
     "test:selected-map": "node tests/selected-map.test.cjs && node tests/journey-map-screen.test.cjs",
+    "test:hybrid": "node tests/google-transit.test.cjs && node tests/google-journey-map.test.cjs",
     "test:google-places": "node tests/google-place-picker.test.cjs && node tests/google-place-picker-screen.test.cjs"
   },
   "dependencies": {

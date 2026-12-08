@@ -1,0 +1,3 @@
+pm.test('Directions responds successfully',()=>pm.response.to.have.status(200));
+pm.test('Transit result envelope is valid',()=>{const b=pm.response.json();pm.expect(b.success).to.eql(true);pm.expect(b.data).to.be.an('array');});
+pm.test('Returned transit steps include boarding times and geometry',()=>{for(const r of pm.response.json().data||[])for(const l of r.legs||[])for(const s of l.steps||[])if(s.travelMode==='TRANSIT'){pm.expect(s.transitDetails.stopDetails.departureTime).to.be.a('string');pm.expect(s.polyline.encodedPolyline).to.be.a('string');pm.expect(s.staticDuration).to.be.a('string');}});

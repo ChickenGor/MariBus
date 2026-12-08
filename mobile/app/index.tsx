@@ -6,6 +6,8 @@ import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'rea
 import { ActivityIndicator, AppState, Keyboard, KeyboardAvoidingView, Platform, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, useColorScheme, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AGENCIES, journeyTimingLabel, stopSearchQuery, apiRequest, displayTime, malaysiaClock, normalizeJourneys, rankJourneys, remember, restorePlaces, routeColor, routeInk, serviceTimestamp, stopPlaces, type Journey, type Place } from '../lib/journeys';
+import { googleJourneys } from '../lib/google-transit';
+import { GoogleJourneyMap } from '../components/GoogleJourneyMap';
 import { JourneyMap } from '../components/JourneyMap';
 import { GooglePlacePicker } from '../components/GooglePlacePicker';
 import type { GooglePickerRequest } from '../lib/google-place-picker';
@@ -142,16 +144,16 @@ export default function JourneySearch() {
     finishTyping();
     if (Math.abs(from.lat-to.lat) + Math.abs(from.lng-to.lng) < .0001) { setMessage('Choose different starting and destination points.'); return; }
     cancel(); const ticket = ++generation.current, controller = new AbortController(); requests.current.add(controller);
-    const timing = malaysiaClock(); setSearchDate(timing.date); setBusy(true); setResults(null); setMessage(''); setSelected(null);
+    const searchAt = Date.now(); const timing = malaysiaClock(searchAt); setSearchDate(timing.date); setBusy(true); setResults(null); setMessage(''); setSelected(null);
     const timeout = setTimeout(() => controller.abort(), 25000);
     try {
-      const rows = await Promise.allSettled(AGENCIES.map(agency => apiRequest('/api/journeys/nearby', { agency, from_lat: String(from.lat), from_lng: String(from.lng), to_lat: String(to.lat), to_lng: String(to.lng), date: timing.date, departure_time: timing.time, time_mode: 'depart_at', limit: '8' }, controller.signal, base).then(r => ({ journeys: normalizeJourneys(r.data, agency, timing.date), notice: r.notice }))));
+      const rows = await Promise.allSettled([...AGENCIES.map(agency => apiRequest('/api/journeys/nearby', { agency, from_lat: String(from.lat), from_lng: String(from.lng), to_lat: String(to.lat), to_lng: String(to.lng), date: timing.date, departure_time: timing.time, time_mode: 'depart_at', limit: '8' }, controller.signal, base).then(r => ({ journeys: normalizeJourneys(r.data, agency, timing.date), notice: r.notice }))), googleJourneys(from,to,timing.date,searchAt,controller.signal,base)]);
       if (!alive.current || ticket !== generation.current) return;
       const options = rows.flatMap(r => r.status === 'fulfilled' ? r.value.journeys : []);
       const failures = rows.filter(r => r.status === 'rejected').length;
       if (failures === rows.length) throw new Error(controller.signal.aborted ? 'The search timed out. Please retry.' : 'Could not reach the transit service. Check your internet and retry.');
       setResults(options);
-      const railEmpty = rows[0].status === 'fulfilled' && !rows[0].value.journeys.length;
+      const railEmpty = rows[0].status === 'fulfilled' && !rows[0].value.journeys.length && rows[2].status === 'rejected';
       setMessage(failures ? 'Some services could not be checked. Results may be incomplete.' : options.length ? (railEmpty ? 'No rail timetable options were returned. The full planner may offer more routes.' : '') : 'No timetable options returned. Coverage may be incomplete. Try nearby stations or the full web planner.');
     } catch (e) { if (alive.current && ticket === generation.current) setMessage(e instanceof Error ? e.message : 'Search failed. Please retry.'); }
     finally { clearTimeout(timeout); requests.current.delete(controller); if (alive.current && ticket === generation.current) setBusy(false); }
@@ -201,17 +203,18 @@ export default function JourneySearch() {
       {!!message && <Text accessibilityLiveRegion="polite" style={[text, styles.message]}>{message}</Text>}
       {results !== null && <View style={styles.section}>
         <Text style={[text, styles.subtitle]}>Transit options</Text>
-        <Text style={[muted, styles.small]}>Timetable estimates · not live arrivals</Text>
+        <Text style={[muted, styles.small]}>Transit estimates · not live arrivals</Text>
         <View style={styles.actions}>{button(`${mode === 'fastest' ? '✓ ' : ''}Earliest arrival`, () => { setMode('fastest'); setSelected(null); })}{button(`${mode === 'walking' ? '✓ ' : ''}Less walking`, () => { setMode('walking'); setSelected(null); })}</View>
         {sorted.map((journey,index) => <View key={`${journey.agency}:${journey.from_stop.stop_id}:${journey.departure_time}:${index}`} style={[styles.route, { backgroundColor: color.card, borderColor: color.line }]}>
           <View style={styles.routeHeader}><Text style={[text, styles.duration]}>{Math.ceil(journey.total_minutes)} min</Text><Text style={[text, styles.eta]}>Arrive ≈ {displayTime(journey.destinationTime)}{malaysiaClock(journey.destinationTime).date !== searchDate ? ' (+1 day)' : ''}</Text></View>
           <View style={styles.badges}>{(journey.legs || [journey]).map((leg,i) => <View key={i} style={[styles.badge, { backgroundColor: routeColor(leg.route_color || journey.route_color) }]}><Text style={[text, styles.small, { color: routeInk(leg.route_color || journey.route_color) }]}>{leg.route_short_name}</Text></View>)}</View>
           <Text style={[muted, styles.small]}>{journey.walk_minutes} min walk · {journey.transfers} {journey.transfers === 1 ? 'transfer' : 'transfers'}</Text>
+          <Text style={[muted, styles.small]}>{journey.provider === 'google' ? 'Google Maps · transit estimates' : 'MariBus · timetable estimates'}</Text>
           <Text style={[text, styles.small]}>Board {journey.from_stop.stop_name}</Text>
-          <Text style={[muted, styles.small]}>{journeyTimingLabel(journey)} · {displayTime(serviceTimestamp(searchDate, journey.departure_time))}</Text>
+          <Text style={[muted, styles.small]}>{journey.provider === 'google' ? 'Google estimate' : journeyTimingLabel(journey)} · {displayTime(serviceTimestamp(searchDate, journey.departure_time))}</Text>
           {button('View journey map', () => { if(from && to) { finishTyping(); setMapJourney({journey,from,to}); } })}
-          {button(selected === index ? 'Hide summary' : 'Journey summary', () => setSelected(selected === index ? null : index))}
-          {selected === index && <View style={styles.section}>
+          {journey.provider !== 'google' && button(selected === index ? 'Hide summary' : 'Journey summary', () => setSelected(selected === index ? null : index))}
+          {selected === index && journey.provider !== 'google' && <View style={styles.section}>
             <Text style={[text, styles.small]}>Walk to {journey.from_stop.stop_name} · approximately {Math.ceil(journey.from_stop.distance_m / 78)} min</Text>
             {!!journey.transfer_stop && <Text style={[text, styles.small]}>Change at {journey.transfer_stop.stop_name}</Text>}
             <Text style={[text, styles.small]}>Get off at {journey.to_stop.stop_name} · {journeyTimingLabel(journey).toLowerCase()} {displayTime(serviceTimestamp(searchDate, journey.arrival_time))}</Text>
@@ -219,7 +222,7 @@ export default function JourneySearch() {
             <Text style={[muted, styles.small]}>Walking uses approximate stop distances, not a checked pedestrian route. Fare unavailable. Map guidance is the next migration step.</Text>
           </View>}
         </View>)}
-        <Text style={[muted, styles.small]}>Limited timetable coverage. Rail and bus connections and verified walking shortcuts are not included yet.</Text>
+        <Text style={[muted, styles.small]}>Google Transit and MariBus timetables are checked separately. Coverage and estimates can differ.</Text>
         {button('Compare in full web planner', () => { void Linking.openURL('https://mari-bus.vercel.app').catch(() => setMessage('Could not open your browser. Visit mari-bus.vercel.app.')); })}
       </View>}
       {results === null && !busy && <View style={styles.section}>
@@ -235,7 +238,7 @@ export default function JourneySearch() {
       </View>}
     </ScrollView>
     </KeyboardAvoidingView>
-    {mapJourney && <Modal visible animationType="slide" onRequestClose={() => setMapJourney(null)}><JourneyMap {...mapJourney} onClose={() => setMapJourney(null)} /></Modal>}
+    {mapJourney && <Modal visible animationType="slide" onRequestClose={() => setMapJourney(null)}>{mapJourney.journey.provider === 'google' ? <GoogleJourneyMap {...mapJourney} onClose={() => setMapJourney(null)} /> : <JourneyMap {...mapJourney} onClose={() => setMapJourney(null)} />}</Modal>}
     {googlePicker&&<Modal visible animationType="slide" onRequestClose={()=>setGooglePicker(null)}><GooglePlacePicker request={googlePicker} onClose={()=>setGooglePicker(null)} onSelect={place=>{if(field===googlePicker.field)choose(place);setGooglePicker(null);}}/></Modal>}
   </SafeAreaView>;
 }
