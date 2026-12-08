@@ -27,7 +27,7 @@ const server=http.createServer((req,res)=>{calls.push(req.url);res.setHeader('co
   const a=[Number(p.get('from_lon')),Number(p.get('from_lat'))],b=[Number(p.get('to_lon')),Number(p.get('to_lat'))],mid=[(a[0]+b[0])/2,(a[1]+b[1])/2+.0002];
   const segments=walkingMode==='community'?[{kind:'osm',coordinates:[a,mid]},{kind:'community',coordinates:[mid,b]}]:[{kind:'osm',coordinates:[a,mid,b]}];
   if(walkingMode==='disconnected')segments[0].coordinates[0]=[0,0];
-  const body={success:true,data:{segments,distance_m:1000,duration_seconds:800,source:walkingMode==='community'?'osm+community':'osm',snapshot_date:'2026-12-03'}};
+  const body={success:true,data:{segments,distance_m:1000,duration_seconds:800,source:walkingMode==='community'?'osm+community':'osm',snapshot_date:'2026-12-03',provider:'openrouteservice'}};
   if(walkingMode==='slow'){setTimeout(()=>res.end(JSON.stringify(body)),100);return;}
   res.end(JSON.stringify(body));return;
  }
@@ -48,6 +48,7 @@ const server=http.createServer((req,res)=>{calls.push(req.url);res.setHeader('co
   const routed=await m.loadSelectedMap(journey,{...place('SP25'),lng:101.62},place('SP24'),signal,base,data=>{early=data;});
   assert.equal(early.walks[0].status,'loading','transit preview is delivered before pedestrian response');
   assert.equal(routed.walks[0].status,'routed');assert.equal(routed.walks[0].community,true);
+  assert.equal(routed.walks[0].provider,'openrouteservice','provider attribution reaches the native map');
   assert.equal(routed.walks[0].seconds,800);assert.equal(routed.collection.features.filter(f=>f.properties.kind==='walk').length,2);
   assert.equal(routed.collection.features.filter(f=>f.properties.kind==='connection').length,0);
   walkingMode='disconnected';

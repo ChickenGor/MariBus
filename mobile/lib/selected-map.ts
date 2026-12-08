@@ -3,7 +3,7 @@ import { apiBase, routeColor, validPlace, type Journey, type Leg, type Place } f
 export type Coordinate = [number, number];
 export type RouteStop = { id: string; name: string; coordinate: Coordinate };
 export type MapLeg = { route: string; color: string; terminus: string; stops: RouteStop[]; coordinates: Coordinate[]; schematic: boolean };
-export type WalkingLink = { role: string; status: 'loading'|'routed'|'unavailable'; metres?: number; seconds?: number; community?: boolean; gaps?: boolean; snapshot?: string };
+export type WalkingLink = { role: string; status: 'loading'|'routed'|'unavailable'; metres?: number; seconds?: number; community?: boolean; gaps?: boolean; snapshot?: string; provider?: 'osrm'|'openrouteservice' };
 export type SelectedMap = { collection: FeatureCollection; legs: MapLeg[]; bounds: [Coordinate, Coordinate]; connections: number; schematic: boolean; walks: WalkingLink[] };
 export type JourneyMapProps = { journey: Journey; from: Place; to: Place; onClose: () => void };
 function coordinate(lng: unknown, lat: unknown): Coordinate | null {
@@ -121,7 +121,7 @@ export async function loadSelectedMap(journey: Journey, from: Place, to: Place, 
       const old=features.findIndex(f=>f.properties?.kind==='connection'&&f.properties.role===role);
       if(old>=0)features.splice(old,1);
       for(const feature of routed){features.push(feature);all.push(...feature.geometry.coordinates as Coordinate[]);}
-      return {role,status:'routed',metres:route.distance_m,seconds:route.duration_seconds,community:route.source==='osm+community',gaps:route.segments.some((s:{kind:string})=>s.kind==='gap'),snapshot:typeof route.snapshot_date==='string'?route.snapshot_date:undefined};
+      return {role,status:'routed',metres:route.distance_m,seconds:route.duration_seconds,community:route.source==='osm+community',gaps:route.segments.some((s:{kind:string})=>s.kind==='gap'),snapshot:typeof route.snapshot_date==='string'?route.snapshot_date:undefined,provider:route.provider==='openrouteservice'?'openrouteservice':'osrm'};
     }catch(error){if(signal.aborted)throw error;return {role,status:'unavailable'};}
   }));
   if(signal.aborted)throw new Error('Route request aborted.');

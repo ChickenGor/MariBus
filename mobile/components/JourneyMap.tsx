@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, useColorScheme, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { displayTime, journeyTimingLabel, routeInk } from '../lib/journeys';
-import { mapStyleUrl } from '../lib/map-trial';
+import { mapStyle } from '../lib/map-trial';
 import { loadSelectedMap, type JourneyMapProps, type SelectedMap } from '../lib/selected-map';
 
 export function JourneyMap({ journey, from, to, onClose }: JourneyMapProps) {
@@ -40,7 +40,7 @@ export function JourneyMap({ journey, from, to, onClose }: JourneyMapProps) {
   return <SafeAreaView style={[styles.screen,surface]}>
     <View style={styles.header}>{action('‹ Routes',onClose)}<Text numberOfLines={1} style={[text,styles.title,{flex:1,textAlign:'center'}]}>Your journey</Text>{action('Overview',overview,!data||!ready)}</View>
     <View style={styles.map}>
-      <Map key={mapKey} attribution compass mapStyle={mapStyleUrl(process.env.EXPO_PUBLIC_MAP_STYLE_URL)}
+      <Map key={mapKey} attribution compass mapStyle={mapStyle(process.env.EXPO_PUBLIC_MAP_STYLE_URL)}
         onDidFinishLoadingStyle={()=>{setReady(true);setMapError(false);}}
         onDidFailLoadingMap={()=>{setReady(false);setMapError(true);}}>
         <Camera ref={camera} initialViewState={{center:[from.lng,from.lat],zoom:13}} />
@@ -72,6 +72,7 @@ export function JourneyMap({ journey, from, to, onClose }: JourneyMapProps) {
       {data?.walks?.map(walk=><View key={walk.role} style={{gap:4}}><Text style={[text,styles.small]}>{walk.role}: {walk.status==='loading'?'checking pedestrian paths…':walk.status==='unavailable'?'pedestrian route unavailable · grey link is approximate':`${Math.ceil(walk.seconds!/60)} min · ${Math.round(walk.metres!)} m · OSM${walk.community?' + saved paths':''}`}</Text>{walk.community&&<Text style={[text,styles.small]}>Amber: published community paths · not field-verified. Snapshot {walk.snapshot}.</Text>}{walk.gaps&&<Text style={[text,styles.small]}>Grey endpoint gaps need an access check.</Text>}</View>)}
       {!!data?.connections&&<Text style={[text,styles.small]}>Planner times above still use approximate walks. Walking previews do not confirm boarding feasibility or step-free access.</Text>}
       <Text style={[text,styles.small]}>Route preview · navigation has not started</Text>
+      {data?.walks?.some(w=>w.provider==='openrouteservice')&&<Pressable accessibilityRole="link" onPress={()=>{void Linking.openURL('https://openrouteservice.org/').catch(()=>{});}}><Text style={[text,styles.credit]}>© openrouteservice by HeiGIT · walking routes</Text></Pressable>}
       <View style={styles.row}><Pressable accessibilityRole="link" onPress={()=>{void Linking.openURL('https://www.openstreetmap.org/copyright').catch(()=>{});}}><Text style={[text,styles.credit]}>© OpenStreetMap contributors</Text></Pressable><Pressable accessibilityRole="link" onPress={()=>{void Linking.openURL('https://openfreemap.org/').catch(()=>{});}}><Text style={[text,styles.credit]}>OpenFreeMap</Text></Pressable></View>
     </ScrollView>
   </SafeAreaView>;

@@ -21,6 +21,28 @@ turn-by-turn navigation, live timing or step-free access is implied.
 
 ## Hosting
 
+For the free hosted option, set `WALKING_PROVIDER=openrouteservice` and
+`OPENROUTESERVICE_API_KEY` to a free Standard key from
+[HeiGIT Account](https://account.heigit.org/). Keep the key in server environment
+settings, never in `EXPO_PUBLIC_*` or the APK. The default API base is
+`https://api.heigit.org/openrouteservice`; the old `api.openrouteservice.org`
+host is deprecated. `OPENROUTESERVICE_BASE_URL` is only needed for a separately
+hosted instance or loopback tests. No server rental or paid fallback is enabled.
+
+The existing response remains compatible, with an added `provider` field:
+`osrm` or `openrouteservice`. Provider provenance is independent of the existing
+`source` (`osm` / `osm+community`). The native map credits openrouteservice by
+HeiGIT when used. A quota/auth/provider failure returns the same 502 unavailable
+response, and preserves approximate walking in the app. A missing key returns
+503. There are no automatic retries. The free-provider mode considers at most
+one saved-path candidate (up to three upstream calls per walk, often fewer with
+cache). The provider enforces its account quota; an in-process 40/minute guard
+and cooldown reduce waste but are not shared across Vercel instances. Confirm
+current quotas in the account dashboard before enabling public traffic.
+
+Without an explicit provider selection, a configured free-provider key selects
+openrouteservice; otherwise existing OSRM configuration is used.
+
 Set `WALKING_OSRM_URL` to an OSRM instance **built using a pedestrian profile**,
 for example `https://your-router.example/foot`. The handler appends
 `/route/v1/foot/...`; the URL profile name alone does not change an OSRM graph
@@ -44,6 +66,39 @@ create a pedestrian route. Imported paths have not been approved for an OTP
 graph; this preview does not change that approval workflow.
 
 ## Evidence and limits
+
+Free-provider integration (8 Dec 2026): 13 pedestrian API/graph tests pass,
+including real HTTP POST authentication/body serialization, response provenance,
+cache reuse, missing key, malformed/disconnected geometry, 403/429 cooldown,
+per-process quota guard and the three-call candidate bound. Three saved Postman
+assertions pass against Flask with the local ORS HTTP simulator. Real HeiGIT
+authentication, current account quota and Malaysian walking results remain
+unverified until a free Standard key is configured. No key or paid server was
+created, and nothing was deployed. Native source now displays provider credit.
+
+Orbit discovery provided the GeoJSON POST contract but referenced the deprecated
+host; the [provider's migration announcement](https://ask.openrouteservice.org/t/deprecating-api-openrouteservice-org-in-favour-of-api-heigit-org/7912/)
+establishes the current host. GeoJSON geometry and summaries follow the
+[provider response documentation](https://giscience.github.io/openrouteservice/v9.10.0/api-reference/endpoints/directions/requests-and-return-types).
+The test stand-in preserves that POST path, headers, coordinates and response
+shape. It covers adapter behaviour, not live-provider accuracy/availability.
+
+### Enable the free service
+
+1. Create a [HeiGIT account](https://account.heigit.org/) and use its free
+   Standard API key. No server rental is needed for this option.
+2. In the MariBus Vercel project's Settings → Environment Variables, set
+   `WALKING_PROVIDER` to `openrouteservice` and `OPENROUTESERVICE_API_KEY` to
+   that key. Leave `WALKING_OSRM_URL` and `OPENROUTESERVICE_BASE_URL` unset for
+   this setup. Do not send the key in chat or commit it.
+3. Push the verified local commit and deploy/redeploy that code with the new
+   environment settings. The owner still performs deployment; no deployment
+   credentials are configured in this checkout.
+4. Run `mobile/scripts/check-walking-route.ps1 -BaseUrl https://mari-bus.vercel.app`
+   against the deployed backend. This sends a small real walking request and
+   consumes account quota. Check the returned provider, geometry and duration.
+5. Install the new native preview with provider credit, then test both saved-path
+   field cases. Current walking previews still do not replace planner timing.
 
 Provider contract: [OSRM HTTP API](https://project-osrm.org/docs/v5.24.0/api/).
 Public [FOSSGIS demo policy](https://routing.openstreetmap.de/about.html)

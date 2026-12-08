@@ -2,6 +2,8 @@ import json
 import os
 import tempfile
 import threading
+import time
+from collections import deque
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -15,6 +17,31 @@ import pedestrian_routing as walking
 class FootFixture(BaseHTTPRequestHandler):
     mode = 'ok'
     calls = []
+    posts = []
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+        type(self).posts.append((self.path, self.headers.get('Authorization'), body))
+        if self.mode in ('unauthorized', 'quota', 'down'):
+            self.send_response({'unauthorized': 403, 'quota': 429, 'down': 503}[self.mode])
+            self.end_headers()
+            self.wfile.write(b'{"error":"provider details must not escape"}')
+            return
+        start, end = body['coordinates']
+        middle = [(start[0] + end[0]) / 2, (start[1] + end[1]) / 2 + .0001]
+        points = [start, middle, end]
+        length = sum(walking.distance(a, b) for a, b in zip(points, points[1:]))
+        if self.mode == 'disconnected':
+            points[0][0] += .01
+        result = dict(type='FeatureCollection', features=[dict(type='Feature',
+            geometry=dict(type='LineString', coordinates=points),
+            properties=dict(summary=dict(distance=length, duration=length / 1.25)))])
+        if self.mode == 'malformed':
+            result['features'][0]['properties']['summary']['duration'] = None
+        self.send_response(200)
+        self.send_header('Content-Type', 'application/geo+json')
+        self.end_headers()
+        self.wfile.write(json.dumps(result).encode())
 
     def do_GET(self):
         type(self).calls.append(self.path)
@@ -59,7 +86,7 @@ class PedestrianRoutingTests(unittest.TestCase):
     def setUp(self):
         walking._cache.clear()
         FootFixture.mode, FootFixture.calls = 'ok', []
-        self.env = patch.dict(os.environ, {'WALKING_OSRM_URL': self.url})
+        self.env = patch.dict(os.environ, {'WALKING_PROVIDER': 'osrm', 'WALKING_OSRM_URL': self.url})
         self.env.start()
         self.addCleanup(self.env.stop)
         self.client = maribus.app.test_client()
@@ -136,6 +163,72 @@ class PedestrianRoutingTests(unittest.TestCase):
             ]}).encode())
             with patch.dict(os.environ, {'WALKING_PATHS_FILE': str(filename)}):
                 self.assertEqual(walking.load_paths()[0], [])
+
+
+class FreeWalkingProviderTests(unittest.TestCase):
+    setUpClass = classmethod(PedestrianRoutingTests.setUpClass.__func__)
+    tearDownClass = classmethod(PedestrianRoutingTests.tearDownClass.__func__)
+    query = PedestrianRoutingTests.query
+
+    def setUp(self):
+        walking._cache.clear()
+        walking._ors_windows.clear()
+        walking._ors_cooldown.clear()
+        FootFixture.mode, FootFixture.posts = 'ok', []
+        self.env = patch.dict(os.environ, {'WALKING_PROVIDER': 'openrouteservice',
+            'OPENROUTESERVICE_API_KEY': 'fixture-key-not-a-real-secret',
+            'OPENROUTESERVICE_BASE_URL': self.url})
+        self.env.start()
+        self.addCleanup(self.env.stop)
+        self.client = maribus.app.test_client()
+
+    def test_real_http_geojson_auth_body_cache_and_provenance(self):
+        response = self.query()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json['data']['provider'], 'openrouteservice')
+        path, auth, body = FootFixture.posts[0]
+        self.assertEqual(path, '/v2/directions/foot-walking/geojson')
+        self.assertEqual(auth, 'fixture-key-not-a-real-secret')
+        self.assertEqual(body['coordinates'], [[101.9, 3.2], [101.901, 3.201]])
+        self.assertEqual(body['radiuses'], [15, 15])
+        self.assertFalse(body['instructions'])
+        self.assertNotIn(auth, response.get_data(as_text=True))
+        self.query()
+        self.assertEqual(len(FootFixture.posts), 1)
+
+    def test_missing_key_and_default_current_host(self):
+        with patch.dict(os.environ, {'OPENROUTESERVICE_API_KEY': ''}):
+            self.assertEqual(self.query().status_code, 503)
+        self.assertEqual(FootFixture.posts, [])
+        with patch.dict(os.environ, {'OPENROUTESERVICE_BASE_URL': ''}):
+            self.assertEqual(walking.free_provider()[1], 'https://api.heigit.org/openrouteservice')
+
+    def test_quota_and_auth_failure_have_cooldown_no_fallback(self):
+        for mode in ('quota', 'unauthorized'):
+            walking._ors_cooldown.clear()
+            FootFixture.posts, FootFixture.mode = [], mode
+            for _ in range(2):
+                response = self.query()
+                self.assertEqual(response.status_code, 502)
+                self.assertNotIn('provider details', response.get_data(as_text=True))
+            self.assertEqual(len(FootFixture.posts), 1, 'no immediate retry, paid fallback or repeated invalid-key calls')
+
+    def test_malformed_down_and_disconnected_response(self):
+        for mode in ('malformed', 'down', 'disconnected'):
+            FootFixture.mode = mode
+            self.assertEqual(self.query().status_code, 502, mode)
+
+    def test_free_provider_shortcut_search_is_bounded(self):
+        response = self.query((101.65648, 3.05458), (101.656072, 3.054216))
+        self.assertEqual(response.status_code, 200)
+        self.assertLessEqual(len(FootFixture.posts), 3)
+
+    def test_in_process_quota_guard_blocks_new_call(self):
+        provider, base, key = walking.free_provider()
+        identity = (base, walking.hashlib.sha256(key.encode()).hexdigest())
+        walking._ors_windows[identity] = deque([time.monotonic()] * 40)
+        self.assertEqual(self.query().status_code, 502)
+        self.assertEqual(FootFixture.posts, [])
 
 
 if __name__ == '__main__':

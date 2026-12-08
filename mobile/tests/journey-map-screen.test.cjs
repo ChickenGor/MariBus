@@ -11,7 +11,7 @@ async function mount(){
   if(name==='react-native')return{ActivityIndicator:'ActivityIndicator',Linking:{},Pressable:'Pressable',ScrollView:'ScrollView',StyleSheet:{create:s=>s},Text:'Text',View:'View',useColorScheme:()=> 'light'};
   if(name==='react-native-safe-area-context')return{SafeAreaView:'SafeAreaView'};
   if(name==='../lib/journeys')return{displayTime:()=> '12:04 pm',journeyTimingLabel:()=> 'Estimated',routeInk:()=> '#fff'};
-  if(name==='../lib/map-trial')return{mapStyleUrl:()=> 'https://example.com/style.json'};
+  if(name==='../lib/map-trial')return{mapStyle:()=> 'https://example.com/style.json'};
   if(name==='../lib/selected-map')return{loadSelectedMap:(_j,_f,_t,s)=>{signal=s;return new Promise((resolve,reject)=>{resolveData=resolve;s.addEventListener('abort',()=>reject(new DOMException('Aborted','AbortError')));});}};
   if(name.endsWith('.ttf'))return 1;throw Error(name);
  }};

@@ -36,7 +36,7 @@ const ctx={exports:{},process:{env:{}},require(n){
  if(n==='@maplibre/maplibre-react-native')return{Map:MapView,GeoJSONSource:Source,Layer:()=>null,Camera:()=>null};
  if(n==='react-native-safe-area-context')return{SafeAreaView:View};
  if(n==='react-native')return{View,Text,Pressable:Button,ScrollView:Scroll,ActivityIndicator:()=>null,StyleSheet:{create:s=>s},useColorScheme:()=>dark?'dark':'light'};
- if(n==='../lib/journeys')return j.exports;if(n==='../lib/map-trial')return{mapStyleUrl:()=>''};if(n==='../lib/selected-map')return m.exports;if(n.endsWith('.ttf'))return 1;throw Error(n);
+ if(n==='../lib/journeys')return j.exports;if(n==='../lib/map-trial')return{mapStyle:()=>''};if(n==='../lib/selected-map')return m.exports;if(n.endsWith('.ttf'))return 1;throw Error(n);
 }};
 vm.runInNewContext(compile('components/JourneyMap.tsx'),ctx);
 (async()=>{

@@ -7,10 +7,10 @@ import { AppState, Linking, Pressable, ScrollView, StyleSheet, Text, useColorSch
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { FeatureCollection } from 'geojson';
 import trialData from '../assets/puchong-map-trial.json';
-import { accuracyArea, mapStyleUrl, usableFix, type TrialFix } from '../lib/map-trial';
+import { accuracyArea, mapStyle, usableFix, type TrialFix } from '../lib/map-trial';
 
 const trial = trialData as FeatureCollection;
-const styleUrl = mapStyleUrl(process.env.EXPO_PUBLIC_MAP_STYLE_URL);
+const styleUrl = mapStyle(process.env.EXPO_PUBLIC_MAP_STYLE_URL);
 
 export default function MapPrototype() {
   const dark = useColorScheme() === 'dark';

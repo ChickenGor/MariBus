@@ -170,3 +170,32 @@ The release-mode arm64 build passed, embedded map sources match this checkout,
 and APK signature verification matches the previous journey-map preview. This
 does not deploy the backend or enable a router. Until those are configured,
 the phone shows the labelled approximate walking fallback.
+
+## Free walking provider and grey map
+
+The native map now uses **MariBus Grey**, with light-grey land/water, white roads
+and subdued street labels inspired by the supplied reference. Transit overlays
+keep their line colours. The 25 KB style is bundled; tiles remain online. See
+[style details](MAP_STYLE.md) and the included attribution/license notices.
+
+The backend now supports the free openrouteservice Standard key, so a separate
+OSRM server is optional. Configure `WALKING_PROVIDER=openrouteservice` and
+`OPENROUTESERVICE_API_KEY` on the server. The app never receives the key and
+credits HeiGIT for its walking routes. Quota/auth failures preserve the labelled
+approximate fallback, with no automatic retries or paid fallback. Cache and a
+bounded three-call search reduce upstream usage; quota is enforced by the
+provider. See [setup steps](../docs/pedestrian-routing.md#enable-the-free-service).
+
+Thirteen pedestrian API tests, 21 existing API tests, native map/journey checks,
+TypeScript, three local Postman assertions and walking layout checks pass.
+The grey style passes the installed style validator and renders with real OSM
+tiles in Puchong/Kuala Lumpur through web MapLibre. These checks do not verify
+HeiGIT authentication, native phone rendering or walking accessibility. No free
+key is available in this checkout and the backend has not been deployed.
+
+Latest standalone artifact: `dist/maribus-grey-free-walking-arm64.apk` (45.9 MB).
+Android release-mode compilation passed. Four embedded map source files match
+the checkout, the grey style is embedded, and the APK signing certificate matches
+the previous pedestrian preview. Install to test the visual change; free walking
+requires the server configuration/deployment described above. Native phone and
+iOS rendering remain unverified.

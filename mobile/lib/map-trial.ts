@@ -1,4 +1,6 @@
 import type { Feature, Polygon } from 'geojson';
+import type { StyleSpecification } from '@maplibre/maplibre-gl-style-spec';
+import greyStyle from '../assets/map-grey.json';
 
 export type TrialFix = { latitude: number; longitude: number; accuracy: number | null; timestamp: number };
 
@@ -24,6 +26,6 @@ export function accuracyArea(fix: TrialFix): Feature<Polygon> | null {
   return { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [ring] } };
 }
 
-export function mapStyleUrl(configured?: string): string {
-  return configured?.startsWith('https://') ? configured : 'https://tiles.openfreemap.org/styles/liberty';
+export function mapStyle(configured?: string): string | StyleSpecification {
+  return configured?.startsWith('https://') ? configured : greyStyle as StyleSpecification;
 }

@@ -3,6 +3,7 @@ const body=pm.response.json();
 pm.test('Pedestrian result has source and measured estimates',()=>{
  pm.expect(body.success).to.equal(true);
  pm.expect(['osm','osm+community']).to.include(body.data.source);
+ pm.expect(['osrm','openrouteservice']).to.include(body.data.provider);
  pm.expect(body.data.distance_m).to.be.above(0);
  pm.expect(body.data.duration_seconds).to.be.above(0);
 });

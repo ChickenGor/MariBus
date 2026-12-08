@@ -1,5 +1,7 @@
 """Bounded pedestrian previews; contributed geometry never implies field verification."""
 import heapq
+import hashlib
+from collections import deque
 import json
 import math
 import os
@@ -156,6 +158,103 @@ def router_url():
     return base
 
 
+def road_segments(geometry, metres, seconds, origin, destination):
+    raw = geometry['coordinates']
+    if geometry['type'] != 'LineString' or not 2 <= len(raw) <= 20000:
+        return None
+    points = [point(*p) for p in raw]
+    metres, seconds = float(metres), float(seconds)
+    if not all(math.isfinite(n) and n >= 0 for n in (metres, seconds)) or metres > 50000 or seconds > 86400:
+        return None
+    measured = sum(distance(a, b) for a, b in zip(points, points[1:]))
+    if metres + 5 < measured * .8 or seconds + 1 < metres / 3:
+        return None
+    gaps = (distance(origin, points[0]), distance(points[-1], destination))
+    if max(gaps) > 15:
+        return None
+    segments = []
+    if gaps[0] > .3:
+        segments.append(segment('gap', [origin, points[0]]))
+    segments.append(segment('osm', points, metres, seconds))
+    if gaps[1] > .3:
+        segments.append(segment('gap', [points[-1], destination]))
+    return segments
+
+
+_ors_windows = {}
+_ors_cooldown = {}
+
+
+def free_provider():
+    provider = os.getenv('WALKING_PROVIDER', '').strip().lower()
+    if not provider:
+        provider = 'openrouteservice' if os.getenv('OPENROUTESERVICE_API_KEY', '').strip() else 'osrm'
+    if provider == 'osrm':
+        return provider, router_url(), ''
+    if provider != 'openrouteservice':
+        raise RuntimeError('Unknown pedestrian routing provider.')
+    key = os.getenv('OPENROUTESERVICE_API_KEY', '').strip()
+    if not key:
+        raise RuntimeError('The free walking service needs its server API key.')
+    base = (os.getenv('OPENROUTESERVICE_BASE_URL', '').strip() or 'https://api.heigit.org/openrouteservice').rstrip('/')
+    parsed = urlsplit(base)
+    if parsed.username or parsed.password or parsed.query or parsed.fragment or not parsed.hostname:
+        raise RuntimeError('Walking service URL is invalid.')
+    if parsed.scheme != 'https' and not (parsed.scheme == 'http' and parsed.hostname in ('localhost', '127.0.0.1', '::1')):
+        raise RuntimeError('Walking service requires HTTPS.')
+    return provider, base, key
+
+
+def ors_route(base, key, origin, destination):
+    if distance(origin, destination) <= .3:
+        return []
+    identity = (base, hashlib.sha256(key.encode()).hexdigest())
+    cache_key = ('openrouteservice', identity, origin, destination)
+    now = time.monotonic()
+    with _lock:
+        cached = _cache.get(cache_key)
+        if cached and cached[0] > now:
+            return cached[1]
+        if _ors_cooldown.get(identity, 0) > now:
+            return None
+        if identity not in _ors_windows and len(_ors_windows) >= 16:
+            oldest = next(iter(_ors_windows))
+            _ors_windows.pop(oldest, None)
+            _ors_cooldown.pop(oldest, None)
+        window = _ors_windows.setdefault(identity, deque())
+        while window and window[0] <= now - 60:
+            window.popleft()
+        if len(window) >= 40:
+            return None
+        window.append(now)
+    try:
+        response = requests.post(f'{base}/v2/directions/foot-walking/geojson',
+            json=dict(coordinates=[origin, destination], radiuses=[15, 15],
+                      instructions=False, preference='recommended'),
+            headers={'Authorization': key, 'Accept': 'application/geo+json',
+                     'User-Agent': 'MariBus/0.1 (+https://mari-bus.vercel.app)'},
+            timeout=(2, 4), allow_redirects=False)
+        if response.status_code in (401, 403, 429):
+            with _lock:
+                _ors_cooldown[identity] = time.monotonic() + 60
+            return None
+        response.raise_for_status()
+        data = response.json()
+        if data.get('type') != 'FeatureCollection':
+            return None
+        feature = data['features'][0]
+        summary = feature['properties']['summary']
+        segments = road_segments(feature['geometry'], summary['distance'], summary['duration'], origin, destination)
+        if segments is not None:
+            with _lock:
+                if len(_cache) >= 512:
+                    _cache.pop(next(iter(_cache)))
+                _cache[cache_key] = (time.monotonic() + 900, segments)
+        return segments
+    except (requests.RequestException, ValueError, KeyError, IndexError, TypeError):
+        return None
+
+
 def osm_route(base, origin, destination):
     if distance(origin, destination) <= .3:
         return []
@@ -176,25 +275,9 @@ def osm_route(base, origin, destination):
         if data.get('code') != 'Ok':
             return None
         route = data['routes'][0]
-        raw = route['geometry']['coordinates']
-        if route['geometry']['type'] != 'LineString' or not 2 <= len(raw) <= 20000:
+        segments = road_segments(route['geometry'], route['distance'], route['duration'], origin, destination)
+        if segments is None:
             return None
-        points = [point(*p) for p in raw]
-        metres, seconds = float(route['distance']), float(route['duration'])
-        if not all(math.isfinite(n) and n >= 0 for n in (metres, seconds)) or metres > 50000 or seconds > 86400:
-            return None
-        measured = sum(distance(a, b) for a, b in zip(points, points[1:]))
-        if metres + 5 < measured * .8 or seconds + 1 < metres / 3:
-            return None
-        gaps = (distance(origin, points[0]), distance(points[-1], destination))
-        if max(gaps) > 15:
-            return None
-        segments = []
-        if gaps[0] > .3:
-            segments.append(segment('gap', [origin, points[0]]))
-        segments.append(segment('osm', points, metres, seconds))
-        if gaps[1] > .3:
-            segments.append(segment('gap', [points[-1], destination]))
         with _lock:
             if len(_cache) >= 512:
                 _cache.pop(next(iter(_cache)))
@@ -207,15 +290,15 @@ def osm_route(base, origin, destination):
 def walking_route(origin, destination):
     if distance(origin, destination) > 10000:
         raise ValueError('Walking endpoints must be within 10 km.')
-    base = router_url()
+    provider, base, key = free_provider()
     paths, snapshot_date = load_paths()
-    options = candidates(paths, origin, destination)
+    options = candidates(paths, origin, destination)[:1 if provider == 'openrouteservice' else 2]
     pairs = [(origin, destination)]
     for _, start, end, _ in options:
         pairs.extend(((origin, start), (end, destination)))
     # At most five bounded calls. No search over every saved path's road connectors.
     with ThreadPoolExecutor(max_workers=5) as executor:
-        results = list(executor.map(lambda pair: osm_route(base, *pair), pairs))
+        results = list(executor.map(lambda pair: ors_route(base, key, *pair) if provider == 'openrouteservice' else osm_route(base, *pair), pairs))
     routes = [results[0]] if results[0] is not None else []
     for i, (_, _, _, saved) in enumerate(options):
         access, egress = results[1 + i * 2:3 + i * 2]
@@ -228,4 +311,4 @@ def walking_route(origin, destination):
     return dict(segments=best, distance_m=round(sum(s['distance_m'] for s in best)),
                 duration_seconds=math.ceil(sum(s['duration_seconds'] for s in best)),
                 source='osm+community' if ids else 'osm', community_path_ids=ids,
-                snapshot_date=snapshot_date)
+                snapshot_date=snapshot_date, provider=provider)
