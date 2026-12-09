@@ -55,6 +55,8 @@ For local backend testing on an Android emulator, set `EXPO_PUBLIC_API_URL` to `
 
 ## Google Maps setup
 
+Journey maps require `GOOGLE_MAPS_ANDROID_API_KEY` even when place searching already works: the web Places key does not configure the native map. The Android build helper loads this value from `mobile/.env` (or the process environment), keeps that file outside the generated workspace, and refuses to build without matching API-key metadata in the generated Android manifest. After adding or changing this native setting, install a rebuilt APK; a Vercel deployment does not update it.
+
 For the optional original Google comparison screen, enable **Maps SDK for Android** and **Maps SDK for iOS** in Google Cloud. Use Android- and iOS-restricted keys: put the Android key in `GOOGLE_MAPS_ANDROID_API_KEY` and configure it for `com.chickenrice.maribus.preview` plus debug/release SHA-1 fingerprints; put the iOS key in `GOOGLE_MAPS_IOS_API_KEY` and restrict it to the same bundle ID. Keys are embedded in native binaries; do not commit `.env`. The OSM screen does not need them.
 
 ## iOS builds

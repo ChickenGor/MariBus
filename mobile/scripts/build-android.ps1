@@ -1,6 +1,21 @@
 param([switch]$Standalone)
 $ErrorActionPreference = 'Stop'
 $sourceRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
+# Load only the native Maps key from the local configuration into this process.
+# The .env file stays outside the generated workspace and source control.
+if (-not $env:GOOGLE_MAPS_ANDROID_API_KEY) {
+    $localEnv = Join-Path $sourceRoot '.env'
+    if (Test-Path -LiteralPath $localEnv) {
+        foreach ($line in [System.IO.File]::ReadAllLines($localEnv)) {
+            if ($line -match '^\s*GOOGLE_MAPS_ANDROID_API_KEY\s*=\s*(.*?)\s*$') {
+                $env:GOOGLE_MAPS_ANDROID_API_KEY = $Matches[1].Trim([char[]]@('"', "'"))
+            }
+        }
+    }
+}
+if (-not $env:GOOGLE_MAPS_ANDROID_API_KEY -or $env:GOOGLE_MAPS_ANDROID_API_KEY -notmatch '^AIza[\w-]+$') {
+    throw 'Set GOOGLE_MAPS_ANDROID_API_KEY in mobile/.env or your environment before building. Journey maps require it.'
+}
 $buildRoot = Join-Path $env:USERPROFILE ('mb-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
 if (Test-Path -LiteralPath $buildRoot) { throw 'Refusing to overwrite an existing build folder.' }
 if (-not $env:ANDROID_HOME) { $env:ANDROID_HOME = Join-Path $env:LOCALAPPDATA 'Android\Sdk' }
@@ -21,6 +36,12 @@ try {
     $env:CI = '1'
     npx expo prebuild --platform android --no-install
     if ($LASTEXITCODE -ne 0) { throw 'Android native generation failed.' }
+    [xml]$manifest = Get-Content -LiteralPath (Join-Path $buildRoot 'android/app/src/main/AndroidManifest.xml') -Raw
+    $androidNamespace = 'http://schemas.android.com/apk/res/android'
+    $mapMetadata = @($manifest.manifest.application.'meta-data') | Where-Object { $_.GetAttribute('name', $androidNamespace) -eq 'com.google.android.geo.API_KEY' }
+    if (-not $mapMetadata -or $mapMetadata.GetAttribute('value', $androidNamespace) -ne $env:GOOGLE_MAPS_ANDROID_API_KEY) {
+        throw 'Generated Android manifest is missing the configured Google Maps key. Refusing to build an APK that can crash when opening a journey.'
+    }
     # Explicitly hash generated C++ object paths below Ninja's Windows limit.
     Add-Content -LiteralPath (Join-Path $buildRoot 'android\app\build.gradle') -Value @'
 
