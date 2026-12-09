@@ -13,7 +13,7 @@ const react={
 const jsx=(type,props)=>({type,props});
 const ctx={exports:{},process:{env:{}},setTimeout,clearTimeout,AbortController,require(name){
  if(name==='react')return react;if(name==='react/jsx-runtime')return{jsx,jsxs:jsx,Fragment:'Fragment'};
- if(name==='expo-font')return{useFonts:()=>[true]};if(name==='expo-location')return{};
+ if(name==='expo-font')return{useFonts:()=>[true]};if(name==='expo-location')return{Accuracy:{Balanced:3},requestForegroundPermissionsAsync:async()=>({status:'granted'}),getCurrentPositionAsync:async()=>({coords:{latitude:3.034,longitude:101.615,accuracy:5},timestamp:Date.now()})};
  if(name==='expo-router')return{Link:'Link',useFocusEffect:fn=>react.useEffect(fn,[fn])};
  if(name==='react-native-safe-area-context')return{SafeAreaView:'SafeAreaView'};
  if(name==='react-native')return{Modal:'Modal',KeyboardAvoidingView:'KeyboardAvoidingView',Platform:{OS:'android'},Keyboard:{dismiss(){},addListener:(_,fn)=>{keyboardHidden=fn;return{remove(){}}}},Text:'Text',View:'View',Pressable:'Pressable',TextInput:'TextInput',ScrollView:'ScrollView',ActivityIndicator:'ActivityIndicator',StyleSheet:{create:s=>s},useColorScheme:()=> 'light',AppState:{addEventListener:()=>({remove(){}})}};
@@ -41,16 +41,18 @@ async function select(label,name,id){input(label,name);await pause(700);render()
  const starting=nodes(tree).find(n=>n.type==='TextInput'&&n.props.accessibilityLabel==='Starting point');
  starting.props.onFocus();render();
  assert.ok(!text(tree).includes('Where are we going?'),'large heading hidden while typing');
- assert.ok(nodes(tree).some(n=>n.type==='Pressable'&&text(n)==='Done'));
+ assert.ok(!visibleNodes(tree).some(n=>n.type==='Pressable'&&text(n)==='Done'),'no extra Done header');assert.ok(!text(tree).includes('Choose a destination'),'no second endpoint hint');const locationRow=visibleNodes(tree).find(n=>n.type==='View'&&n.props.style?.some?.(v=>v?.minHeight===52)&&nodes(n).some(c=>c.type==='TextInput')&&nodes(n).some(c=>c.props?.accessibilityLabel==='Use current location'));assert.ok(locationRow,'GPS is inside the starting-point bar');
  assert.equal(visibleNodes(tree).filter(n=>n.type==='TextInput').length,1,'inactive endpoint collapses');
  assert.ok(!visibleNodes(tree).some(n=>n.type==='Pressable'&&text(n)==='Search'),'route controls leave room for suggestions');
  assert.ok(scrolls.some(o=>o.y===0),'typing resets list to the active field');
  keyboardHidden();render();assert.equal(visibleNodes(tree).filter(n=>n.type==='TextInput').length,2,'system keyboard dismissal restores both fields');
  starting.props.onPressIn();render();assert.ok(!text(tree).includes('Where are we going?'),'retapping a still-focused input reopens compact search');
- press('Done');assert.equal(visibleNodes(tree).filter(n=>n.type==='TextInput').length,2);
+ nodes(tree).find(n=>n.type==='TextInput'&&n.props.accessibilityLabel==='Starting point').props.onSubmitEditing();render();assert.equal(visibleNodes(tree).filter(n=>n.type==='TextInput').length,2);
+ press('Use current location');await flush();assert.equal(nodes(tree).find(n=>n.type==='TextInput'&&n.props.accessibilityLabel==='Starting point').props.value,'Current location','inline GPS selects the origin');
  await select('Starting point','Pusat Bandar Puchong','SP25');await select('Destination','IOI Puchong Jaya','SP24');
  press('Swap starting point and destination');assert.equal(nodes(tree).find(n=>n.type==='TextInput'&&n.props.accessibilityLabel==='Starting point').props.value,'IOI Puchong Jaya');press('Swap starting point and destination');assert.ok(!/3\.0[35]/.test(text(tree)),'recent rows do not expose coordinates');
 
+ input('Destination','Temporary place');press('Clear destination');assert.equal(nodes(tree).find(n=>n.type==='TextInput'&&n.props.accessibilityLabel==='Destination').props.value,'');assert.ok(!nodes(tree).some(n=>n.type==='InlineGooglePlaces'),'clearing removes stale suggestions');await select('Destination','IOI Puchong Jaya','SP24');
  press('Search');const first=calls.splice(0);assert.equal(first.length,2);
  input('Destination','Cheras');first.forEach(r=>r.resolve({data:[]}));await flush();
  assert.ok(!text(tree).includes('Transit options'),'cancelled response cannot reopen results');assert.ok(first.every(r=>r.signal.aborted));

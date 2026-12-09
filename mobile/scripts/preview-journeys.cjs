@@ -37,7 +37,7 @@ const routes=helpers.exports.normalizeJourneys([{route_short_name:'SPL',route_co
   const page=await browser.newPage({viewport:{width,height:844},deviceScaleFactor:2});
   await page.setContent(`<style>@font-face{font-family:JetBrainsMono;src:url(data:font/ttf;base64,${fs.readFileSync('assets/JetBrainsMono.ttf').toString('base64')})}*{box-sizing:border-box}body{margin:0;min-height:100vh;display:flex;flex-direction:column}button,input{font:inherit}button{cursor:pointer}a{color:inherit}</style>${markup}`);
   if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1))throw Error(`Horizontal overflow ${width} ${scenario} ${dark}`);
-  if(scenario==='search'){const card=await page.locator('input').first().locator('..').locator('..').boundingBox();if(!card||card.height>260||card.y>24)throw Error(`Search form wastes space: ${JSON.stringify(card)}`);if(await page.getByText('Where are we going?',{exact:true}).count())throw Error('Oversized heading remains');}
+  if(scenario==='search'){const card=await page.locator('input').first().locator('..').locator('..').boundingBox();if(!card||card.height>210||card.y>24)throw Error(`Search form wastes space: ${JSON.stringify(card)}`);if(await page.getByText('Where are we going?',{exact:true}).count())throw Error('Oversized heading remains');}
   if(width===390&&!dark)await page.screenshot({path:`dist/journey-${scenario}-preview.png`,fullPage:true});
   await page.close();
  }
@@ -52,13 +52,23 @@ const routes=helpers.exports.normalizeJourneys([{route_short_name:'SPL',route_co
   await page.setContent(`<style>@font-face{font-family:JetBrainsMono;src:url(data:font/ttf;base64,${fs.readFileSync('assets/JetBrainsMono.ttf').toString('base64')})}*{box-sizing:border-box}body{margin:0;min-height:100vh;display:flex;flex-direction:column;font-family:JetBrainsMono,monospace}button,input{font:inherit}</style>${markup}`);
   const input=page.locator('input:visible');
   if(await input.count()!==1)throw Error('Typing must show exactly one input');
-  const bar=await input.boundingBox();if(!bar||bar.y>120)throw Error('Active input too low');
+  const bar=await input.boundingBox();if(!bar||bar.y>40)throw Error('Active input too low');const inputRow=await input.locator('..').boundingBox();if(!inputRow||inputRow.height>64)throw Error('Typing bar is too tall');if(await page.getByText('Done',{exact:true}).count())throw Error('Extra Done row remains');
   if(await page.getByText('Where are we going?',{exact:true}).count())throw Error('Heading remained during typing');
   for(const place of [first]){
    const box=await page.getByText('Google place suggestions',{exact:true}).first().boundingBox();
    if(!box||box.y+box.height>height)throw Error(`Suggestions covered at ${width}x${height} (${active})`);
   }
   if(width===390&&height===440&&active==='from')await page.screenshot({path:'dist/journey-keyboard-preview.png'});
+  await page.close();
+ }
+ for(const width of [320,390,430]){
+  dark=false;index=0;seed=[null,null,'from','','',[from,to],[],true,false,false,'','',null,'','fastest',null,true];
+  const page=await browser.newPage({viewport:{width,height:360},deviceScaleFactor:2});
+  const markup=renderToStaticMarkup(React.createElement(ctx.exports.default));
+  await page.setContent(`<style>@font-face{font-family:JetBrainsMono;src:url(data:font/ttf;base64,${fs.readFileSync('assets/JetBrainsMono.ttf').toString('base64')})}*{box-sizing:border-box}body{margin:0;min-height:100vh;display:flex;flex-direction:column}button,input{font:inherit}</style>${markup}`);
+  const heading=await page.getByText('Recent',{exact:true}).boundingBox();if(!heading||heading.y>120)throw Error('Recent heading pushed down by typing header');
+  const item=await page.getByText(to.name,{exact:true}).boundingBox();if(!item||item.y+item.height>290)throw Error('Recent rows waste keyboard space');
+  if(width===390)await page.screenshot({path:'dist/journey-empty-bar-preview.png'});
   await page.close();
  }
  console.log('Native journey design checks passed at 320/390/430px in light/dark themes and 12 keyboard-sized viewports; previews in dist/journey-*-preview.png');
