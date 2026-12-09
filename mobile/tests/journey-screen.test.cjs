@@ -34,26 +34,28 @@ function input(label,v){nodes(tree).find(n=>n.type==='TextInput'&&n.props.access
 function press(label){const n=nodes(tree).find(n=>n.type==='Pressable'&&(n.props.accessibilityLabel===label||text(n)===label));assert.ok(n,`Missing ${label}`);assert.ok(!n.props.disabled);n.props.onPress();render();}
 const flush=async()=>{for(let i=0;i<8;i++)await Promise.resolve();render();},pause=ms=>new Promise(r=>setTimeout(r,ms));
 const place=(name,id)=>({stop_id:id,stop_name:name,stop_lat:id==='SP24'?3.05:id==='SP10'?3.1:3.03,stop_lon:101.61});
-async function select(label,name,id){input(label,name);await pause(700);render();assert.equal(calls.length,0,'typing never calls local stop search');const picker=nodes(tree).find(n=>n.type==='InlineGooglePlaces');assert.ok(picker);const inputCard=nodes(tree).find(n=>n.type==='View'&&nodes(n).some(c=>c.type==='TextInput'&&c.props.accessibilityLabel===label)&&nodes(n).some(c=>c.type==='InlineGooglePlaces')&&n.props.style?.some?.(v=>v?.backgroundColor));assert.ok(inputCard,'suggestions are inside the input card');picker.props.onSelect({id:`google:ChIJ_fixture_${id}`,name,lat:id==='SP24'?3.05:id==='SP10'?3.1:3.03,lng:101.61,kind:'place',source:'google-ui-kit',expiresAt:Date.now()+30*86400000});render();assert.ok(text(tree).includes('Where are we going?'));}
+async function select(label,name,id){input(label,name);await pause(700);render();assert.equal(calls.length,0,'typing never calls local stop search');const picker=nodes(tree).find(n=>n.type==='InlineGooglePlaces');assert.ok(picker);const inputCard=nodes(tree).find(n=>n.type==='View'&&nodes(n).some(c=>c.type==='TextInput'&&c.props.accessibilityLabel===label)&&nodes(n).some(c=>c.type==='InlineGooglePlaces')&&n.props.style?.some?.(v=>v?.backgroundColor));assert.ok(inputCard,'suggestions are inside the input card');picker.props.onSelect({id:`google:ChIJ_fixture_${id}`,name,lat:id==='SP24'?3.05:id==='SP10'?3.1:3.03,lng:101.61,kind:'place',source:'google-ui-kit',expiresAt:Date.now()+30*86400000});render();assert.equal(visibleNodes(tree).filter(n=>n.type==='TextInput').length,2);}
 (async()=>{
  render();await flush();
+ assert.ok(!text(tree).includes('MariBus')&&!text(tree).includes('Public transit')&&!text(tree).includes('Where are we going?'),'no oversized home headings');assert.ok(!nodes(tree).some(n=>n.type==='Pressable'&&/Back/.test(text(n))),'no redundant Back row');
  const starting=nodes(tree).find(n=>n.type==='TextInput'&&n.props.accessibilityLabel==='Starting point');
  starting.props.onFocus();render();
  assert.ok(!text(tree).includes('Where are we going?'),'large heading hidden while typing');
  assert.ok(nodes(tree).some(n=>n.type==='Pressable'&&text(n)==='Done'));
  assert.equal(visibleNodes(tree).filter(n=>n.type==='TextInput').length,1,'inactive endpoint collapses');
- assert.ok(!visibleNodes(tree).some(n=>n.type==='Pressable'&&text(n)==='Find transit routes →'),'route controls leave room for suggestions');
+ assert.ok(!visibleNodes(tree).some(n=>n.type==='Pressable'&&text(n)==='Search'),'route controls leave room for suggestions');
  assert.ok(scrolls.some(o=>o.y===0),'typing resets list to the active field');
- keyboardHidden();render();assert.ok(text(tree).includes('Where are we going?'),'system keyboard dismissal restores form');
+ keyboardHidden();render();assert.equal(visibleNodes(tree).filter(n=>n.type==='TextInput').length,2,'system keyboard dismissal restores both fields');
  starting.props.onPressIn();render();assert.ok(!text(tree).includes('Where are we going?'),'retapping a still-focused input reopens compact search');
- press('Done');assert.ok(text(tree).includes('Where are we going?'));
+ press('Done');assert.equal(visibleNodes(tree).filter(n=>n.type==='TextInput').length,2);
  await select('Starting point','Pusat Bandar Puchong','SP25');await select('Destination','IOI Puchong Jaya','SP24');
+ press('Swap starting point and destination');assert.equal(nodes(tree).find(n=>n.type==='TextInput'&&n.props.accessibilityLabel==='Starting point').props.value,'IOI Puchong Jaya');press('Swap starting point and destination');assert.ok(!/3\.0[35]/.test(text(tree)),'recent rows do not expose coordinates');
 
- press('Find transit routes →');const first=calls.splice(0);assert.equal(first.length,2);
+ press('Search');const first=calls.splice(0);assert.equal(first.length,2);
  input('Destination','Cheras');first.forEach(r=>r.resolve({data:[]}));await flush();
  assert.ok(!text(tree).includes('Transit options'),'cancelled response cannot reopen results');assert.ok(first.every(r=>r.signal.aborted));
  await select('Destination','Cheras','SP10');
- press('Find transit routes →');const second=calls.splice(0),stop={stop_id:'SP25',stop_name:'Pusat Bandar Puchong',distance_m:78};
+ press('Search');const second=calls.splice(0),stop={stop_id:'SP25',stop_name:'Pusat Bandar Puchong',distance_m:78};
  second[0].resolve({data:[{route_short_name:'SPL',route_color:'76232F',departure_time:'18:00',arrival_time:'18:20',total_minutes:30,walk_minutes:2,transfers:0,from_stop:stop,to_stop:{...stop,stop_name:'Cheras'}}]});second[1].reject(Error('offline'));await flush();
  assert.ok(text(tree).includes('Some services could not be checked'));assert.ok(text(tree).includes('Arrive ≈ 6:21 pm'));press('View journey map');assert.ok(nodes(tree).some(n=>n.type==='Modal'),'map opens without replacing results');nodes(tree).find(n=>n.type==='Modal').props.onRequestClose();render();assert.ok(text(tree).includes('Transit options'),'Back retains route results');press('Journey summary');assert.ok(text(tree).includes('Get off at Cheras'));assert.ok(writes.length>0);
  press('Edit journey');await select('Destination','IOI MALL PUCHONG','SP24');assert.ok(!text(tree).includes('No matching stations'),'no local-provider status is shown');
@@ -61,7 +63,7 @@ async function select(label,name,id){input(label,name);await pause(700);render()
  picker.props.onSelect({id:'google:ChIJ_fixture_lotus',name:'Lotus Puchong',lat:3.035,lng:101.616,kind:'place',source:'google-ui-kit',expiresAt:Date.now()+30*86400000});render();
  assert.ok(!nodes(tree).some(n=>n.type==='InlineGooglePlaces'),'selection closes suggestions');
  assert.equal(nodes(tree).find(n=>n.type==='TextInput'&&n.props.accessibilityLabel==='Destination').props.value,'Lotus Puchong');
- googleRows=[{provider:'google',agency:'google',route_short_name:'SJ02',route_color:'#F2E200',total_minutes:25,walk_minutes:5,transfers:0,from_stop:stop,to_stop:stop,departure_time:'18:00',arrival_time:'18:20',destinationTime:Date.now()+25*60000}];press('Find transit routes →');calls.splice(0).forEach(r=>r.resolve({data:[]}));await flush();assert.ok(text(tree).includes('Google Maps · transit estimates'));press('View journey map');assert.ok(nodes(tree).some(n=>n.type==='GoogleJourneyMap'),'Google route uses Google map');assert.ok(!nodes(tree).some(n=>n.type==='JourneyMap'),'Google geometry never goes to MapLibre');
+ googleRows=[{provider:'google',agency:'google',route_short_name:'SJ02',route_color:'#F2E200',total_minutes:25,walk_minutes:5,transfers:0,from_stop:stop,to_stop:stop,departure_time:'18:00',arrival_time:'18:20',destinationTime:Date.now()+25*60000}];press('Search');calls.splice(0).forEach(r=>r.resolve({data:[]}));await flush();assert.ok(text(tree).includes('Google Maps · transit estimates'));press('View journey map');assert.ok(nodes(tree).some(n=>n.type==='GoogleJourneyMap'),'Google route uses Google map');assert.ok(!nodes(tree).some(n=>n.type==='JourneyMap'),'Google geometry never goes to MapLibre');
  nodes(tree).find(n=>n.type==='Modal').props.onRequestClose();render();press('Edit journey');input('Starting point','KL Sentral');picker=nodes(tree).find(n=>n.type==='InlineGooglePlaces');assert.equal(picker.props.field,'from');picker.props.onSelect({id:'google:ChIJ_fixture_origin',name:'KL Sentral',lat:3.134,lng:101.686,kind:'place',source:'google-ui-kit',expiresAt:Date.now()+30*86400000});render();assert.equal(nodes(tree).find(n=>n.type==='TextInput'&&n.props.accessibilityLabel==='Starting point').props.value,'KL Sentral');assert.equal(nodes(tree).find(n=>n.type==='TextInput'&&n.props.accessibilityLabel==='Destination').props.value,'Lotus Puchong','origin selection preserves destination');
  console.log('Screen checks passed: stop selection, persistence, partial results, destination ETA, summary and late-response cancellation');
 })().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>{for(const h of hooks)h?.cleanup?.();});

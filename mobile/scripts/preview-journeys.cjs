@@ -6,8 +6,8 @@ const {chromium}=createRequire(path.resolve(__dirname,'../../package.json'))('@p
 let dark=false,seed=[],index=0;
 function style(s){const v=Object.assign({},...[s].flat(8).filter(Boolean));for(const axis of ['Horizontal','Vertical'])for(const prop of ['padding','margin'])if(v[prop+axis]!==undefined){for(const edge of axis==='Horizontal'?['Left','Right']:['Top','Bottom'])v[prop+edge]=v[prop+axis];delete v[prop+axis];}if(v.borderWidth !== undefined){v.borderStyle='solid';v.borderWidth=`${v.borderWidth}px`;}if(v.borderBottomWidth){v.borderBottomStyle='solid';v.borderBottomWidth=`${v.borderBottomWidth}px`;}if(v.lineHeight)v.lineHeight=`${v.lineHeight}px`;return v;}
 const View=({style:s,children})=>React.createElement('div',{style:{display:'flex',flexDirection:'column',minWidth:0,...style(s)}},children);
-const Text=({style:s,children})=>React.createElement('span',{style:style(s)},children);
-const Button=({style:s,children,disabled})=>React.createElement('button',{disabled,style:{display:'flex',fontFamily:'inherit',border:'none',background:'transparent',textAlign:'left',...style(s)}},children);
+const Text=({style:s,children,numberOfLines})=>React.createElement('span',{style:{...style(s),...(numberOfLines===1?{minWidth:0,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}:{})}},children);
+const Button=({style:s,children,disabled})=>React.createElement('button',{disabled,style:{display:'flex',flexDirection:'column',fontFamily:'inherit',border:'none',background:'transparent',textAlign:'left',...style(s)}},children);
 const Input=({style:s,value,placeholder,...rest})=>React.createElement('input',{value,placeholder,readOnly:true,style:{background:'transparent',border:'none',minWidth:0,...style(s)}});
 const Scroll=({style:s,contentContainerStyle,children,horizontal})=>React.createElement('div',{style:{...style(s),...style(contentContainerStyle),display:'flex',flexDirection:horizontal?'row':'column',overflowX:horizontal?'auto':undefined}},children);
 const helpers={exports:{},URL,URLSearchParams,fetch};vm.runInNewContext(ts.transpileModule(fs.readFileSync('lib/journeys.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText,helpers);
@@ -35,8 +35,9 @@ const routes=helpers.exports.normalizeJourneys([{route_short_name:'SPL',route_co
   index=0;seed=[from,scenario==='results'?to:null,'to',from.name,scenario==='results'?to.name:'',[to,from],[from],true,false,false,'','',scenario==='results'?routes:null,'2026-12-08','fastest',null];
   const markup=renderToStaticMarkup(React.createElement(ctx.exports.default));
   const page=await browser.newPage({viewport:{width,height:844},deviceScaleFactor:2});
-  await page.setContent(`<style>@font-face{font-family:JetBrainsMono;src:url(data:font/ttf;base64,${fs.readFileSync('assets/JetBrainsMono.ttf').toString('base64')})}*{box-sizing:border-box}body{margin:0}button,input{font:inherit}button{cursor:pointer}a{color:inherit}</style>${markup}`);
+  await page.setContent(`<style>@font-face{font-family:JetBrainsMono;src:url(data:font/ttf;base64,${fs.readFileSync('assets/JetBrainsMono.ttf').toString('base64')})}*{box-sizing:border-box}body{margin:0;min-height:100vh;display:flex;flex-direction:column}button,input{font:inherit}button{cursor:pointer}a{color:inherit}</style>${markup}`);
   if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1))throw Error(`Horizontal overflow ${width} ${scenario} ${dark}`);
+  if(scenario==='search'){const card=await page.locator('input').first().locator('..').locator('..').boundingBox();if(!card||card.height>260||card.y>24)throw Error(`Search form wastes space: ${JSON.stringify(card)}`);if(await page.getByText('Where are we going?',{exact:true}).count())throw Error('Oversized heading remains');}
   if(width===390&&!dark)await page.screenshot({path:`dist/journey-${scenario}-preview.png`,fullPage:true});
   await page.close();
  }
@@ -48,7 +49,7 @@ const routes=helpers.exports.normalizeJourneys([{route_short_name:'SPL',route_co
   seed=[active==='from'?null:from,null,active,active==='from'?'pusat bandar':from.name,active==='to'?'ioi mall puchong':'',[],[],true,false,false,'','',null,'','fastest',null,true];
   const markup=renderToStaticMarkup(React.createElement(ctx.exports.default));
   const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:2});
-  await page.setContent(`<style>@font-face{font-family:JetBrainsMono;src:url(data:font/ttf;base64,${fs.readFileSync('assets/JetBrainsMono.ttf').toString('base64')})}*{box-sizing:border-box}body{margin:0;font-family:JetBrainsMono,monospace}button,input{font:inherit}</style>${markup}`);
+  await page.setContent(`<style>@font-face{font-family:JetBrainsMono;src:url(data:font/ttf;base64,${fs.readFileSync('assets/JetBrainsMono.ttf').toString('base64')})}*{box-sizing:border-box}body{margin:0;min-height:100vh;display:flex;flex-direction:column;font-family:JetBrainsMono,monospace}button,input{font:inherit}</style>${markup}`);
   const input=page.locator('input:visible');
   if(await input.count()!==1)throw Error('Typing must show exactly one input');
   const bar=await input.boundingBox();if(!bar||bar.y>120)throw Error('Active input too low');

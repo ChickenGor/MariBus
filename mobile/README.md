@@ -214,3 +214,13 @@ the new hosted picker page still needs pushing/deployment and a live phone test.
 Native hybrid routing: see `../docs/native-hybrid-routing.md`. Google Transit options use Google Maps; MariBus timetable options keep MapLibre. Run `npm run test:hybrid` for the provider normalization and SJ02 boarding checks.
 
 Google-only search APK: `dist/maribus-google-search-arm64.apk` (46.1 MB, 9 December 2026). Push/deploy the static JS update to remove the redundant success instruction. Native Google-only lookup works against the currently deployed inline page.
+
+## Compact home search · 9 December 2026
+
+The native home screen starts directly with the journey card: two 52-point input rows, a 44-point swap target, a small current-location action, and Leave now/Search in one footer row. The large brand/public-transit/welcome headings and redundant field labels are removed. No Back row is added; existing system dismissal and map modal close handling remain. Depart-now behavior is unchanged; no inactive scheduling button is presented.
+
+Saved shortcuts sit above compact recent rows; recent coordinates and generic category subtitles are omitted. Category glyphs and accessible save/unsave labels remain. Search, location, swap, recent persistence, integrated Google results and hybrid routing use the existing handlers.
+
+Checks: TypeScript, journey handoff/cancellation/swap, Google bridge and hybrid suites; browser adapters at 320/390/430 in both themes and 12 keyboard-sized viewports. The idle search card is checked to stay within 260 points of height near the top of the viewport. Browser previews are in `dist/journey-*-preview.png`; they are not native phone screenshots. Phone/font-scaling/iOS checks remain pending.
+
+Compact-search standalone build passed in 4m12s: `dist/maribus-compact-search-arm64.apk` (46.1 MB, release/non-debuggable). Embedded screen source matches this checkout; signing matches the previous app. Native-only update, with no new hosted assets. Install over the existing preview and verify location, swap, keyboard/Google selection and recent rows on a phone.
