@@ -194,7 +194,7 @@ iOS rendering remain unverified.
 
 ## Google place search
 
-Type at least three characters in From or To and pause briefly. One inline Google Places UI Kit list appears; tap once to select coordinates. Local station suggestions and their no-match messages are removed. Recent/saved shortcuts are hidden while live suggestions show. Google's attribution stays visible; there is no separate Google button or panel. The typed text supplies the journey label, and coordinates do not imply a usable pedestrian entrance.
+Type at least three characters in From or To and pause briefly. One flat Google Places UI Kit list appears inside the input card, immediately below the field; tap once to select coordinates. It uses the app font/colours with attribution at the bottom. Local station suggestions and their no-match messages are removed. Recent/saved shortcuts are hidden while live suggestions show. Google's attribution stays visible; there is no separate Google button or panel. The typed text supplies the journey label, and coordinates do not imply a usable pedestrian entrance.
 
 The picker page must be deployed and **Places UI Kit** enabled in the Google
 Cloud project for the existing public web key. The older APK cannot open the

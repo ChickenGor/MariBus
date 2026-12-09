@@ -6,7 +6,7 @@
   const selection=document.getElementById('selection'),label=document.getElementById('label');
   let active=true,searchElement,createResults,selected=null,controller=new AbortController(),timer;
   input.value=(params.get('q')||'').slice(0,200);
-  if(inline)document.documentElement.classList.add('inline');
+  if(inline){document.documentElement.classList.add('inline');document.documentElement.classList.toggle('dark',params.get('theme')==='dark');}
   const send=value=>window.ReactNativeWebView?.postMessage(JSON.stringify(value));
   function height(){if(inline)send({type:'google-height',requestId,height:Math.max(44,Math.ceil(document.querySelector('main').getBoundingClientRect().height))});}
   if(inline&&window.ResizeObserver)new ResizeObserver(height).observe(document.querySelector('main'));
@@ -48,8 +48,10 @@
       createResults=()=>{
       const element=document.createElement('gmp-place-search');element.selectable=true;
       if(inline){
+        element.setAttribute('attribution-position','bottom');
         const template=document.createElement('template');template.setAttribute('slot','details-item');
-        template.content.append(document.createElement('gmp-place-name'),document.createElement('gmp-place-address'));element.append(template,document.createElement('gmp-place-attribution'));
+        template.content.append(document.createElement('gmp-place-name'),document.createElement('gmp-place-address'));
+        const attribution=document.createElement('gmp-place-attribution');attribution.setAttribute('light-scheme-color',params.get('theme')==='dark'?'white':'black');attribution.setAttribute('dark-scheme-color','white');element.append(template,attribution);
       }else element.append(document.createElement('gmp-place-all-content'));
       element.addEventListener('gmp-load',()=>{if(!active||searchElement!==element)return;clearTimeout(timer);submit.disabled=false;if(inline)send({type:'google-status',requestId,status:'loaded'});say(element.places?.length?(inline?'':'Choose your place below.'):'No places found. Try adding a town or street.');});
       element.addEventListener('gmp-error',()=>{if(searchElement===element)fail();});

@@ -158,6 +158,7 @@ export default function JourneySearch() {
         {!editing && <Text style={[muted, styles.small]}>To</Text>}
         <TextInput ref={toInput} accessibilityLabel="Destination" placeholder="Where to?" placeholderTextColor={color.muted} value={toText} onFocus={() => beginTyping('to')} onPressIn={() => beginTyping('to')} onChangeText={v => edit('to',v)} style={[text, styles.input, { borderColor: field === 'to' ? '#739900' : color.line }]} autoCorrect={false} returnKeyType="search" onSubmitEditing={() => { if (from && to) void search(); }} />
         </View>
+        {!chosen && query.trim().length>=3 && <InlineGooglePlaces key={field} query={query} field={field} onSelect={choose}/>}
         {editing && <Text numberOfLines={1} style={[muted, styles.small]}>{field === 'from' ? `To: ${toText || 'Choose a destination'}` : `From: ${fromText || 'Choose a starting point'}`}</Text>}
         <View style={editing ? styles.hidden : undefined}>
         <View style={styles.actions}>{button(locating ? 'Locating…' : '◎ My location', () => { void locate(); }, false, locating)}{button('⇄ Swap', () => { invalidate(); setFrom(to); setTo(from); setFromText(toText); setToText(fromText); })}</View>
@@ -192,7 +193,6 @@ export default function JourneySearch() {
         {button('Compare in full web planner', () => { void Linking.openURL('https://mari-bus.vercel.app').catch(() => setMessage('Could not open your browser. Visit mari-bus.vercel.app.')); })}
       </View>}
       {results === null && !busy && <View style={styles.section}>
-        {!chosen && query.trim().length>=3 && <InlineGooglePlaces key={field} query={query} field={field} onSelect={choose}/>}
         {(chosen || query.trim().length<3) && !!saved.length && <><Text style={[text, styles.subtitle]}>Saved places</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.actions}>{saved.map(p => <View key={p.id}>{button(`★ ${p.name}`, () => choose(p))}</View>)}</ScrollView></>}
         {(chosen || query.trim().length<3) && !!recent.length && <View style={styles.actions}><Text style={[text, styles.subtitle]}>Recent searches</Text>{button('Clear', () => { setRecent([]); persist(RECENT, []); })}</View>}
         {(chosen || query.trim().length<3) && recent.map(placeRow)}
