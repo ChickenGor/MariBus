@@ -10,7 +10,7 @@ export function InlineGooglePlaces({query,field,onSelect}:InlineGooglePlacesProp
  const web=useRef<WebView<{}>>(null),[attempt,setAttempt]=useState(0),[error,setError]=useState(''),[loading,setLoading]=useState(true),[height,setHeight]=useState(220),[ready,setReady]=useState(false);
  const session=useRef(`${Date.now()}-${Math.random().toString(36).slice(2)}`),sequence=useRef(0),current=useRef(true),loaded=useRef(false),accepted=useRef(false),active=useRef('');
  const latest=useRef({query,field});latest.current={query,field};
- const url=pickerUrl({query:'',requestId:`inline-${session.current}-${attempt}`,field},process.env.EXPO_PUBLIC_API_URL)+'&inline=1&theme='+(dark?'dark':'light');
+ const url=pickerUrl({query:'',autocomplete:true,requestId:`inline-${session.current}-${attempt}`,field},process.env.EXPO_PUBLIC_API_URL)+'&inline=1&theme='+(dark?'dark':'light');
  const expectedUrl=useRef(url);expectedUrl.current=url;
  const timer=useRef<ReturnType<typeof setTimeout>|null>(null),pending=useRef<{query:string;requestId:string}|null>(null);
  function clearTimer(){if(timer.current)clearTimeout(timer.current);}

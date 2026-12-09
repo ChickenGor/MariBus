@@ -5,10 +5,9 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, AppState, Keyboard, KeyboardAvoidingView, Platform, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, useColorScheme, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { AGENCIES, journeyTimingLabel, apiRequest, displayTime, malaysiaClock, normalizeJourneys, rankJourneys, remember, restorePlaces, routeColor, routeInk, serviceTimestamp, type Journey, type Place } from '../lib/journeys';
+import { AGENCIES, storablePlaces, journeyTimingLabel, apiRequest, displayTime, malaysiaClock, normalizeJourneys, rankJourneys, remember, restorePlaces, routeColor, routeInk, serviceTimestamp, type Journey, type Place } from '../lib/journeys';
 import { googleJourneys } from '../lib/google-transit';
 import { GoogleJourneyMap } from '../components/GoogleJourneyMap';
-import { JourneyMap } from '../components/JourneyMap';
 import { InlineGooglePlaces } from '../components/InlineGooglePlaces';
 import { usableFix } from '../lib/map-trial';
 
@@ -71,7 +70,7 @@ export default function JourneySearch() {
     setEditing(false); fromInput.current?.blur(); toInput.current?.blur(); Keyboard.dismiss();
   }
   function persist(key: string, places: Place[]) {
-    writeQueue.current = writeQueue.current.then(() => AsyncStorage.setItem(key, JSON.stringify(places))).catch(() => { if (alive.current) setStorageMessage('Could not save changes on this phone.'); });
+    writeQueue.current = writeQueue.current.then(() => AsyncStorage.setItem(key, JSON.stringify(storablePlaces(places)))).catch(() => { if (alive.current) setStorageMessage('Could not save changes on this phone.'); });
   }
   function invalidate() { cancel(); setResults(null); setSelected(null); setMessage(''); }
   function edit(which: 'from' | 'to', value: string) {
@@ -198,7 +197,7 @@ export default function JourneySearch() {
       </View>}
     </ScrollView>
     </KeyboardAvoidingView>
-    {mapJourney && <Modal visible animationType="slide" onRequestClose={() => setMapJourney(null)}>{mapJourney.journey.provider === 'google' ? <GoogleJourneyMap {...mapJourney} onClose={() => setMapJourney(null)} /> : <JourneyMap {...mapJourney} onClose={() => setMapJourney(null)} />}</Modal>}
+    {mapJourney && <Modal visible animationType="slide" onRequestClose={() => setMapJourney(null)}><GoogleJourneyMap {...mapJourney} onClose={() => setMapJourney(null)} /></Modal>}
 
   </SafeAreaView>;
 }

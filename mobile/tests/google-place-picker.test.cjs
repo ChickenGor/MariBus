@@ -16,3 +16,10 @@ assert.equal(j.exports.restorePlaces(JSON.stringify([{...p,expiresAt:now-1}])).l
 console.log('Google place bridge checks passed: trusted origin, session, bounds, payload, safe query URL and cache expiry');
 
 assert.ok(read(payload,new URL(url).origin),'modern Android origin-only bridge accepted');assert.ok(read(payload,new URL(url).origin+'/'),'origin with trailing slash accepted');assert.equal(read(payload,new URL(url).origin+'/another-page'),null);assert.equal(read(payload,'https://example.com.attacker.test'),null);assert.equal(read(payload,new URL(url).origin+'/?different=1'),null);
+
+const autoUrl=pickerUrl({query:'Sunway Py',requestId:'r1',field:'to',autocomplete:true},'https://example.com');
+const auto=pickerSelection(JSON.stringify({...payload,name:'Sunway Pyramid Shopping Mall',userLabel:'Sunway Py'}),'https://example.com',autoUrl,'r1',now);
+assert.equal(auto.source,'google-autocomplete');assert.equal(auto.name,'Sunway Pyramid Shopping Mall');
+assert.equal(auto.userLabel,'Sunway Py');assert.equal(j.exports.storablePlaces([auto])[0].name,'Sunway Py','Google name stays in memory, user query on disk');
+assert.equal(j.exports.restorePlaces(JSON.stringify([{...auto,expiresAt:now-1}])).length,0,'autocomplete coordinates expire');
+assert.equal(pickerSelection(JSON.stringify(payload),'https://example.com',autoUrl,'r1',now),null,'old UI Kit page cannot impersonate autocomplete');

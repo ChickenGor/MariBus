@@ -2,10 +2,12 @@ import React, { useRef, useState, useEffect } from 'react';
 import { Pressable, ScrollView, Text as NativeText, View } from 'react-native';
 import MapView, { Marker, Polyline, PROVIDER_GOOGLE } from 'react-native-maps';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { GoogleTimetableMap } from './GoogleTimetableMap';
 import type { JourneyMapProps } from '../lib/selected-map';
 import { displayTime } from '../lib/journeys';
 function Text(props:React.ComponentProps<typeof NativeText>){return <NativeText {...props} style={[{fontFamily:'JetBrainsMono',color:'#182018'},props.style]}/>;}
-export function GoogleJourneyMap({journey,onClose}:JourneyMapProps){
+export function GoogleJourneyMap(props:JourneyMapProps){return props.journey.provider==='google'?<GoogleRouteMap {...props}/>:<GoogleTimetableMap {...props}/>;}
+export function GoogleRouteMap({journey,onClose}:JourneyMapProps){
  const map=useRef<MapView>(null),ready=useRef(false),[failed,setFailed]=useState(false);
  useEffect(()=>{const timer=setTimeout(()=>{if(!ready.current)setFailed(true);},20000);return()=>clearTimeout(timer);},[]);
  const steps=journey.googleRoute?.steps||[],points=steps.flatMap(s=>s.points);

@@ -2,9 +2,15 @@
 
 ## Native journey search · 9 December 2026
 
+Search now uses Google Autocomplete Data through the existing hosted Maps JavaScript integration, with MariBus-owned compact rows and no per-result external Maps button. A tap fetches the selected location and fills the full suggestion name. The existing web key must allow Maps JavaScript and Places API (New); a live Sunway query/selection passed with the current deployed configuration. Google attribution remains visible. Session tokens group typing and selection; only location is fetched after selection.
+
+Deploy `static/google-autocomplete.html` and `static/google-autocomplete.js` before installing `dist/maribus-google-autocomplete-arm64.apk`. No server API shape or credentials changed. The APK uses Google Maps for both Google itineraries and MariBus GTFS shapes/walking overlays; the separate MapLibre prototype is retained. Native Maps keys must be present as described below. Google names/addresses stay in memory; recent/favourite persistence retains the user's query label, place ID and coordinates with 30-day expiry. After restart those shortcuts show the user's label.
+
+`node scripts/check-google-autocomplete.cjs` checks the real page against a controlled SDK (six widths/themes, full-name selection, stale responses and safe text). Add `--live` only to opt into actual Google requests/billing. Phone keyboard/tap/map checks and native iOS compilation remain pending.
+
 From/To use Google Places as the single source for typed searches, alongside foreground current location and local recent/favourite shortcuts. Typing does not call local GTFS stop search. Selected coordinates feed the existing MariBus `/api/journeys/nearby` rail/bus timetable searches and Google Transit comparisons. Journey results show source labels, boarding/alighting times, route colours, walking estimates and destination ETA, with earliest-arrival/less-walking sorting.
 
-This migration includes provider-specific selected maps and optional pedestrian previews. Full web navigation, account syncing and live arrival times remain pending. Saved items here are separate from web saved items.
+This migration includes Google selected maps and optional pedestrian previews. Full web navigation, account syncing and live arrival times remain pending. Saved items here are separate from web saved items.
 The MapLibre trial remains at `/map-prototype` for development; it is not the
 selected-journey map. See [map trial instructions](MAP_PROTOTYPE.md).
 
