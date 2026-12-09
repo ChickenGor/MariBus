@@ -32,7 +32,7 @@ const routes=helpers.exports.normalizeJourneys([{route_short_name:'SPL',route_co
 (async()=>{const browser=await chromium.launch({headless:true});try{
  fs.mkdirSync('dist',{recursive:true});
  for(const width of [320,390,430])for(dark of [false,true])for(const scenario of ['search','results']){
-  index=0;seed=[from,scenario==='results'?to:null,'to',from.name,scenario==='results'?to.name:'',[],[to,from],[from],true,false,false,false,'','','',scenario==='results'?routes:null,'2026-12-08','fastest',null];
+  index=0;seed=[from,scenario==='results'?to:null,'to',from.name,scenario==='results'?to.name:'',[to,from],[from],true,false,false,'','',scenario==='results'?routes:null,'2026-12-08','fastest',null];
   const markup=renderToStaticMarkup(React.createElement(ctx.exports.default));
   const page=await browser.newPage({viewport:{width,height:844},deviceScaleFactor:2});
   await page.setContent(`<style>@font-face{font-family:JetBrainsMono;src:url(data:font/ttf;base64,${fs.readFileSync('assets/JetBrainsMono.ttf').toString('base64')})}*{box-sizing:border-box}body{margin:0}button,input{font:inherit}button{cursor:pointer}a{color:inherit}</style>${markup}`);
@@ -45,7 +45,7 @@ const routes=helpers.exports.normalizeJourneys([{route_short_name:'SPL',route_co
  for(const width of [320,390,430])for(const height of [360,440])for(const active of ['from','to']){
   dark=false;index=0;
   const first=active==='from'?from:to, second={...first,id:'second',name:active==='from'?'Pusat Bandar Damansara':'SJ610 IOI MALL PUCHONG',kind:active==='from'?'rail':'bus'};
-  seed=[active==='from'?null:from,null,active,active==='from'?'pusat bandar':from.name,active==='to'?'ioi mall puchong':'',[first,second],[],[],true,false,false,false,'','','',null,'','fastest',null,true];
+  seed=[active==='from'?null:from,null,active,active==='from'?'pusat bandar':from.name,active==='to'?'ioi mall puchong':'',[],[],true,false,false,'','',null,'','fastest',null,true];
   const markup=renderToStaticMarkup(React.createElement(ctx.exports.default));
   const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:2});
   await page.setContent(`<style>@font-face{font-family:JetBrainsMono;src:url(data:font/ttf;base64,${fs.readFileSync('assets/JetBrainsMono.ttf').toString('base64')})}*{box-sizing:border-box}body{margin:0;font-family:JetBrainsMono,monospace}button,input{font:inherit}</style>${markup}`);
@@ -54,7 +54,7 @@ const routes=helpers.exports.normalizeJourneys([{route_short_name:'SPL',route_co
   const bar=await input.boundingBox();if(!bar||bar.y>120)throw Error('Active input too low');
   if(await page.getByText('Where are we going?',{exact:true}).count())throw Error('Heading remained during typing');
   for(const place of [first]){
-   const box=await page.getByText(place.name,{exact:true}).first().boundingBox();
+   const box=await page.getByText('Google place suggestions',{exact:true}).first().boundingBox();
    if(!box||box.y+box.height>height)throw Error(`Suggestions covered at ${width}x${height} (${active})`);
   }
   if(width===390&&height===440&&active==='from')await page.screenshot({path:'dist/journey-keyboard-preview.png'});

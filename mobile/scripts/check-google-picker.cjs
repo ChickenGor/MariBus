@@ -44,7 +44,7 @@ customElements.define('gmp-place-search',class extends HTMLElement{
    await page.route('https://maps.googleapis.com/**',r=>{sdkLoads++;return r.fulfill({contentType:'application/javascript',body:mock});});
    await page.goto('http://127.0.0.1:5078/static/google-place-picker.html?request=session&inline=1');
    await page.evaluate(()=>window.mariBusSetQuery({query:'IOI Mall',requestId:'q1'}));
-   await page.getByText('Choose your place below.').waitFor();
+   await page.waitForFunction(()=>window.messages.some(m=>m.type==='google-status'&&m.status==='loaded'));
    if(await page.locator('#search').isVisible())throw Error('Inline search duplicated the native input');
    await page.evaluate(()=>{window.oldResult=document.querySelector('gmp-place-search');window.mariBusSetQuery({query:'Sunway Pyramid',requestId:'q2'});});
    await page.waitForFunction(()=>window.messages.some(m=>m.type==='google-status'&&m.requestId==='q2'&&m.status==='loaded'));

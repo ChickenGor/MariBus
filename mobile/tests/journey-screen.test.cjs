@@ -33,8 +33,8 @@ function text(n){if(typeof n==='string'||typeof n==='number')return String(n);if
 function input(label,v){nodes(tree).find(n=>n.type==='TextInput'&&n.props.accessibilityLabel===label).props.onChangeText(v);render();}
 function press(label){const n=nodes(tree).find(n=>n.type==='Pressable'&&(n.props.accessibilityLabel===label||text(n)===label));assert.ok(n,`Missing ${label}`);assert.ok(!n.props.disabled);n.props.onPress();render();}
 const flush=async()=>{for(let i=0;i<8;i++)await Promise.resolve();render();},pause=ms=>new Promise(r=>setTimeout(r,ms));
-const place=(name,id)=>({stop_id:id,stop_name:name,stop_lat:id==='SP24'?3.05:3.03,stop_lon:101.61});
-async function select(label,name,id){input(label,name);await pause(380);render();const requests=calls.splice(0);assert.equal(requests.length,2);requests.forEach((r,i)=>r.resolve({data:i===0?[place(name,id)]:[]}));await flush();press(`Use ${name} as ${label==='Starting point'?'starting point':'destination'}`);assert.ok(text(tree).includes('Where are we going?'),'selection restores full form');}
+const place=(name,id)=>({stop_id:id,stop_name:name,stop_lat:id==='SP24'?3.05:id==='SP10'?3.1:3.03,stop_lon:101.61});
+async function select(label,name,id){input(label,name);await pause(700);render();assert.equal(calls.length,0,'typing never calls local stop search');const picker=nodes(tree).find(n=>n.type==='InlineGooglePlaces');assert.ok(picker);picker.props.onSelect({id:`google:ChIJ_fixture_${id}`,name,lat:id==='SP24'?3.05:id==='SP10'?3.1:3.03,lng:101.61,kind:'place',source:'google-ui-kit',expiresAt:Date.now()+30*86400000});render();assert.ok(text(tree).includes('Where are we going?'));}
 (async()=>{
  render();await flush();
  const starting=nodes(tree).find(n=>n.type==='TextInput'&&n.props.accessibilityLabel==='Starting point');
@@ -52,16 +52,11 @@ async function select(label,name,id){input(label,name);await pause(380);render()
  press('Find transit routes →');const first=calls.splice(0);assert.equal(first.length,2);
  input('Destination','Cheras');first.forEach(r=>r.resolve({data:[]}));await flush();
  assert.ok(!text(tree).includes('Transit options'),'cancelled response cannot reopen results');assert.ok(first.every(r=>r.signal.aborted));
- await pause(380);render();calls.splice(0).forEach((r,i)=>r.resolve({data:i===0?[{...place('Cheras','SP10'),stop_lat:3.1}]:[]}));await flush();press('Use Cheras as destination');
+ await select('Destination','Cheras','SP10');
  press('Find transit routes →');const second=calls.splice(0),stop={stop_id:'SP25',stop_name:'Pusat Bandar Puchong',distance_m:78};
  second[0].resolve({data:[{route_short_name:'SPL',route_color:'76232F',departure_time:'18:00',arrival_time:'18:20',total_minutes:30,walk_minutes:2,transfers:0,from_stop:stop,to_stop:{...stop,stop_name:'Cheras'}}]});second[1].reject(Error('offline'));await flush();
  assert.ok(text(tree).includes('Some services could not be checked'));assert.ok(text(tree).includes('Arrive ≈ 6:21 pm'));press('View journey map');assert.ok(nodes(tree).some(n=>n.type==='Modal'),'map opens without replacing results');nodes(tree).find(n=>n.type==='Modal').props.onRequestClose();render();assert.ok(text(tree).includes('Transit options'),'Back retains route results');press('Journey summary');assert.ok(text(tree).includes('Get off at Cheras'));assert.ok(writes.length>0);
- press('Edit journey');input('Destination','IOI MALL PUCHONG');await pause(380);render();
- const aliases=calls.splice(0);assert.equal(aliases.find(r=>r.params.agency==='rapid-rail-kl').params.q,'IOI PUCHONG JAYA');
- assert.equal(aliases.find(r=>r.params.agency==='rapid-bus-kl').params.q,'IOI MALL PUCHONG');
- aliases.forEach(r=>r.resolve({data:r.params.agency==='rapid-rail-kl'?[place('IOI PUCHONG JAYA','SP24')]:[]}));await flush();
- assert.ok(!nodes(tree).some(n=>n.type==='Modal'),'place search does not open a modal');
- press('Use IOI PUCHONG JAYA as destination');assert.ok(text(tree).includes('Rail station'));
+ press('Edit journey');await select('Destination','IOI MALL PUCHONG','SP24');assert.ok(!text(tree).includes('No matching stations'),'no local-provider status is shown');
  input('Destination','Lotus Puchong');let picker=nodes(tree).find(n=>n.type==='InlineGooglePlaces');assert.ok(picker,'typing shows inline places without a second button');assert.equal(picker.props.query,'Lotus Puchong');
  picker.props.onSelect({id:'google:ChIJ_fixture_lotus',name:'Lotus Puchong',lat:3.035,lng:101.616,kind:'place',source:'google-ui-kit',expiresAt:Date.now()+30*86400000});render();
  assert.ok(!nodes(tree).some(n=>n.type==='InlineGooglePlaces'),'selection closes suggestions');

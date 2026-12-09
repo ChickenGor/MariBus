@@ -5,7 +5,7 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, AppState, Keyboard, KeyboardAvoidingView, Platform, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, useColorScheme, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { AGENCIES, journeyTimingLabel, stopSearchQuery, apiRequest, displayTime, malaysiaClock, normalizeJourneys, rankJourneys, remember, restorePlaces, routeColor, routeInk, serviceTimestamp, stopPlaces, type Journey, type Place } from '../lib/journeys';
+import { AGENCIES, journeyTimingLabel, apiRequest, displayTime, malaysiaClock, normalizeJourneys, rankJourneys, remember, restorePlaces, routeColor, routeInk, serviceTimestamp, type Journey, type Place } from '../lib/journeys';
 import { googleJourneys } from '../lib/google-transit';
 import { GoogleJourneyMap } from '../components/GoogleJourneyMap';
 import { JourneyMap } from '../components/JourneyMap';
@@ -24,9 +24,9 @@ export default function JourneySearch() {
   const [from, setFrom] = useState<Place | null>(null), [to, setTo] = useState<Place | null>(null);
   const [field, setField] = useState<'from' | 'to'>('to');
   const [fromText, setFromText] = useState(''), [toText, setToText] = useState('');
-  const [suggestions, setSuggestions] = useState<Place[]>([]), [recent, setRecent] = useState<Place[]>([]), [saved, setSaved] = useState<Place[]>([]);
-  const [hydrated, setHydrated] = useState(false), [suggesting, setSuggesting] = useState(false), [busy, setBusy] = useState(false), [locating, setLocating] = useState(false);
-  const [message, setMessage] = useState(''), [lookupMessage, setLookupMessage] = useState(''), [storageMessage, setStorageMessage] = useState('');
+  const [recent, setRecent] = useState<Place[]>([]), [saved, setSaved] = useState<Place[]>([]);
+  const [hydrated, setHydrated] = useState(false), [busy, setBusy] = useState(false), [locating, setLocating] = useState(false);
+  const [message, setMessage] = useState(''), [storageMessage, setStorageMessage] = useState('');
   const [results, setResults] = useState<Journey[] | null>(null), [searchDate, setSearchDate] = useState('');
   const [mode, setMode] = useState<'fastest' | 'walking'>('fastest');
   const [selected, setSelected] = useState<number | null>(null);
@@ -34,13 +34,13 @@ export default function JourneySearch() {
   const [mapJourney, setMapJourney] = useState<{journey:Journey;from:Place;to:Place}|null>(null);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null), fromInput = useRef<ComponentRef<typeof TextInput>>(null), toInput = useRef<ComponentRef<typeof TextInput>>(null);
   const query = field === 'from' ? fromText : toText, chosen = field === 'from' ? from : to;
-  const alive = useRef(true), generation = useRef(0), lookup = useRef(0), geo = useRef(0);
+  const alive = useRef(true), generation = useRef(0), geo = useRef(0);
   const requests = useRef(new Set<AbortController>());
   const writeQueue = useRef(Promise.resolve());
   const cancel = useCallback(() => {
-    generation.current++; lookup.current++; geo.current++;
+    generation.current++; geo.current++;
     for (const c of requests.current) c.abort(); requests.current.clear();
-    setBusy(false); setSuggesting(false); setLocating(false);
+    setBusy(false); setLocating(false);
   }, []);
   useFocusEffect(useCallback(() => () => cancel(), [cancel]));
   useEffect(() => {
@@ -56,7 +56,7 @@ export default function JourneySearch() {
       }
     }).catch(() => { if (valid) setStorageMessage('Saved places could not be loaded. You can still search.'); }).finally(() => { if (valid) setHydrated(true); });
     const subscription = AppState.addEventListener('change', state => { if (state === 'background') cancel(); });
-    return () => { valid = false; alive.current = false; subscription.remove(); for (const c of requests.current) c.abort(); generation.current++; lookup.current++; geo.current++; };
+    return () => { valid = false; alive.current = false; subscription.remove(); for (const c of requests.current) c.abort(); generation.current++; geo.current++; };
   }, [cancel]);
   useEffect(() => {
     const hidden = Keyboard.addListener('keyboardDidHide', () => {
@@ -76,11 +76,11 @@ export default function JourneySearch() {
   }
   function invalidate() { cancel(); setResults(null); setSelected(null); setMessage(''); }
   function edit(which: 'from' | 'to', value: string) {
-    invalidate(); beginTyping(which); setSuggestions([]); setLookupMessage('');
+    invalidate(); beginTyping(which);
     if (which === 'from') { setFrom(null); setFromText(value); } else { setTo(null); setToText(value); }
   }
   function choose(place: Place) {
-    finishTyping(); invalidate(); setSuggestions([]); setLookupMessage('');
+    finishTyping(); invalidate();
     if (field === 'from') { setFrom(place); setFromText(place.name); setField('to'); }
     else { setTo(place); setToText(place.name); }
     if (hydrated && place.kind !== 'location') { const next = remember(recent, place); setRecent(next); persist(RECENT, next); }
@@ -90,22 +90,6 @@ export default function JourneySearch() {
     const next = saved.some(p => p.id === place.id) ? saved.filter(p => p.id !== place.id) : remember(saved, place);
     setSaved(next); persist(SAVED, next);
   }
-  useEffect(() => {
-    if (chosen || query.trim().length < 2 || results !== null) { setSuggestions([]); setSuggesting(false); return; }
-    const ticket = ++lookup.current, controller = new AbortController(); requests.current.add(controller);
-    let timeout: ReturnType<typeof setTimeout>;
-    const debounce = setTimeout(() => {
-      setSuggesting(true); setLookupMessage('');
-      timeout = setTimeout(() => controller.abort(), 12000);
-      void Promise.allSettled(AGENCIES.map(agency => apiRequest('/api/stops', { agency, q: stopSearchQuery(query, agency), limit: '8' }, controller.signal, base).then(r => stopPlaces(r.data, agency)))).then(rows => {
-        if (!alive.current || ticket !== lookup.current) return;
-        const places = rows.flatMap(r => r.status === 'fulfilled' ? r.value : []);
-        setSuggestions(places); // Rail query is deliberately first, regardless of response order.
-        setLookupMessage(rows.some(r => r.status === 'rejected') ? 'Some station results are unavailable. Place search may still be available.' : places.length ? '' : 'No matching stations. Checking places below.');
-      }).finally(() => { clearTimeout(timeout); requests.current.delete(controller); if (alive.current && ticket === lookup.current) setSuggesting(false); });
-    }, 350);
-    return () => { clearTimeout(debounce); clearTimeout(timeout); controller.abort(); requests.current.delete(controller); };
-  }, [query, chosen, results, field]);
   async function locate() {
     invalidate(); const ticket = ++geo.current; setLocating(true);
     let timeout: ReturnType<typeof setTimeout> | undefined;
@@ -208,14 +192,10 @@ export default function JourneySearch() {
         {button('Compare in full web planner', () => { void Linking.openURL('https://mari-bus.vercel.app').catch(() => setMessage('Could not open your browser. Visit mari-bus.vercel.app.')); })}
       </View>}
       {results === null && !busy && <View style={styles.section}>
-        {suggesting && <ActivityIndicator color={color.ink} />}
-        {!!lookupMessage && <Text accessibilityLiveRegion="polite" style={[muted, styles.small]}>{lookupMessage}</Text>}
-        <View>{suggestions.filter(p=>p.kind==='rail').map(placeRow)}</View>
         {!chosen && query.trim().length>=3 && <InlineGooglePlaces key={field} query={query} field={field} onSelect={choose}/>}
-        <View>{suggestions.filter(p=>p.kind!=='rail').map(placeRow)}</View>
-        {!!saved.length && <><Text style={[text, styles.subtitle]}>Saved places</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.actions}>{saved.map(p => <View key={p.id}>{button(`★ ${p.name}`, () => choose(p))}</View>)}</ScrollView></>}
-        {!!recent.length && <View style={styles.actions}><Text style={[text, styles.subtitle]}>Recent searches</Text>{button('Clear', () => { setRecent([]); persist(RECENT, []); })}</View>}
-        {recent.map(placeRow)}
+        {(chosen || query.trim().length<3) && !!saved.length && <><Text style={[text, styles.subtitle]}>Saved places</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.actions}>{saved.map(p => <View key={p.id}>{button(`★ ${p.name}`, () => choose(p))}</View>)}</ScrollView></>}
+        {(chosen || query.trim().length<3) && !!recent.length && <View style={styles.actions}><Text style={[text, styles.subtitle]}>Recent searches</Text>{button('Clear', () => { setRecent([]); persist(RECENT, []); })}</View>}
+        {(chosen || query.trim().length<3) && recent.map(placeRow)}
         {!!storageMessage && <Text style={[muted, styles.small]}>{storageMessage}</Text>}
       </View>}
     </ScrollView>

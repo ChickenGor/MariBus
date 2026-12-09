@@ -19,7 +19,7 @@ export function InlineGooglePlaces({query,field,onSelect}:InlineGooglePlacesProp
    const token=`${session.current}-${++sequence.current}`;active.current=token;accepted.current=false;pending.current=null;setError('');setLoading(true);
    clearTimer();
    const debounce=setTimeout(()=>{if(!current.current)return;pending.current={query:query.trim(),requestId:token};inject();},650);
-   timer.current=setTimeout(()=>{if(current.current&&active.current===token){active.current='';setLoading(false);setError('Place search is unavailable. Retry or choose a station.');}},25000);
+   timer.current=setTimeout(()=>{if(current.current&&active.current===token){active.current='';setLoading(false);setError('Place search is unavailable. Please retry.');}},25000);
    return()=>{clearTimeout(debounce);clearTimer();active.current='';};
  },[query,field,attempt]);
  function retry(){loaded.current=false;setReady(false);setAttempt(n=>n+1);}
@@ -28,7 +28,7 @@ export function InlineGooglePlaces({query,field,onSelect}:InlineGooglePlacesProp
   {!!error&&<View style={{gap:8}}><Text style={{fontFamily:'JetBrainsMono',color:'#172017'}} accessibilityLiveRegion="polite">{error}</Text><Pressable accessibilityRole="button" onPress={retry} style={{minHeight:44,padding:10}}><Text style={{fontFamily:'JetBrainsMono',color:'#172017'}}>Retry places</Text></Pressable></View>}
   {!error&&<WebView<{}> ref={web} key={attempt} source={{uri:url}} containerStyle={{height,flex:0,opacity:ready?1:0}} style={{height,backgroundColor:'transparent'}} scrollEnabled={false} nestedScrollEnabled originWhitelist={['https://*','http://localhost:*','http://127.0.0.1:*','http://10.0.2.2:*']} incognito cacheEnabled={false} sharedCookiesEnabled={false} thirdPartyCookiesEnabled={false} javaScriptCanOpenWindowsAutomatically={false} setSupportMultipleWindows
     onLoadEnd={()=>{loaded.current=true;inject();}}
-    onError={()=>{if(current.current){active.current='';clearTimer();setLoading(false);setError('Place search could not load. Retry or choose a station.');}}}
+    onError={()=>{if(current.current){active.current='';clearTimer();setLoading(false);setError('Place search could not load. Please retry.');}}}
     onHttpError={event=>{if(current.current&&event.nativeEvent.url===url){active.current='';clearTimer();setLoading(false);setError('Place search needs the latest website deployment.');}}}
     onShouldStartLoadWithRequest={n=>n.isTopFrame===false||n.url===url||n.url==='about:blank'}
     onOpenWindow={e=>{try{if(new URL(e.nativeEvent.targetUrl).protocol==='https:')void Linking.openURL(e.nativeEvent.targetUrl).catch(()=>{});}catch{}}}
@@ -38,7 +38,7 @@ export function InlineGooglePlaces({query,field,onSelect}:InlineGooglePlacesProp
       if(value.requestId!==active.current||!active.current)return;
       if(value.type==='google-inline-ready'){setReady(true);return;}
       if(value.type==='google-height'){if(Number.isFinite(value.height)&&value.height>=40&&value.height<=1600)setHeight(Math.ceil(value.height));return;}
-      if(value.type==='google-status'&&['loaded','error'].includes(value.status)){clearTimer();setLoading(false);if(value.status==='error'){active.current='';setError('Google places could not load. Retry or choose a station.');}return;}
+      if(value.type==='google-status'&&['loaded','error'].includes(value.status)){clearTimer();setLoading(false);if(value.status==='error'){active.current='';setError('Google places could not load. Please retry.');}return;}
       const place=pickerSelection(event.nativeEvent.data,event.nativeEvent.url,url,active.current);
       if(place&&!accepted.current&&latest.current.query===query&&latest.current.field===field){accepted.current=true;active.current='';clearTimer();onSelect(place);}
     }}

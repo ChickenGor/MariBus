@@ -51,7 +51,7 @@
         const template=document.createElement('template');template.setAttribute('slot','details-item');
         template.content.append(document.createElement('gmp-place-name'),document.createElement('gmp-place-address'));element.append(template,document.createElement('gmp-place-attribution'));
       }else element.append(document.createElement('gmp-place-all-content'));
-      element.addEventListener('gmp-load',()=>{if(!active||searchElement!==element)return;clearTimeout(timer);submit.disabled=false;if(inline)send({type:'google-status',requestId,status:'loaded'});say(element.places?.length?'Choose your place below.':'No places found. Try adding a town or street.');});
+      element.addEventListener('gmp-load',()=>{if(!active||searchElement!==element)return;clearTimeout(timer);submit.disabled=false;if(inline)send({type:'google-status',requestId,status:'loaded'});say(element.places?.length?(inline?'':'Choose your place below.'):'No places found. Try adding a town or street.');});
       element.addEventListener('gmp-error',()=>{if(searchElement===element)fail();});
       element.addEventListener('gmp-select',event=>{
         if(!active||searchElement!==element||!element.selectable)return;

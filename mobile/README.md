@@ -1,18 +1,10 @@
 # MariBus Native
 
-## Native journey search · 8 December 2026
+## Native journey search · 9 December 2026
 
-The home screen now searches rail/bus stops and native address matches, accepts
-foreground current location, and keeps recent/favourite places on this phone.
-It calls the existing Flask `/api/stops` and `/api/journeys/nearby` endpoints for
-Rapid Rail and Klang Valley buses. Rail suggestions appear first. Results show
-scheduled boarding/alighting, route colours, walking estimates and destination
-ETA, with earliest-arrival/less-walking sorting and expandable summaries.
+From/To use Google Places as the single source for typed searches, alongside foreground current location and local recent/favourite shortcuts. Typing does not call local GTFS stop search. Selected coordinates feed the existing MariBus `/api/journeys/nearby` rail/bus timetable searches and Google Transit comparisons. Journey results show source labels, boarding/alighting times, route colours, walking estimates and destination ETA, with earliest-arrival/less-walking sorting.
 
-This is a transit migration slice, not full web-app parity. It includes a selected
-journey map and optional pedestrian previews, but does not yet provide navigation,
-combine rail and bus operators, use Google comparisons, sync accounts or supply
-live arrival times. Saved items here are separate from web saved items.
+This migration includes provider-specific selected maps and optional pedestrian previews. Full web navigation, account syncing and live arrival times remain pending. Saved items here are separate from web saved items.
 The MapLibre trial remains at `/map-prototype` for development; it is not the
 selected-journey map. See [map trial instructions](MAP_PROTOTYPE.md).
 
@@ -202,12 +194,7 @@ iOS rendering remain unverified.
 
 ## Google place search
 
-Rail/bus stop suggestions remain in the native search. For businesses,
-landmarks and addresses, type three characters and tap **Google places** in the
-compact header (or **Search Google places** below the full form). Google's
-Places UI Kit opens in an in-app panel with its own results and attribution.
-Choose a place, confirm/edit its journey label and return to the existing route
-planner. This uses the selected coordinates; it does not infer an entrance.
+Type at least three characters in From or To and pause briefly. One inline Google Places UI Kit list appears; tap once to select coordinates. Local station suggestions and their no-match messages are removed. Recent/saved shortcuts are hidden while live suggestions show. Google's attribution stays visible; there is no separate Google button or panel. The typed text supplies the journey label, and coordinates do not imply a usable pedestrian entrance.
 
 The picker page must be deployed and **Places UI Kit** enabled in the Google
 Cloud project for the existing public web key. The older APK cannot open the
@@ -219,9 +206,11 @@ panel lifecycle. `node scripts/check-google-picker.cjs` exercises the hosted pag
 with a local SDK stand-in at 320/390/430 px. These tests do not establish that the
 owner's Google API is activated or that live business results have loaded.
 
-Latest standalone APK: `dist/maribus-google-places-arm64.apk` (46.1 MB).
+Earlier full-panel APK: `dist/maribus-google-places-arm64.apk` (46.1 MB).
 Android release compilation, embedded source matching, native WebView inclusion
 and matching signing passed. The owner reports Google Cloud UI Kit is enabled;
 the new hosted picker page still needs pushing/deployment and a live phone test.
 
 Native hybrid routing: see `../docs/native-hybrid-routing.md`. Google Transit options use Google Maps; MariBus timetable options keep MapLibre. Run `npm run test:hybrid` for the provider normalization and SJ02 boarding checks.
+
+Google-only search APK: `dist/maribus-google-search-arm64.apk` (46.1 MB, 9 December 2026). Push/deploy the static JS update to remove the redundant success instruction. Native Google-only lookup works against the currently deployed inline page.

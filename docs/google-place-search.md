@@ -1,6 +1,6 @@
 # Google place picker for the native app
 
-From and To now search places directly: after three characters and a 650 ms pause, an inline Google Places UI Kit list appears below matching rail stations and above bus stops. No separate button, modal, second input or confirmation is used. Google owns the result cards and attribution; MariBus does not scrape or re-render business data. The compact name/address template requests at most three Google results.
+From and To use Google Places as the single source for typed searches. After three characters and a 650 ms pause, one Google result list appears directly below the active field. Local GTFS station autocomplete and its loading/no-match messages are removed. Saved/recent shortcuts remain available before typing and after selection; they are hidden while live results show. No separate search button, modal, second input or confirmation is used. Google owns the result cards and attribution; MariBus does not scrape or re-render business data. The compact name/address template requests at most three Google results. Google can search stations as well as shops/addresses; coordinate-based MariBus timetable and Google Transit routing remain unchanged.
 
 The hosted page `/static/google-place-picker.html?inline=1` stays mounted while typing. Queries are injected as safely serialized data and each receives a separate nonce. Older-query/field/origin messages and duplicate selections are rejected. Content height is measured by ResizeObserver so the surrounding native list scrolls above the keyboard. A ready handshake hides the old form if an outdated page is deployed; the timeout offers retry while station search remains available. The original full-page picker remains supported for older app versions.
 
@@ -41,7 +41,7 @@ until the deployed picker loads using the owner's enabled/restricted key.
    The picker uses the existing public web key, not the Android SDK key.
 3. Install the new standalone native APK (WebView is a new native dependency;
    the older grey-map APK does not contain the picker).
-4. Type at least three characters directly in From or To. Pause briefly, scroll past matching rail stations if needed, and tap the place in Google's inline list. Its coordinates select the endpoint immediately; there is no separate Google search button. The typed text supplies the journey label.
+4. Type at least three characters directly in From or To. Pause briefly, tap the place in Google's inline list. Its coordinates select the endpoint immediately; there is no separate Google search button. The typed text supplies the journey label.
 5. Check both origin/destination, keyboard visibility, Back/cancel, offline/retry,
    address/landmark disambiguation and returning to route selection. Google
    place coordinates do not themselves prove a usable pedestrian entrance.
@@ -70,3 +70,7 @@ Android bridge repair (8 December 2026): react-native-webview 14.0.1 uses Androi
 Live browser checks of the deployed inline page returned three results for the exact query PFCC and one PFCC Puchong result with no page errors and emitted ready/loaded bridge messages. This confirms deployment and live Google service response, not physical Android keyboard/selection behavior; no Android device was attached during diagnosis. No new Cloud setting or website deployment is needed for this native bridge repair.
 
 Bridge-fix standalone Android build passed (9m10s): `mobile/dist/maribus-search-fix-arm64.apk`, 46.1 MB, release/non-debuggable. Both fixed source modules match the embedded bundle and signing matches the previous app. Install this APK and retest PFCC on a phone; this repair requires no new hosted assets.
+
+Google-only search revision (9 December 2026): user explicitly preferred one Google search list over combined local/Google suggestions. Native typing issues no `/api/stops` calls. Parent endpoint, persistence, route cancellation and provider-specific map regressions pass; the no-local-lookup assertion is explicit. TypeScript, Google bridge and SDK stand-in/keyboard layout checks pass locally. Static page update removes the redundant successful-search instruction; deploy that update for the text cleanup. Native-only Google search works with the already deployed inline page. Phone verification remains pending.
+
+Google-only standalone Android build passed (10m04s): `mobile/dist/maribus-google-search-arm64.apk`, 46.1 MB, release/non-debuggable. Embedded home-screen and inline component sources match this checkout; signing matches the previous app. Owner screenshots on 9 December confirm the prior Android bridge now displays live Google results with the keyboard; the new Google-only build still needs phone selection/keyboard retesting.
