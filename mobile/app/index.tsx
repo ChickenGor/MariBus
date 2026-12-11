@@ -2,214 +2,87 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useFonts } from 'expo-font';
 import * as Location from 'expo-location';
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
-import { ActivityIndicator, AppState, Keyboard, KeyboardAvoidingView, Platform, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, useColorScheme, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { AGENCIES, storablePlaces, journeyTimingLabel, apiRequest, displayTime, malaysiaClock, normalizeJourneys, rankJourneys, remember, restorePlaces, routeColor, routeInk, serviceTimestamp, type Journey, type Place } from '../lib/journeys';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { ActivityIndicator, AppState, BackHandler, Keyboard, KeyboardAvoidingView, LayoutAnimation, Linking, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useColorScheme, useWindowDimensions, View } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AGENCIES, apiRequest, displayTime, malaysiaClock, normalizeJourneys, rankJourneys, remember, restorePlaces, routeColor, routeInk, storablePlaces, type Journey, type Place } from '../lib/journeys';
 import { googleJourneys } from '../lib/google-transit';
-import { GoogleJourneyMap } from '../components/GoogleJourneyMap';
-import { InlineGooglePlaces } from '../components/InlineGooglePlaces';
+import { backScreen, guideLegs, navigationBlock, remainingMinutes, type FlowScreen, type GuideLeg, type JourneyPreview } from '../lib/journey-flow';
+import { distance, walkingTiming } from '../lib/selected-map';
 import { usableFix } from '../lib/map-trial';
-
-const RECENT = 'maribus.native.recent.v1', SAVED = 'maribus.native.saved.v1';
-const base = process.env.EXPO_PUBLIC_API_URL;
-const glyph = { rail: '▤', bus: '▣', place: '⌖', location: '◎' };
-
-export default function JourneySearch() {
-  const dark = useColorScheme() === 'dark';
-  const [loaded] = useFonts({ JetBrainsMono: require('../assets/JetBrainsMono.ttf') });
-  const color = { bg: dark ? '#101310' : '#F7F8F4', card: dark ? '#202520' : '#FFFFFF', ink: dark ? '#F5F7F1' : '#172017', muted: dark ? '#AFBAAE' : '#566255', line: dark ? '#404A40' : '#D6DED2' };
-  const [from, setFrom] = useState<Place | null>(null), [to, setTo] = useState<Place | null>(null);
-  const [field, setField] = useState<'from' | 'to'>('to');
-  const [fromText, setFromText] = useState(''), [toText, setToText] = useState('');
-  const [recent, setRecent] = useState<Place[]>([]), [saved, setSaved] = useState<Place[]>([]);
-  const [hydrated, setHydrated] = useState(false), [busy, setBusy] = useState(false), [locating, setLocating] = useState(false);
-  const [message, setMessage] = useState(''), [storageMessage, setStorageMessage] = useState('');
-  const [results, setResults] = useState<Journey[] | null>(null), [searchDate, setSearchDate] = useState('');
-  const [mode, setMode] = useState<'fastest' | 'walking'>('fastest');
-  const [selected, setSelected] = useState<number | null>(null);
-  const [editing, setEditing] = useState(false);
-  const [mapJourney, setMapJourney] = useState<{journey:Journey;from:Place;to:Place}|null>(null);
-  const scroll = useRef<ComponentRef<typeof ScrollView>>(null), fromInput = useRef<ComponentRef<typeof TextInput>>(null), toInput = useRef<ComponentRef<typeof TextInput>>(null);
-  const query = field === 'from' ? fromText : toText, chosen = field === 'from' ? from : to;
-  const alive = useRef(true), generation = useRef(0), geo = useRef(0);
-  const requests = useRef(new Set<AbortController>());
-  const writeQueue = useRef(Promise.resolve());
-  const cancel = useCallback(() => {
-    generation.current++; geo.current++;
-    for (const c of requests.current) c.abort(); requests.current.clear();
-    setBusy(false); setLocating(false);
-  }, []);
-  useFocusEffect(useCallback(() => () => cancel(), [cancel]));
-  useEffect(() => {
-    alive.current = true;
-    let valid = true;
-    void Promise.all([AsyncStorage.getItem(RECENT), AsyncStorage.getItem(SAVED)]).then(([r,s]) => {
-      if (valid) {
-        const restoredRecent=restorePlaces(r),restoredSaved=restorePlaces(s);
-        setRecent(restoredRecent);setSaved(restoredSaved);
-        // Remove expired Google coordinates from disk, not just the visible list.
-        if((r||'[]')!==JSON.stringify(restoredRecent))persist(RECENT,restoredRecent);
-        if((s||'[]')!==JSON.stringify(restoredSaved))persist(SAVED,restoredSaved);
-      }
-    }).catch(() => { if (valid) setStorageMessage('Saved places could not be loaded. You can still search.'); }).finally(() => { if (valid) setHydrated(true); });
-    const subscription = AppState.addEventListener('change', state => { if (state === 'background') cancel(); });
-    return () => { valid = false; alive.current = false; subscription.remove(); for (const c of requests.current) c.abort(); generation.current++; geo.current++; };
-  }, [cancel]);
-  useEffect(() => {
-    const hidden = Keyboard.addListener('keyboardDidHide', () => {
-      setEditing(false);
-    });
-    return () => hidden.remove();
-  }, []);
-  useEffect(() => {
-    if (editing) scroll.current?.scrollTo({ y: 0, animated: false });
-  }, [editing, field]);
-  const focusIntent = useRef<'from'|'to'|null|undefined>(undefined);
-  function beginTyping(which: 'from' | 'to') { focusIntent.current=which; setField(which); setEditing(true); }
-  function acceptFocus(which:'from'|'to') {
-    // Restoring a previously hidden native input can emit a delayed focus event.
-    // Only an explicit tap/change may reopen an endpoint after selection.
-    if(focusIntent.current!==null&&(focusIntent.current===undefined||focusIntent.current===which))beginTyping(which);
-    else (which==='from'?fromInput:toInput).current?.blur();
-  }
-  function finishTyping() {
-    focusIntent.current=null; setEditing(false); fromInput.current?.blur(); toInput.current?.blur(); Keyboard.dismiss();
-  }
-  function persist(key: string, places: Place[]) {
-    writeQueue.current = writeQueue.current.then(() => AsyncStorage.setItem(key, JSON.stringify(storablePlaces(places)))).catch(() => { if (alive.current) setStorageMessage('Could not save changes on this phone.'); });
-  }
-  function invalidate() { cancel(); setResults(null); setSelected(null); setMessage(''); }
-  function edit(which: 'from' | 'to', value: string) {
-    invalidate(); beginTyping(which);
-    if (which === 'from') { setFrom(null); setFromText(value); } else { setTo(null); setToText(value); }
-  }
-  function choose(place: Place, endpoint: 'from'|'to' = field) {
-    finishTyping(); invalidate();
-    if (endpoint === 'from') { setFrom(place); setFromText(place.name); setField('to'); }
-    else { setTo(place); setToText(place.name); setField('to'); }
-    if (hydrated && place.kind !== 'location') { const next = remember(recent, place); setRecent(next); persist(RECENT, next); }
-  }
-  function toggleSaved(place: Place) {
-    if (!hydrated || place.kind === 'location') return;
-    const next = saved.some(p => p.id === place.id) ? saved.filter(p => p.id !== place.id) : remember(saved, place);
-    setSaved(next); persist(SAVED, next);
-  }
-  async function locate() {
-    invalidate(); const ticket = ++geo.current; setLocating(true);
-    let timeout: ReturnType<typeof setTimeout> | undefined;
-    try {
-      const permission = await Location.requestForegroundPermissionsAsync();
-      if (ticket !== geo.current) return;
-      if (permission.status !== 'granted') throw new Error('Allow location access in phone settings, or enter a starting point.');
-      const position = await Promise.race([Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High }), new Promise<never>((_,reject) => { timeout = setTimeout(() => reject(new Error('Location took too long. Go outdoors or enter a starting point.')), 15000); })]);
-      if (!alive.current || ticket !== geo.current) return;
-      if (!usableFix({ ...position.coords, timestamp: position.timestamp }, Date.now())) throw new Error('Could not get a recent location. Try again outdoors.');
-      setFrom({ id: 'current', name: 'Current location', lat: position.coords.latitude, lng: position.coords.longitude, kind: 'location' }); setFromText('Current location'); setField('to');
-      if ((position.coords.accuracy ?? Infinity) > 100) setMessage('Location accuracy is low. Check your starting point before searching.');
-    } catch (e) { if (alive.current && ticket === geo.current) setMessage(e instanceof Error ? e.message : 'Location unavailable. Enter a starting point.'); }
-    finally { clearTimeout(timeout); if (alive.current && ticket === geo.current) setLocating(false); }
-  }
-  async function search() {
-    if (!from || !to || busy) return;
-    finishTyping();
-    if (Math.abs(from.lat-to.lat) + Math.abs(from.lng-to.lng) < .0001) { setMessage('Choose different starting and destination points.'); return; }
-    cancel(); const ticket = ++generation.current, controller = new AbortController(); requests.current.add(controller);
-    const searchAt = Date.now(); const timing = malaysiaClock(searchAt); setSearchDate(timing.date); setBusy(true); setResults(null); setMessage(''); setSelected(null);
-    const timeout = setTimeout(() => controller.abort(), 25000);
-    try {
-      const rows = await Promise.allSettled([...AGENCIES.map(agency => apiRequest('/api/journeys/nearby', { agency, from_lat: String(from.lat), from_lng: String(from.lng), to_lat: String(to.lat), to_lng: String(to.lng), date: timing.date, departure_time: timing.time, time_mode: 'depart_at', limit: '8' }, controller.signal, base).then(r => ({ journeys: normalizeJourneys(r.data, agency, timing.date), notice: r.notice }))), googleJourneys(from,to,timing.date,searchAt,controller.signal,base)]);
-      if (!alive.current || ticket !== generation.current) return;
-      const options = rows.flatMap(r => r.status === 'fulfilled' ? r.value.journeys : []);
-      const failures = rows.filter(r => r.status === 'rejected').length;
-      if (failures === rows.length) throw new Error(controller.signal.aborted ? 'The search timed out. Please retry.' : 'Could not reach the transit service. Check your internet and retry.');
-      setResults(options);
-      const railEmpty = rows[0].status === 'fulfilled' && !rows[0].value.journeys.length && rows[2].status === 'rejected';
-      setMessage(failures ? 'Some services could not be checked. Results may be incomplete.' : options.length ? (railEmpty ? 'No rail timetable options were returned. The full planner may offer more routes.' : '') : 'No timetable options returned. Coverage may be incomplete. Try nearby stations or the full web planner.');
-    } catch (e) { if (alive.current && ticket === generation.current) setMessage(e instanceof Error ? e.message : 'Search failed. Please retry.'); }
-    finally { clearTimeout(timeout); requests.current.delete(controller); if (alive.current && ticket === generation.current) setBusy(false); }
-  }
-  const text = { color: color.ink, fontFamily: loaded ? 'JetBrainsMono' : undefined };
-  const muted = { ...text, color: color.muted };
-  function button(label: string, onPress: () => void, primary = false, disabled = false) {
-    return <Pressable accessibilityRole="button" accessibilityState={{ disabled }} disabled={disabled} onPress={onPress} style={[styles.button, { backgroundColor: primary ? '#C8FF24' : color.card, borderColor: color.line, opacity: disabled ? .5 : 1 }]}><Text style={[text, primary && { color: '#101310' }, styles.buttonText]}>{label}</Text></Pressable>;
-  }
-  function placeRow(place: Place) {
-    const isSaved = saved.some(p => p.id === place.id);
-    return <View key={place.id} style={[styles.place, { borderColor: color.line }]}>
-      <Pressable accessibilityRole="button" accessibilityLabel={`Use ${place.name} as ${field === 'from' ? 'starting point' : 'destination'}`} onPress={() => choose(place)} style={styles.placeMain}>
-        <View style={[styles.placeIcon,{backgroundColor:color.bg}]}><Text style={[muted, styles.icon]}>{glyph[place.kind]}</Text></View><Text numberOfLines={1} style={[text,styles.recentName]}>{place.name}</Text>
-      </Pressable>
-      <Pressable accessibilityRole="button" accessibilityLabel={`${isSaved ? 'Unsave' : 'Save'} ${place.name}`} accessibilityState={{ selected: isSaved, disabled: !hydrated }} disabled={!hydrated} onPress={() => toggleSaved(place)} style={styles.save}><Text style={[text, { fontSize: 23 }]}>{isSaved ? '★' : '☆'}</Text></Pressable>
-    </View>;
-  }
-  const sorted = rankJourneys(results || [], mode);
-  return <SafeAreaView style={[styles.screen, { backgroundColor: editing?color.card:color.bg }]}>
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-    <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" keyboardDismissMode="none" contentContainerStyle={[styles.content, editing && styles.typingContent]}>
-      {results !== null && <Text style={[text,styles.subtitle]}>Your journey</Text>}
-      {results !== null ? <View style={[styles.form, {gap:10}, { backgroundColor: color.card, borderColor: color.line }]}>
-        <Text style={[muted, styles.small]}>From {from?.name}</Text>
-        <Text style={[text, styles.name]}>To {to?.name}</Text>
-        {button('Edit journey', invalidate)}
-      </View> : <View style={[styles.form, editing && styles.typingForm, { backgroundColor: color.card, borderColor: color.line }]}>
-        <View style={[styles.inputRow,editing&&styles.activeBar,{borderColor:color.line,backgroundColor:editing?color.bg:undefined},editing && field !== 'from' ? styles.hidden : undefined]}>
-        <Text accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[muted,styles.fieldIcon]}>{editing?'⌕':'○'}</Text>
-        <TextInput ref={fromInput} accessibilityLabel="Starting point" placeholder={editing?'Search starting point':'From'} placeholderTextColor={color.muted} value={fromText} onFocus={() => acceptFocus('from')} onPressIn={() => beginTyping('from')} onChangeText={v => edit('from',v)} style={[text,styles.input]} autoCorrect={false} returnKeyType="done" onSubmitEditing={finishTyping} />
-        {editing&&!!fromText&&<Pressable accessibilityRole="button" accessibilityLabel="Clear starting point" style={styles.swap} onPress={()=>edit('from','')}><Text style={[muted,{fontSize:20}]}>×</Text></Pressable>}
-        <Pressable accessibilityRole="button" accessibilityLabel="Use current location" accessibilityState={{disabled:locating}} disabled={locating} onPress={()=>{finishTyping();void locate();}} style={styles.swap}>{locating?<ActivityIndicator color={color.ink}/>:<Text style={[muted,{fontSize:23}]}>◎</Text>}</Pressable>
-        </View>
-        <View style={[styles.inputRow,editing&&styles.activeBar,{borderColor:color.line,backgroundColor:editing?color.bg:undefined},editing && field !== 'to' ? styles.hidden : undefined]}>
-        <Text accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[muted,styles.fieldIcon]}>⌕</Text>
-        <TextInput ref={toInput} accessibilityLabel="Destination" placeholder={editing?'Search destination':'Where to?'} placeholderTextColor={color.muted} value={toText} onFocus={() => acceptFocus('to')} onPressIn={() => beginTyping('to')} onChangeText={v => edit('to',v)} style={[text,styles.input]} autoCorrect={false} returnKeyType="search" onSubmitEditing={() => { if (from && to) void search(); }} />
-        {editing&&!!toText&&<Pressable accessibilityRole="button" accessibilityLabel="Clear destination" style={styles.swap} onPress={()=>edit('to','')}><Text style={[muted,{fontSize:20}]}>×</Text></Pressable>}
-        {!editing && <Pressable accessibilityRole="button" accessibilityLabel="Swap starting point and destination" onPress={()=>{invalidate();setFrom(to);setTo(from);setFromText(toText);setToText(fromText);}} style={styles.swap}><Text style={[muted,{fontSize:23}]}>⇄</Text></Pressable>}
-        </View>
-        {!chosen && query.trim().length>=3 && <InlineGooglePlaces key={field} query={query} field={field} onSelect={place=>choose(place,field)}/>}
-        <View style={editing ? styles.hidden : undefined}>
-        <View style={styles.searchFooter}><Text style={[muted,styles.small]}>Leave now</Text><View style={{flex:1}}>{button(busy?'Searching…':'Search',()=>{void search();},true,!from||!to||busy||locating)}</View></View>
-        {busy && <View style={styles.actions}><ActivityIndicator color={color.ink} />{button('Cancel search', invalidate)}</View>}
-        </View>
-      </View>}
-      {!!message && <Text accessibilityLiveRegion="polite" style={[text, styles.message]}>{message}</Text>}
-      {results !== null && <View style={styles.section}>
-        <Text style={[text, styles.subtitle]}>Transit options</Text>
-        <Text style={[muted, styles.small]}>Transit estimates · not live arrivals</Text>
-        <View style={styles.actions}>{button(`${mode === 'fastest' ? '✓ ' : ''}Earliest arrival`, () => { setMode('fastest'); setSelected(null); })}{button(`${mode === 'walking' ? '✓ ' : ''}Less walking`, () => { setMode('walking'); setSelected(null); })}</View>
-        {sorted.map((journey,index) => <View key={`${journey.agency}:${journey.from_stop.stop_id}:${journey.departure_time}:${index}`} style={[styles.route, { backgroundColor: color.card, borderColor: color.line }]}>
-          <View style={styles.routeHeader}><Text style={[text, styles.duration]}>{Math.ceil(journey.total_minutes)} min</Text><Text style={[text, styles.eta]}>Arrive ≈ {displayTime(journey.destinationTime)}{malaysiaClock(journey.destinationTime).date !== searchDate ? ' (+1 day)' : ''}</Text></View>
-          <View style={styles.badges}>{(journey.legs || [journey]).map((leg,i) => <View key={i} style={[styles.badge, { backgroundColor: routeColor(leg.route_color || journey.route_color) }]}><Text style={[text, styles.small, { color: routeInk(leg.route_color || journey.route_color) }]}>{leg.route_short_name}</Text></View>)}</View>
-          <Text style={[muted, styles.small]}>{journey.walk_minutes} min walk · {journey.transfers} {journey.transfers === 1 ? 'transfer' : 'transfers'}</Text>
-          <Text style={[muted, styles.small]}>{journey.provider === 'google' ? 'Google Maps · transit estimates' : 'MariBus · timetable estimates'}</Text>
-          <Text style={[text, styles.small]}>Board {journey.from_stop.stop_name}</Text>
-          <Text style={[muted, styles.small]}>{journey.provider === 'google' ? 'Google estimate' : journeyTimingLabel(journey)} · {displayTime(serviceTimestamp(searchDate, journey.departure_time))}</Text>
-          {button('View journey map', () => { if(from && to) { finishTyping(); setMapJourney({journey,from,to}); } })}
-          {journey.provider !== 'google' && button(selected === index ? 'Hide summary' : 'Journey summary', () => setSelected(selected === index ? null : index))}
-          {selected === index && journey.provider !== 'google' && <View style={styles.section}>
-            <Text style={[text, styles.small]}>Walk to {journey.from_stop.stop_name} · approximately {Math.ceil(journey.from_stop.distance_m / 78)} min</Text>
-            {!!journey.transfer_stop && <Text style={[text, styles.small]}>Change at {journey.transfer_stop.stop_name}</Text>}
-            <Text style={[text, styles.small]}>Get off at {journey.to_stop.stop_name} · {journeyTimingLabel(journey).toLowerCase()} {displayTime(serviceTimestamp(searchDate, journey.arrival_time))}</Text>
-            <Text style={[text, styles.small]}>Walk to {to?.name} · approximately {Math.ceil(journey.to_stop.distance_m / 78)} min</Text>
-            <Text style={[muted, styles.small]}>Walking uses approximate stop distances, not a checked pedestrian route. Fare unavailable. Map guidance is the next migration step.</Text>
-          </View>}
-        </View>)}
-        <Text style={[muted, styles.small]}>Google Transit and MariBus timetables are checked separately. Coverage and estimates can differ.</Text>
-        {button('Compare in full web planner', () => { void Linking.openURL('https://mari-bus.vercel.app').catch(() => setMessage('Could not open your browser. Visit mari-bus.vercel.app.')); })}
-      </View>}
-      {results === null && !busy && <View style={[styles.section,styles.shortcutSection]}>
-        {(chosen || query.trim().length<3) && !!saved.length && <><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.actions}>{saved.map(p => <View key={p.id}>{button(`★ ${p.name}`, () => choose(p))}</View>)}</ScrollView></>}
-        {(chosen || query.trim().length<3) && !!recent.length && <View style={styles.actions}><Text style={[text, styles.subtitle]}>Recent</Text><Pressable accessibilityRole="button" accessibilityLabel="Clear recent searches" style={styles.clearRecent} onPress={()=>{setRecent([]);persist(RECENT,[]);}}><Text style={[muted,styles.small]}>Clear</Text></Pressable></View>}
-        {(chosen || query.trim().length<3) && recent.map(placeRow)}
-        {!!storageMessage && <Text style={[muted, styles.small]}>{storageMessage}</Text>}
-      </View>}
-    </ScrollView>
-    </KeyboardAvoidingView>
-    {mapJourney && <Modal visible animationType="slide" onRequestClose={() => setMapJourney(null)}><GoogleJourneyMap {...mapJourney} onClose={() => setMapJourney(null)} /></Modal>}
-
-  </SafeAreaView>;
+import { JourneyCanvas } from '../components/JourneyCanvas';
+import { InlineGooglePlaces } from '../components/InlineGooglePlaces';
+const RECENT='maribus.native.recent.v1',SAVED='maribus.native.saved.v1',base=process.env.EXPO_PUBLIC_API_URL;
+export default function JourneySearch(){
+ const dark=useColorScheme()==='dark',[fonts]=useFonts({JetBrainsMono:require('../assets/JetBrainsMono.ttf')}),{height}=useWindowDimensions(),insets=useSafeAreaInsets();
+ const color={bg:dark?'#141814':'#F4F5F0',card:dark?'#202620':'#FFFFFF',ink:dark?'#F3F6ED':'#172018',muted:dark?'#AFBAAF':'#626C63',border:dark?'#3C473D':'#DCE1D8'};
+ const text={fontFamily:fonts?'JetBrainsMono':undefined,color:color.ink},muted={...text,color:color.muted};
+ const [screen,setScreen]=useState<FlowScreen>('home'),[from,setFrom]=useState<Place|null>(null),[to,setTo]=useState<Place|null>(null),[field,setField]=useState<'from'|'to'>('to');
+ const [fromText,setFromText]=useState(''),[toText,setToText]=useState(''),[recent,setRecent]=useState<Place[]>([]),[saved,setSaved]=useState<Place[]>([]),[hydrated,setHydrated]=useState(false);
+ const [busy,setBusy]=useState(false),[locating,setLocating]=useState(false),[message,setMessage]=useState(''),[results,setResults]=useState<Journey[]>([]),[selected,setSelected]=useState<Journey|null>(null),[mode,setMode]=useState<'fastest'|'walking'|'transfers'>('fastest'),[date,setDate]=useState('');
+ const [preview,setPreview]=useState<JourneyPreview|null>(null),[expanded,setExpanded]=useState(false),[foreground,setForeground]=useState(true),[legIndex,setLegIndex]=useState(0),[legStarted,setLegStarted]=useState(0),[now,setNow]=useState(Date.now()),[guideMessage,setGuideMessage]=useState(''),[fix,setFix]=useState<Location.LocationObject|null>(null),[activeLegs,setActiveLegs]=useState<GuideLeg[]>([]);
+ const alive=useRef(true),generation=useRef(0),requests=useRef(new Set<AbortController>()),writeQueue=useRef(Promise.resolve()),returnScreen=useRef<FlowScreen>('home');
+ const fromInput=useRef<ComponentRef<typeof TextInput>>(null),toInput=useRef<ComponentRef<typeof TextInput>>(null),scroll=useRef<ComponentRef<typeof ScrollView>>(null),focusIntent=useRef<'from'|'to'|null>(null),selectedRef=useRef(selected),lastFixTime=useRef(0);selectedRef.current=selected;
+ const cancel=useCallback(()=>{generation.current++;for(const c of requests.current)c.abort();requests.current.clear();setBusy(false);setLocating(false);},[]);
+ function persist(key:string,places:Place[]){writeQueue.current=writeQueue.current.then(()=>AsyncStorage.setItem(key,JSON.stringify(storablePlaces(places)))).catch(()=>{if(alive.current)setMessage('Could not save places on this phone.');});}
+ useEffect(()=>{alive.current=true;let current=true;void Promise.all([AsyncStorage.getItem(RECENT),AsyncStorage.getItem(SAVED)]).then(([r,s])=>{if(current){const rr=restorePlaces(r),ss=restorePlaces(s);setRecent(rr);setSaved(ss);if((r||'[]')!==JSON.stringify(rr))persist(RECENT,rr);if((s||'[]')!==JSON.stringify(ss))persist(SAVED,ss);}}).catch(()=>{if(current)setMessage('Recent places could not load.');}).finally(()=>{if(current)setHydrated(true);});const sub=AppState.addEventListener('change',value=>{setForeground(value==='active');if(value==='background')cancel();else if(value==='active')setNow(Date.now());});return()=>{alive.current=false;current=false;sub.remove();generation.current++;for(const c of requests.current)c.abort();};},[cancel]);
+ useFocusEffect(useCallback(()=>()=>cancel(),[cancel]));
+ useEffect(()=>{scroll.current?.scrollTo({y:0,animated:false});},[screen]);
+ function transition(next:FlowScreen){LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);setScreen(next);}
+ function setPanelExpanded(value:boolean|((prior:boolean)=>boolean)){LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);setExpanded(value);}
+ function dismiss(){focusIntent.current=null;fromInput.current?.blur();toInput.current?.blur();Keyboard.dismiss();}
+ function closeSearch(){dismiss();cancel();setFromText(from?.name||'');setToText(to?.name||'');transition(returnScreen.current);setPanelExpanded(false);setMessage('');}
+ const back=useCallback(()=>{if(screen==='search'){closeSearch();return true;}const next=backScreen(screen);if(!next)return false;if(screen==='routes')cancel();if(screen==='complete'){setSelected(null);setPreview(null);}transition(next);setPanelExpanded(false);return true;},[screen,from,to,cancel]);
+ useFocusEffect(useCallback(()=>{const sub=BackHandler.addEventListener('hardwareBackPress',back);return()=>sub.remove();},[back]));
+ const previewLegs=useMemo(()=>selected?guideLegs(selected,preview?.journey===selected?preview.data:null,date):[],[selected,preview,date]),guiding=screen==='navigation'||screen==='end',legs=guiding?activeLegs:previewLegs;
+ useEffect(()=>{if(!foreground||!selected||!['routes','details','navigation','end'].includes(screen))return;const timer=setInterval(()=>setNow(Date.now()),15000);return()=>clearInterval(timer);},[selected,screen,foreground]);
+ useEffect(()=>{if(screen!=='navigation'||!foreground)return;let current=true,watch:Location.LocationSubscription|undefined;lastFixTime.current=0;setGuideMessage('Requesting foreground GPS…');void Location.requestForegroundPermissionsAsync().then(async permission=>{if(!current)return;if(permission.status!=='granted'){setGuideMessage('GPS off · confirm each step manually');return;}const subscription=await Location.watchPositionAsync({accuracy:Location.Accuracy.High,timeInterval:5000,distanceInterval:10},position=>{if(!current||!usableFix({...position.coords,timestamp:position.timestamp},Date.now(),lastFixTime.current))return;lastFixTime.current=position.timestamp;setFix(position);setGuideMessage((position.coords.accuracy??Infinity)<=100?'Foreground GPS · confirm boarding and stops':'GPS accuracy is low · confirm each step');});if(current)watch=subscription;else subscription.remove();}).catch(()=>{if(current)setGuideMessage('GPS unavailable · confirm each step manually');});return()=>{current=false;watch?.remove();if(alive.current)setFix(null);};},[screen,foreground]);
+ const onPreview=useCallback((value:JourneyPreview)=>{if(value.journey===selectedRef.current)setPreview(value);},[]);
+ function openSearch(which:'from'|'to'){returnScreen.current=screen==='search'?returnScreen.current:screen;cancel();setMessage('');focusIntent.current=which;setField(which);setFromText(which==='from'?'':from?.name||'');setToText(which==='to'?'':to?.name||'');transition('search');setPanelExpanded(false);}
+ function edit(which:'from'|'to',value:string){focusIntent.current=which;setField(which);if(which==='from')setFromText(value);else setToText(value);}
+ function acceptFocus(which:'from'|'to'){if(focusIntent.current===which)setField(which);else (which==='from'?fromInput:toInput).current?.blur();}
+ async function locate():Promise<Place|null>{cancel();const ticket=++generation.current;setLocating(true);setMessage('');let timeout:ReturnType<typeof setTimeout>|undefined;try{const permission=await Location.requestForegroundPermissionsAsync();if(!alive.current||ticket!==generation.current)return null;if(permission.status!=='granted')throw Error('Allow location access, or choose a starting point.');const position=await Promise.race([Location.getCurrentPositionAsync({accuracy:Location.Accuracy.High}),new Promise<never>((_,reject)=>{timeout=setTimeout(()=>reject(Error('Location took too long. Choose a starting point.')),15000);})]);if(!alive.current||ticket!==generation.current)return null;if(!usableFix({...position.coords,timestamp:position.timestamp},Date.now())||(position.coords.accuracy??Infinity)>100)throw Error('Location is not accurate enough. Go outdoors or choose a starting point.');const p:Place={id:'current',name:'Current location',lat:position.coords.latitude,lng:position.coords.longitude,kind:'location'};setFrom(p);setFromText(p.name);return p;}catch(error){if(alive.current&&ticket===generation.current)setMessage(error instanceof Error?error.message:'Location unavailable.');return null;}finally{clearTimeout(timeout);if(alive.current&&ticket===generation.current)setLocating(false);}}
+ async function search(origin:Place=from!,destination:Place=to!){
+  if(!origin||!destination)return;dismiss();cancel();const ticket=++generation.current,controller=new AbortController();requests.current.add(controller);
+  if(Math.abs(origin.lat-destination.lat)+Math.abs(origin.lng-destination.lng)<.0001){setMessage('Choose different starting and destination points.');transition('search');focusIntent.current='to';requests.current.delete(controller);controller.abort();return;}
+  transition('routes');setPanelExpanded(false);setResults([]);setSelected(null);setPreview(null);setBusy(true);setMessage('');const at=Date.now(),clock=malaysiaClock(at);setDate(clock.date);setNow(at);const timeout=setTimeout(()=>controller.abort(),25000);
+  try{const rows=await Promise.allSettled([...AGENCIES.map(agency=>apiRequest('/api/journeys/nearby',{agency,from_lat:String(origin.lat),from_lng:String(origin.lng),to_lat:String(destination.lat),to_lng:String(destination.lng),date:clock.date,departure_time:clock.time,time_mode:'depart_at',limit:'8'},controller.signal,base).then(r=>normalizeJourneys(r.data,agency,clock.date))),googleJourneys(origin,destination,clock.date,at,controller.signal,base).then(r=>r.journeys)]);if(!alive.current||ticket!==generation.current)return;const options=rows.flatMap(r=>r.status==='fulfilled'?r.value:[]),failures=rows.filter(r=>r.status==='rejected').length;if(failures===rows.length)throw Error(controller.signal.aborted?'Search timed out. Please retry.':'Could not reach the transit services. Please retry.');setResults(options);setSelected(rankJourneys(options)[0]||null);setMessage(!options.length?'No routes found. Try nearby stations or compare in the web planner.':failures?'Some services could not be checked. Results may be incomplete.':'');}catch(error){if(alive.current&&ticket===generation.current)setMessage(error instanceof Error?error.message:'Search failed.');}finally{clearTimeout(timeout);requests.current.delete(controller);if(alive.current&&ticket===generation.current)setBusy(false);}
+ }
+ async function choose(place:Place,which:'from'|'to'=field){dismiss();cancel();if(hydrated&&place.kind!=='location'){const next=remember(recent,place);setRecent(next);persist(RECENT,next);}if(which==='from'){setFrom(place);setFromText(place.name);setField('to');if(to)await search(place,to);else{setSelected(null);setPreview(null);setResults([]);focusIntent.current='to';transition('search');setToText('');}}else{setTo(place);setToText(place.name);setField('to');let origin=from;if(!origin||origin.kind==='location'){const lookup=locate(),ticket=generation.current;origin=await lookup;if(!alive.current||ticket!==generation.current)return;}if(origin)await search(origin,place);else{transition('search');setField('from');focusIntent.current='from';setFromText('');}}}
+ function toggleSaved(place:Place){if(!hydrated||place.kind==='location')return;const next=saved.some(p=>p.id===place.id)?saved.filter(p=>p.id!==place.id):remember(saved,place);setSaved(next);persist(SAVED,next);}
+ function selectRoute(journey:Journey){setSelected(journey);setPreview(null);setMessage('');}
+ const sorted=useMemo(()=>mode==='transfers'?[...results].sort((a,b)=>a.transfers-b.transfers||a.destinationTime-b.destinationTime):rankJourneys(results,mode),[results,mode]);
+ const currentPreview=preview?.journey===selected?preview:null,conflict=!!selected&&walkingTiming(selected,currentPreview?.data||null).conflict,blocked=selected?navigationBlock(selected,currentPreview,date,now):'Choose a route.';
+ const sheetHeight=screen==='search'?Math.max(0,height-insets.top-insets.bottom):Math.min(height-insets.top-insets.bottom-100,expanded?height*.76:screen==='home'?230:screen==='routes'?380:screen==='details'?height*.61:screen==='navigation'?300:240);
+ const pan=useMemo(()=>PanResponder.create({onStartShouldSetPanResponder:()=>false,onMoveShouldSetPanResponderCapture:(_,g)=>Math.abs(g.dy)>10,onMoveShouldSetPanResponder:(_,g)=>Math.abs(g.dy)>10,onPanResponderRelease:(_,g)=>{if(g.dy<-25)setPanelExpanded(true);else if(g.dy>25)setPanelExpanded(false);}}),[]);
+ const query=field==='from'?fromText:toText;
+ function button(label:string,onPress:()=>void,primary=false,disabled=false){return <Pressable accessibilityRole="button" accessibilityLabel={label==='‹'?'Back':label} accessibilityState={{disabled}} disabled={disabled} onPress={onPress} style={[styles.button,{backgroundColor:primary?'#C8FF24':color.bg,borderColor:color.border,opacity:disabled?.5:1}]}><Text style={[text,styles.buttonText,primary&&{color:'#142000'}]}>{label}</Text></Pressable>;}
+ function badge(journey:Journey){return <View style={styles.row}>{(journey.legs?.length?journey.legs:[journey]).map((leg,i)=><View key={i} style={[styles.badge,{backgroundColor:routeColor(leg.route_color)}]}><Text style={[text,styles.small,{color:routeInk(leg.route_color)}]}>{leg.route_short_name}</Text></View>)}</View>;}
+ function placeRow(place:Place,which:'from'|'to'=field){return <View key={place.id} style={[styles.place,{borderColor:color.border}]}><Pressable accessibilityRole="button" accessibilityLabel={`Use ${place.name} as ${which==='from'?'starting point':'destination'}`} onPress={()=>{void choose(place,which);}} style={styles.placeMain}><Text style={[muted,{fontSize:21}]}>{place.kind==='rail'?'▤':place.kind==='bus'?'▣':'⌖'}</Text><Text numberOfLines={1} style={[text,styles.name,{flex:1}]}>{place.name}</Text></Pressable><Pressable accessibilityRole="button" accessibilityLabel={`${saved.some(p=>p.id===place.id)?'Unsave':'Save'} ${place.name}`} onPress={()=>toggleSaved(place)} style={styles.iconButton}><Text style={[muted,{fontSize:24}]}>{saved.some(p=>p.id===place.id)?'★':'☆'}</Text></Pressable></View>;}
+ function webPlanner(){void Linking.openURL('https://mari-bus.vercel.app').catch(()=>setMessage('Could not open the web planner.'));}
+ const activeLeg=legs[legIndex],remaining=remainingMinutes(legs,legIndex,legStarted,now),target=activeLeg?.target,metres=fix&&target&&Date.now()-fix.timestamp<30000&&(fix.coords.accuracy??Infinity)<=100?Math.round(distance([fix.coords.longitude,fix.coords.latitude],target)):null;
+ function start(){if(!selected)return;const reason=navigationBlock(selected,currentPreview,date,Date.now());if(reason){setMessage(reason);setNow(Date.now());return;}setActiveLegs(previewLegs);setLegIndex(0);setLegStarted(Date.now());setNow(Date.now());transition('navigation');setPanelExpanded(false);}
+ function advance(){if(legIndex>=legs.length-1){transition('complete');setPanelExpanded(false);}else{setLegIndex(i=>i+1);setLegStarted(Date.now());setNow(Date.now());}}
+ return <SafeAreaView style={{flex:1,backgroundColor:color.bg}} edges={['top','left','right']}><View style={{flex:1}}>
+  <JourneyCanvas journey={selected} from={from} to={to} bottom={screen==='search'?0:sheetHeight+insets.bottom} active={foreground} fix={fix&&now-fix.timestamp<=30000&&(fix.coords.accuracy??Infinity)<=100?fix.coords:null} onPreview={onPreview}/>
+  {screen!=='search'&&<View style={styles.top}>{screen==='home'?<Pressable accessibilityRole="button" accessibilityLabel="Search destination" onPress={()=>openSearch('to')} style={[styles.searchBar,{backgroundColor:color.card}]}><Text style={[muted,{fontSize:21}]}>⌕</Text><Text style={[text,styles.subtitle]}>Where to?</Text></Pressable>:guiding?<View style={[styles.searchBar,{backgroundColor:color.card,justifyContent:'space-between'}]}><Text numberOfLines={1} style={[text,styles.name,{flex:1}]}>{to?.name}</Text><Text style={[text,styles.subtitle]}>{remaining} min</Text></View>:<View style={[styles.searchBar,{backgroundColor:color.card}]}>{button('‹',()=>back())}<View style={{flex:1}}><Text numberOfLines={1} style={[muted,styles.small]}>{from?.name}</Text><Text numberOfLines={1} style={[text,styles.name]}>{to?.name}</Text></View>{button('Edit',()=>openSearch('to'))}</View>}</View>}
+  <KeyboardAvoidingView behavior={Platform.OS==='ios'?'padding':undefined} style={[styles.sheet,{height:sheetHeight+insets.bottom,backgroundColor:color.card,paddingBottom:insets.bottom}]}>
+   {screen!=='search'&&<View {...pan.panHandlers}><Pressable accessibilityRole="button" accessibilityLabel={expanded?'Collapse journey panel':'Expand journey panel'} onPress={()=>setPanelExpanded(v=>!v)} style={styles.grip}><View style={[styles.gripLine,{backgroundColor:color.border}]}/></Pressable></View>}
+   <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content} style={{flex:1}}>
+    {screen==='home'&&<><Text style={[text,styles.title]}>Where are we going?</Text><Text style={[muted,styles.small]}>Starting from {from?.name||'your current location'}</Text>{button('Change starting point',()=>openSearch('from'))}{recent.length>0&&<Text style={[muted,styles.small]}>Recent destinations</Text>}{recent.slice(0,3).map(p=>placeRow(p,'to'))}</>}
+    {screen==='search'&&<>
+     <View style={[styles.row,{justifyContent:'space-between'}]}><Text style={[text,styles.subtitle]}>{field==='to'?'Choose destination':'Choose starting point'}</Text>{button('Cancel',closeSearch)}</View>
+     <View style={[styles.inputBox,{backgroundColor:color.bg}]}><View style={[styles.inputRow,{borderColor:color.border}]}><Text style={[muted,styles.label]}>From</Text><TextInput ref={fromInput} accessibilityLabel="Starting point" autoFocus={field==='from'} value={fromText} placeholder="Current location" placeholderTextColor={color.muted} style={[text,styles.input]} autoCorrect={false} onPressIn={()=>{focusIntent.current='from';setField('from');}} onFocus={()=>acceptFocus('from')} onChangeText={v=>edit('from',v)}/><Pressable accessibilityRole="button" accessibilityLabel="Use current location" disabled={locating} onPress={()=>{dismiss();void locate().then(p=>{if(!p)return;if(to)void search(p,to);else{focusIntent.current='to';setField('to');}});}} style={styles.iconButton}>{locating?<ActivityIndicator color={color.ink}/>:<Text style={[muted,{fontSize:22}]}>◎</Text>}</Pressable></View><View style={styles.inputRow}><Text style={[muted,styles.label]}>To</Text><TextInput ref={toInput} accessibilityLabel="Destination" autoFocus={field==='to'} value={toText} placeholder="Where to?" placeholderTextColor={color.muted} style={[text,styles.input]} autoCorrect={false} onPressIn={()=>{focusIntent.current='to';setField('to');}} onFocus={()=>acceptFocus('to')} onChangeText={v=>edit('to',v)}/>{query&&field==='to'?<Pressable accessibilityRole="button" accessibilityLabel="Clear destination" onPress={()=>edit('to','')} style={styles.iconButton}><Text style={[muted,{fontSize:22}]}>×</Text></Pressable>:null}</View></View>
+     {locating&&<Text style={[muted,styles.small]}>Finding your starting location…</Text>}{!locating&&query.trim().length>=3?<InlineGooglePlaces key={field} field={field} query={query} onSelect={p=>{void choose(p,field);}}/>:<><Text style={[muted,styles.small]}>Recent places</Text>{saved.length>0&&<ScrollView horizontal contentContainerStyle={styles.row}>{saved.map(p=><View key={p.id}>{button(`★ ${p.name}`,()=>{void choose(p,field);})}</View>)}</ScrollView>}{recent.map(p=>placeRow(p))}</>}
+    </>}
+    {screen==='routes'&&<><View style={[styles.row,{justifyContent:'space-between'}]}><Text style={[text,styles.title]}>Choose a route</Text><Text style={[muted,styles.small]}>Leave now</Text></View><View style={styles.row}>{(['fastest','walking','transfers'] as const).map(value=><Pressable key={value} accessibilityRole="button" accessibilityState={{selected:mode===value}} onPress={()=>setMode(value)} style={[styles.tab,{borderBottomColor:mode===value?color.ink:'transparent'}]}><Text style={[mode===value?text:muted,styles.small]}>{value==='fastest'?'Fastest':value==='walking'?'Less walking':'Fewer transfers'}</Text></Pressable>)}</View>{busy&&<View style={styles.row}><ActivityIndicator color={color.ink}/><Text style={[muted,styles.small]}>Comparing transit options…</Text></View>}{!busy&&sorted.map((journey,i)=><Pressable key={`${journey.agency}:${i}`} accessibilityRole="button" accessibilityLabel={`Select ${journey.route_short_name}, ${journey.total_minutes} minutes`} accessibilityState={{selected:selected===journey}} onPress={()=>selectRoute(journey)} style={[styles.route,{borderWidth:selected===journey?2:1,borderColor:selected===journey?color.ink:color.border,backgroundColor:selected===journey?color.bg:color.card}]}><View style={[styles.row,{justifyContent:'space-between'}]}><Text style={[text,styles.duration]}>≈ {Math.ceil(journey.total_minutes)} min</Text><Text style={[muted,styles.small]}>Arrive {displayTime(journey.destinationTime)}</Text></View>{badge(journey)}<Text style={[muted,styles.small]}>{journey.walk_minutes} min {journey.provider==='google'?'':'approximate '}walking · {journey.transfers} transfers{selected===journey?' · Selected':''}</Text><Text style={[muted,styles.small]}>{journey.provider==='google'?'Google Transit estimate':'MariBus timetable · walking checks on selection'}</Text>{selected===journey&&conflict&&<Text style={[text,styles.small]}>Walking check exceeds this estimate. Choose another route.</Text>}</Pressable>)}{!busy&&button('Refresh routes',()=>{void search();})}{!busy&&!results.length&&button('Compare in web planner',webPlanner)}</>}
+    {screen==='details'&&selected&&<><View style={[styles.row,{justifyContent:'space-between'}]}><Text style={[text,styles.duration]}>{conflict?'Time needs review':`≈ ${selected.total_minutes} min`}</Text>{!conflict&&<Text style={[muted,styles.small]}>Arrive {displayTime(selected.destinationTime)}</Text>}</View>{badge(selected)}<Text style={[muted,styles.small]}>{selected.walk_minutes} min {selected.provider==='google'?'':'approximate '}walking · {selected.transfers} transfers · estimates, not live arrivals</Text>{currentPreview?.loading&&<View style={styles.row}><ActivityIndicator color={color.ink}/><Text style={[muted,styles.small]}>Checking walking paths…</Text></View>}{legs.map((leg,i)=><View key={i} style={[styles.leg,{borderColor:color.border}]}><Text style={[text,styles.name]}>{leg.kind==='walk'?'↗':leg.kind==='wait'?'◷':'▣'} {leg.title}</Text><Text style={[muted,styles.small]}>{leg.detail}</Text></View>)}{blocked&&<Text accessibilityLiveRegion="polite" style={[text,styles.small]}>{blocked}</Text>}{blocked&&button('Refresh routes',()=>{void search();})}{blocked&&button('Compare in web planner',webPlanner)}{currentPreview?.data?.walks.some(w=>w.status==='routed')&&<Text style={[muted,styles.small]}>Walking: © OpenStreetMap contributors{currentPreview.data.walks.some(w=>w.provider==='openrouteservice')?' · openrouteservice by HeiGIT':''}</Text>}{button('Compare other routes',()=>{transition('routes');setPanelExpanded(false);})}</>}
+    {guiding&&selected&&activeLeg&&<><View style={[styles.row,{justifyContent:'space-between'}]}><Text style={[muted,styles.small]}>Step {legIndex+1} of {legs.length}</Text>{button(expanded?'Hide overview':'Journey overview',()=>setPanelExpanded(v=>!v))}</View><Text style={[text,styles.title]}>{activeLeg.title}</Text><Text style={[muted,styles.small]}>{activeLeg.detail}</Text>{metres!==null&&<Text style={[text,styles.name]}>{metres<1000?`${metres} m`:`${(metres/1000).toFixed(1)} km`} away · straight-line GPS distance</Text>}<Text style={[muted,styles.small]}>{fix&&now-fix.timestamp>30000?'GPS is stale · confirm steps manually':guideMessage||'Confirm each step manually'} · remaining time is estimated</Text><View style={[styles.track,{backgroundColor:color.border}]}><View style={{height:5,width:`${legIndex/legs.length*100}%`,backgroundColor:'#739900'}}/></View>{expanded&&legs.map((leg,i)=><Text key={i} style={[i===legIndex?text:muted,styles.small]}>{i<legIndex?'✓':i===legIndex?'›':'·'} {leg.title}</Text>)}</>}
+    {screen==='complete'&&<><Text style={[muted,styles.small]}>Journey complete</Text><Text style={[text,styles.title]}>You’ve arrived.</Text><Text style={[text,styles.name]}>{to?.name}</Text></>}{!!message&&<Text accessibilityLiveRegion="polite" style={[text,styles.small]}>{message}</Text>}
+   </ScrollView>
+   {(screen==='routes'&&selected&&!busy||screen==='details'&&selected||guiding||screen==='complete')&&<View style={[styles.footer,{borderColor:color.border}]}>{screen==='routes'&&button('View selected route',()=>{transition('details');setPanelExpanded(false);},true)}{screen==='details'&&button('Start journey',start,true,!!blocked)}{guiding&&<View style={styles.row}><View>{button('End',()=>transition('end'))}</View><View style={{flex:1}}>{button(activeLeg?.confirm||'Continue',advance,true,screen==='end')}</View></View>}{screen==='complete'&&button('Done',()=>{transition('home');setPanelExpanded(false);setSelected(null);setPreview(null);},true)}</View>}
+  </KeyboardAvoidingView>
+  {screen==='end'&&<View style={[styles.dialogBackdrop,{backgroundColor:'#0006'}]}><View style={[styles.dialog,{backgroundColor:color.card}]}><Text style={[text,styles.title]}>End this journey?</Text><Text style={[muted,styles.small]}>Your selected route and destination will stay ready.</Text>{button('Keep navigating',()=>transition('navigation'))}{button('End journey',()=>{transition('routes');setPanelExpanded(false);},true)}</View></View>}
+ </View></SafeAreaView>;
 }
-const styles = StyleSheet.create({
-  hidden: { display: 'none' }, typingContent: { padding: 12, gap: 10 }, typingForm: { padding: 0, gap: 6, borderRadius: 0, borderWidth:0 }, activeBar:{borderBottomWidth:0,borderRadius:28,paddingHorizontal:10},
-  screen: { flex: 1 }, content: { padding: 16, gap: 16, paddingBottom: 28 }, header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, brand: { fontSize: 25, fontWeight: '800' }, mapLink: { padding: 14, textDecorationLine: 'underline' }, title: { fontSize: 24, fontWeight: '700' },
-  form: { borderWidth: 1, borderRadius: 22, padding: 14, gap: 0 }, inputRow: {flexDirection:'row',alignItems:'center',borderBottomWidth:1,minHeight:52,gap:10}, fieldIcon:{fontSize:22,width:24,textAlign:'center'}, input: { flex:1, minWidth:0,fontSize:16,minHeight:52,paddingVertical:10 }, swap:{minHeight:44,minWidth:44,justifyContent:'center',alignItems:'center'}, clearRecent:{minHeight:44,minWidth:44,alignItems:'center',justifyContent:'center'}, locationAction:{minHeight:44,justifyContent:'center',alignItems:'flex-start',paddingHorizontal:4}, searchFooter:{flexDirection:'row',alignItems:'center',gap:16,paddingTop:2}, actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10 }, button: { minHeight: 48, borderWidth: 1, borderRadius: 14, padding: 13, justifyContent: 'center', alignItems: 'center' }, buttonText: { fontSize: 13, fontWeight: '700' }, small: { fontSize: 12, lineHeight: 20 }, message: { fontSize: 13, lineHeight: 22 }, section: { gap: 8 }, shortcutSection:{gap:0}, subtitle: { fontSize: 17, fontWeight: '700' }, place: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1 }, placeMain: { flex: 1, minWidth:0,minHeight:48,flexDirection: 'row', gap: 12, paddingVertical: 8, alignItems: 'center' }, placeIcon:{width:32,height:32,borderRadius:10,alignItems:'center',justifyContent:'center'}, icon: { fontSize: 21 }, recentName:{flex:1,fontSize:14,lineHeight:20,fontWeight:'600'}, name: { fontSize: 14, lineHeight: 21 }, save: { padding: 10, minHeight: 48, minWidth: 44,alignItems:'center',justifyContent:'center' }, route: { borderWidth: 1, borderRadius: 20, padding: 18, gap: 12 }, routeHeader: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }, duration: { fontSize: 23, fontWeight: '700' }, eta: { fontSize: 12 }, badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, badge: { borderRadius: 9, paddingHorizontal: 12, paddingVertical: 8 },
-});
+const styles=StyleSheet.create({top:{position:'absolute',top:12,left:14,right:14},searchBar:{borderRadius:24,padding:12,minHeight:56,flexDirection:'row',alignItems:'center',gap:12,elevation:3,shadowOpacity:.08,shadowRadius:8},sheet:{position:'absolute',bottom:0,left:0,right:0,borderTopLeftRadius:26,borderTopRightRadius:26,overflow:'hidden'},grip:{height:26,alignItems:'center',justifyContent:'center'},gripLine:{width:32,height:4,borderRadius:4},content:{padding:18,paddingTop:4,gap:12,paddingBottom:24},footer:{padding:14,borderTopWidth:1},row:{flexDirection:'row',alignItems:'center',flexWrap:'wrap',gap:8},title:{fontSize:20,fontWeight:'700'},subtitle:{fontSize:16,fontWeight:'600'},name:{fontSize:13,lineHeight:21,fontWeight:'500'},small:{fontSize:11,lineHeight:18},duration:{fontSize:26,fontWeight:'700'},button:{minHeight:46,borderRadius:14,borderWidth:1,paddingVertical:11,paddingHorizontal:14,justifyContent:'center',alignItems:'center'},buttonText:{fontSize:12,fontWeight:'600'},inputBox:{borderRadius:16,paddingHorizontal:12},inputRow:{flexDirection:'row',alignItems:'center',minHeight:52,borderBottomWidth:1,borderBottomColor:'transparent',gap:8},label:{fontSize:11,width:34},input:{fontSize:15,minHeight:52,flex:1,minWidth:0},iconButton:{minWidth:44,minHeight:44,alignItems:'center',justifyContent:'center'},place:{borderBottomWidth:1,flexDirection:'row',alignItems:'center'},placeMain:{flex:1,minHeight:54,flexDirection:'row',alignItems:'center',gap:12},tab:{borderBottomWidth:2,paddingVertical:10,paddingHorizontal:3},route:{padding:14,borderRadius:17,gap:10},badge:{paddingVertical:5,paddingHorizontal:8,borderRadius:7},leg:{borderLeftWidth:2,paddingLeft:16,paddingBottom:8,gap:4},track:{height:5,borderRadius:5,overflow:'hidden',marginVertical:8},dialogBackdrop:{position:'absolute',inset:0,justifyContent:'center',padding:24},dialog:{padding:22,borderRadius:24,gap:16}});
