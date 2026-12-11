@@ -2,14 +2,14 @@
   "expo": {
     "name": "MariBus",
     "slug": "maribus-native",
-    "version": "0.1.4",
+    "version": "0.1.5",
     "icon": "./assets/app-icon.png",
     "orientation": "portrait",
     "scheme": "maribus",
     "userInterfaceStyle": "automatic",
     "android": {
       "package": "com.chickenrice.maribus.preview",
-      "versionCode": 5,
+      "versionCode": 6,
       "adaptiveIcon": {
         "foregroundImage": "./assets/app-icon.png",
         "backgroundColor": "#000000"
