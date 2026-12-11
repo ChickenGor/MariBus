@@ -1,10 +1,11 @@
 import MapView, { Marker, Polyline, PROVIDER_GOOGLE } from 'react-native-maps';
+import { googleMapStyle } from '../lib/google-map-style';
 import { useFonts } from 'expo-font';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, useColorScheme, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { displayTime, journeyTimingLabel, routeInk } from '../lib/journeys';
-import { loadSelectedMap, type JourneyMapProps, type SelectedMap } from '../lib/selected-map';
+import { walkingTiming, loadSelectedMap, type JourneyMapProps, type SelectedMap } from '../lib/selected-map';
 
 export function GoogleTimetableMap({ journey, from, to, onClose }: JourneyMapProps) {
   const dark=useColorScheme()==='dark';
@@ -35,6 +36,7 @@ export function GoogleTimetableMap({ journey, from, to, onClose }: JourneyMapPro
     camera.current?.fitToCoordinates([{longitude:sw[0],latitude:sw[1]},{longitude:ne[0],latitude:ne[1]}],{edgePadding:{top:45,right:45,bottom:45,left:45},animated:false});
   },[data,ready]);
   useEffect(()=>{overview();},[overview]);
+  const timing=walkingTiming(journey,data);
   function action(label:string,onPress:()=>void,disabled=false){return <Pressable accessibilityRole="button" accessibilityState={{disabled}} disabled={disabled} onPress={onPress} style={[styles.button,{borderColor:dark?'#667066':'#B5C1B5',opacity:disabled?.5:1}]}><Text style={[text,styles.small]}>{label}</Text></Pressable>;}
   return <SafeAreaView style={[styles.screen,surface]}>
     <View style={styles.header}>{action('‹ Routes',onClose)}<Text numberOfLines={1} style={[text,styles.title,{flex:1,textAlign:'center'}]}>Your journey</Text>{action('Overview',overview,!data||!ready)}</View>
@@ -43,12 +45,13 @@ export function GoogleTimetableMap({ journey, from, to, onClose }: JourneyMapPro
         initialRegion={{latitude:from.lat,longitude:from.lng,latitudeDelta:.06,longitudeDelta:.06}}
         onMapReady={()=>{setReady(true);setMapError(false);}}
         onMapLoaded={()=>{setReady(true);setMapError(false);}}
-        customMapStyle={[{elementType:'geometry',stylers:[{color:dark?'#242824':'#eeeeee'}]},{featureType:'road',elementType:'geometry',stylers:[{color:dark?'#404640':'#ffffff'}]},{featureType:'poi',elementType:'labels',stylers:[{visibility:'off'}]}]}>
+        customMapStyle={googleMapStyle(dark)}>
         {data?.collection.features.map((feature,index)=>{
           const properties=feature.properties||{};
           if(feature.geometry.type==='Point'){
             const [longitude,latitude]=feature.geometry.coordinates;
-            return <Marker key={`point-${index}`} coordinate={{longitude,latitude}} title={String(properties.label||'Station')} pinColor={String(properties.color||'#52677F')}/>;
+            const stop=properties.role==='stop',ink=String(properties.color||'#52677F');
+            return <Marker key={`point-${index}`} coordinate={{longitude,latitude}} title={String(properties.label||'Station')} anchor={{x:stop?.5:.06,y:.5}}><View style={{flexDirection:'row',alignItems:'center',gap:5}}><View style={{width:stop?10:16,height:stop?10:16,borderRadius:10,borderWidth:stop?3:4,borderColor:ink,backgroundColor:'#fff'}}/>{!stop&&<Text numberOfLines={2} style={{fontFamily:text.fontFamily,fontSize:10,lineHeight:14,color:'#172017',backgroundColor:'#ffffffee',borderRadius:5,paddingHorizontal:4,paddingVertical:2,maxWidth:140}}>{String(properties.label||'Station')}</Text>}</View></Marker>;
           }
           if(feature.geometry.type!=='LineString')return null;
           const coordinates=feature.geometry.coordinates.map(([longitude,latitude])=>({longitude,latitude}));
@@ -58,8 +61,7 @@ export function GoogleTimetableMap({ journey, from, to, onClose }: JourneyMapPro
       {(!ready||mapError)&&<View style={[styles.notice,surface]}><Text style={[text,styles.small]}>{mapError?'Map could not load. Check your connection.':'Loading map…'}</Text>{mapError&&action('Retry map',()=>{setReady(false);setMapError(false);setMapKey(k=>k+1);})}</View>}
     </View>
     <ScrollView style={styles.card} contentContainerStyle={styles.cardContent}>
-      <View style={styles.row}><Text style={[text,styles.title]}>{Math.ceil(journey.total_minutes)} min</Text><Text style={[text,styles.small]}>Arrive ≈ {displayTime(journey.destinationTime)}</Text></View>
-      <Text style={[text,styles.small]}>{journeyTimingLabel(journey)} · {journey.walk_minutes} min walking · {journey.transfers} transfers</Text>
+      {timing.conflict?<View accessibilityLiveRegion="polite" style={{gap:6}}><Text style={[text,styles.title]}>Journey time needs review</Text><Text style={[text,styles.small]}>Checked walking alone takes {timing.complete?'':'at least '}{timing.minutes} min, exceeding the planner's {journey.walk_minutes} min walking estimate. The previous arrival time is unreliable. Return to routes and compare another option.</Text>{action('Compare routes',onClose)}</View>:<><View style={styles.row}><Text style={[text,styles.title]}>≈ {Math.ceil(journey.total_minutes)} min</Text><Text style={[text,styles.small]}>Arrive ≈ {displayTime(journey.destinationTime)}</Text></View><Text style={[text,styles.small]}>{journeyTimingLabel(journey)} · {journey.walk_minutes} min approximate walking · {journey.transfers} transfers</Text></>}
       {loading&&<View style={styles.row}><ActivityIndicator color={text.color}/><Text style={[text,styles.small]}>Loading your route…</Text></View>}
       {!!error&&<><Text accessibilityLiveRegion="polite" style={[text,styles.small]}>{error}</Text>{action('Retry route',()=>setAttempt(n=>n+1))}</>}
       {!!data?.schematic&&<Text style={[text,styles.small]}>Transit line is schematic where route geometry is unavailable.</Text>}

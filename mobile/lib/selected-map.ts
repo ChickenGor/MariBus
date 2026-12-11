@@ -127,3 +127,12 @@ export async function loadSelectedMap(journey: Journey, from: Place, to: Place, 
   if(signal.aborted)throw new Error('Route request aborted.');
   return {...initial,collection:{type:'FeatureCollection',features},bounds:bounds(),walks};
 }
+
+// A measured pedestrian leg can invalidate an approximate itinerary. Never keep
+// its old arrival time when a checked walk alone exceeds the walk budget.
+export function walkingTiming(journey:Journey,data:SelectedMap|null){
+ const walks=data?.walks||[];
+ const checked=walks.filter(w=>w.status==='routed'&&Number.isFinite(w.seconds));
+ const minutes=Math.ceil(checked.reduce((sum,w)=>sum+w.seconds!,0)/60);
+ return {minutes,complete:!!data&&walks.every(w=>w.status==='routed'),conflict:minutes>journey.walk_minutes+2};
+}

@@ -66,3 +66,8 @@ const server=http.createServer((req,res)=>{calls.push(req.url);res.setHeader('co
   console.log('Selected map checks passed: GTFS trimming/direction/loops, progressive pedestrian requests, published paths, disconnected response fallback, transfers, real HTTP and abort during walking');
  }finally{server.closeAllConnections();await new Promise(r=>server.close(r));}
 })().catch(e=>{console.error(e);process.exitCode=1;});
+
+const bad=m.walkingTiming({walk_minutes:41},{walks:[{status:'unavailable'},{status:'routed',seconds:158*60}]});
+assert.equal(bad.conflict,true);assert.equal(bad.complete,false);assert.equal(bad.minutes,158);
+assert.equal(m.walkingTiming({walk_minutes:41},{walks:[{status:'routed',seconds:40*60}]}).conflict,false);
+assert.equal(m.walkingTiming({walk_minutes:41},null).conflict,false);

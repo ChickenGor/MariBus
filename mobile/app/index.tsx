@@ -65,9 +65,16 @@ export default function JourneySearch() {
   useEffect(() => {
     if (editing) scroll.current?.scrollTo({ y: 0, animated: false });
   }, [editing, field]);
-  function beginTyping(which: 'from' | 'to') { setField(which); setEditing(true); }
+  const focusIntent = useRef<'from'|'to'|null|undefined>(undefined);
+  function beginTyping(which: 'from' | 'to') { focusIntent.current=which; setField(which); setEditing(true); }
+  function acceptFocus(which:'from'|'to') {
+    // Restoring a previously hidden native input can emit a delayed focus event.
+    // Only an explicit tap/change may reopen an endpoint after selection.
+    if(focusIntent.current!==null&&(focusIntent.current===undefined||focusIntent.current===which))beginTyping(which);
+    else (which==='from'?fromInput:toInput).current?.blur();
+  }
   function finishTyping() {
-    setEditing(false); fromInput.current?.blur(); toInput.current?.blur(); Keyboard.dismiss();
+    focusIntent.current=null; setEditing(false); fromInput.current?.blur(); toInput.current?.blur(); Keyboard.dismiss();
   }
   function persist(key: string, places: Place[]) {
     writeQueue.current = writeQueue.current.then(() => AsyncStorage.setItem(key, JSON.stringify(storablePlaces(places)))).catch(() => { if (alive.current) setStorageMessage('Could not save changes on this phone.'); });
@@ -77,10 +84,10 @@ export default function JourneySearch() {
     invalidate(); beginTyping(which);
     if (which === 'from') { setFrom(null); setFromText(value); } else { setTo(null); setToText(value); }
   }
-  function choose(place: Place) {
+  function choose(place: Place, endpoint: 'from'|'to' = field) {
     finishTyping(); invalidate();
-    if (field === 'from') { setFrom(place); setFromText(place.name); setField('to'); }
-    else { setTo(place); setToText(place.name); }
+    if (endpoint === 'from') { setFrom(place); setFromText(place.name); setField('to'); }
+    else { setTo(place); setToText(place.name); setField('to'); }
     if (hydrated && place.kind !== 'location') { const next = remember(recent, place); setRecent(next); persist(RECENT, next); }
   }
   function toggleSaved(place: Place) {
@@ -148,17 +155,17 @@ export default function JourneySearch() {
       </View> : <View style={[styles.form, editing && styles.typingForm, { backgroundColor: color.card, borderColor: color.line }]}>
         <View style={[styles.inputRow,editing&&styles.activeBar,{borderColor:color.line,backgroundColor:editing?color.bg:undefined},editing && field !== 'from' ? styles.hidden : undefined]}>
         <Text accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[muted,styles.fieldIcon]}>{editing?'⌕':'○'}</Text>
-        <TextInput ref={fromInput} accessibilityLabel="Starting point" placeholder={editing?'Search starting point':'From'} placeholderTextColor={color.muted} value={fromText} onFocus={() => beginTyping('from')} onPressIn={() => beginTyping('from')} onChangeText={v => edit('from',v)} style={[text,styles.input]} autoCorrect={false} returnKeyType="done" onSubmitEditing={finishTyping} />
+        <TextInput ref={fromInput} accessibilityLabel="Starting point" placeholder={editing?'Search starting point':'From'} placeholderTextColor={color.muted} value={fromText} onFocus={() => acceptFocus('from')} onPressIn={() => beginTyping('from')} onChangeText={v => edit('from',v)} style={[text,styles.input]} autoCorrect={false} returnKeyType="done" onSubmitEditing={finishTyping} />
         {editing&&!!fromText&&<Pressable accessibilityRole="button" accessibilityLabel="Clear starting point" style={styles.swap} onPress={()=>edit('from','')}><Text style={[muted,{fontSize:20}]}>×</Text></Pressable>}
         <Pressable accessibilityRole="button" accessibilityLabel="Use current location" accessibilityState={{disabled:locating}} disabled={locating} onPress={()=>{finishTyping();void locate();}} style={styles.swap}>{locating?<ActivityIndicator color={color.ink}/>:<Text style={[muted,{fontSize:23}]}>◎</Text>}</Pressable>
         </View>
         <View style={[styles.inputRow,editing&&styles.activeBar,{borderColor:color.line,backgroundColor:editing?color.bg:undefined},editing && field !== 'to' ? styles.hidden : undefined]}>
         <Text accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[muted,styles.fieldIcon]}>⌕</Text>
-        <TextInput ref={toInput} accessibilityLabel="Destination" placeholder={editing?'Search destination':'Where to?'} placeholderTextColor={color.muted} value={toText} onFocus={() => beginTyping('to')} onPressIn={() => beginTyping('to')} onChangeText={v => edit('to',v)} style={[text,styles.input]} autoCorrect={false} returnKeyType="search" onSubmitEditing={() => { if (from && to) void search(); }} />
+        <TextInput ref={toInput} accessibilityLabel="Destination" placeholder={editing?'Search destination':'Where to?'} placeholderTextColor={color.muted} value={toText} onFocus={() => acceptFocus('to')} onPressIn={() => beginTyping('to')} onChangeText={v => edit('to',v)} style={[text,styles.input]} autoCorrect={false} returnKeyType="search" onSubmitEditing={() => { if (from && to) void search(); }} />
         {editing&&!!toText&&<Pressable accessibilityRole="button" accessibilityLabel="Clear destination" style={styles.swap} onPress={()=>edit('to','')}><Text style={[muted,{fontSize:20}]}>×</Text></Pressable>}
         {!editing && <Pressable accessibilityRole="button" accessibilityLabel="Swap starting point and destination" onPress={()=>{invalidate();setFrom(to);setTo(from);setFromText(toText);setToText(fromText);}} style={styles.swap}><Text style={[muted,{fontSize:23}]}>⇄</Text></Pressable>}
         </View>
-        {!chosen && query.trim().length>=3 && <InlineGooglePlaces key={field} query={query} field={field} onSelect={choose}/>}
+        {!chosen && query.trim().length>=3 && <InlineGooglePlaces key={field} query={query} field={field} onSelect={place=>choose(place,field)}/>}
         <View style={editing ? styles.hidden : undefined}>
         <View style={styles.searchFooter}><Text style={[muted,styles.small]}>Leave now</Text><View style={{flex:1}}>{button(busy?'Searching…':'Search',()=>{void search();},true,!from||!to||busy||locating)}</View></View>
         {busy && <View style={styles.actions}><ActivityIndicator color={color.ink} />{button('Cancel search', invalidate)}</View>}

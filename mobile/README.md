@@ -28,6 +28,8 @@ of this change.
 
 ## Verification
 
+The 9 December follow-up keeps Google search/maps (owner's choice), uses shared grey map styling with station dots, and ignores delayed native input focus after a place selection. If checked pedestrian walking exceeds the timetable walk budget, the map suppresses the old duration/arrival and asks the rider to compare routes. Approximate timetable ranking still needs measured walking integration; this guard does not prove the walking provider's detour is correct. Native phone checks remain required.
+
 Standalone Android arm64 preview compiled on 8 Dec: **45.9 MB** (43.8 MiB).
 APK signature verification passed; the manifest has no debuggable flag, and the
 Hermes bundle contains the final native transit screen. This establishes a

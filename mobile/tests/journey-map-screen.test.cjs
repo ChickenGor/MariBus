@@ -12,7 +12,8 @@ async function mount(){
   if(name==='react-native-safe-area-context')return{SafeAreaView:'SafeAreaView'};
   if(name==='../lib/journeys')return{displayTime:()=> '12:04 pm',journeyTimingLabel:()=> 'Estimated',routeInk:()=> '#fff'};
   if(name==='../lib/map-trial')return{mapStyle:()=> 'https://example.com/style.json'};
-  if(name==='../lib/selected-map')return{loadSelectedMap:(_j,_f,_t,s)=>{signal=s;return new Promise((resolve,reject)=>{resolveData=resolve;s.addEventListener('abort',()=>reject(new DOMException('Aborted','AbortError')));});}};
+  if(name==='../lib/google-map-style')return{googleMapStyle:()=>[]};
+  if(name==='../lib/selected-map')return{walkingTiming:(j,d)=>{const minutes=Math.ceil((d?.walks||[]).filter(w=>w.status==='routed').reduce((n,w)=>n+w.seconds,0)/60);return{minutes,complete:(d?.walks||[]).every(w=>w.status==='routed'),conflict:minutes>j.walk_minutes+2}},loadSelectedMap:(_j,_f,_t,s)=>{signal=s;return new Promise((resolve,reject)=>{resolveData=resolve;s.addEventListener('abort',()=>reject(new DOMException('Aborted','AbortError')));});}};
   if(name.endsWith('.ttf'))return 1;throw Error(name);
  }};
  vm.runInNewContext(compiled,ctx);ctx.exports.JourneyMap({journey:{total_minutes:4,walk_minutes:0,transfers:0},from:{lat:3,lng:101},to:{lat:3,lng:101},onClose(){}});

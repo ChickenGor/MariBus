@@ -5,7 +5,7 @@ import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, us
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { displayTime, journeyTimingLabel, routeInk } from '../lib/journeys';
 import { mapStyle } from '../lib/map-trial';
-import { loadSelectedMap, type JourneyMapProps, type SelectedMap } from '../lib/selected-map';
+import { walkingTiming, loadSelectedMap, type JourneyMapProps, type SelectedMap } from '../lib/selected-map';
 
 export function JourneyMap({ journey, from, to, onClose }: JourneyMapProps) {
   const dark=useColorScheme()==='dark';
@@ -36,6 +36,7 @@ export function JourneyMap({ journey, from, to, onClose }: JourneyMapProps) {
     camera.current?.fitBounds([sw[0],sw[1],ne[0],ne[1]],{padding:{top:45,right:45,bottom:45,left:45},duration:400});
   },[data,ready]);
   useEffect(()=>{overview();},[overview]);
+  const timing=walkingTiming(journey,data);
   function action(label:string,onPress:()=>void,disabled=false){return <Pressable accessibilityRole="button" accessibilityState={{disabled}} disabled={disabled} onPress={onPress} style={[styles.button,{borderColor:dark?'#667066':'#B5C1B5',opacity:disabled?.5:1}]}><Text style={[text,styles.small]}>{label}</Text></Pressable>;}
   return <SafeAreaView style={[styles.screen,surface]}>
     <View style={styles.header}>{action('‹ Routes',onClose)}<Text numberOfLines={1} style={[text,styles.title,{flex:1,textAlign:'center'}]}>Your journey</Text>{action('Overview',overview,!data||!ready)}</View>
@@ -58,8 +59,7 @@ export function JourneyMap({ journey, from, to, onClose }: JourneyMapProps) {
       {(!ready||mapError)&&<View style={[styles.notice,surface]}><Text style={[text,styles.small]}>{mapError?'Map could not load. Check your connection.':'Loading map…'}</Text>{mapError&&action('Retry map',()=>{setReady(false);setMapError(false);setMapKey(k=>k+1);})}</View>}
     </View>
     <ScrollView style={styles.card} contentContainerStyle={styles.cardContent}>
-      <View style={styles.row}><Text style={[text,styles.title]}>{Math.ceil(journey.total_minutes)} min</Text><Text style={[text,styles.small]}>Arrive ≈ {displayTime(journey.destinationTime)}</Text></View>
-      <Text style={[text,styles.small]}>{journeyTimingLabel(journey)} · {journey.walk_minutes} min walking · {journey.transfers} transfers</Text>
+      {timing.conflict?<View accessibilityLiveRegion="polite" style={{gap:6}}><Text style={[text,styles.title]}>Journey time needs review</Text><Text style={[text,styles.small]}>Checked walking alone takes {timing.complete?'':'at least '}{timing.minutes} min, exceeding the planner's {journey.walk_minutes} min walking estimate. The previous arrival time is unreliable. Return to routes and compare another option.</Text>{action('Compare routes',onClose)}</View>:<><View style={styles.row}><Text style={[text,styles.title]}>≈ {Math.ceil(journey.total_minutes)} min</Text><Text style={[text,styles.small]}>Arrive ≈ {displayTime(journey.destinationTime)}</Text></View><Text style={[text,styles.small]}>{journeyTimingLabel(journey)} · {journey.walk_minutes} min approximate walking · {journey.transfers} transfers</Text></>}
       {loading&&<View style={styles.row}><ActivityIndicator color={text.color}/><Text style={[text,styles.small]}>Loading your route…</Text></View>}
       {!!error&&<><Text accessibilityLiveRegion="polite" style={[text,styles.small]}>{error}</Text>{action('Retry route',()=>setAttempt(n=>n+1))}</>}
       {!!data?.schematic&&<Text style={[text,styles.small]}>Transit line is schematic where route geometry is unavailable.</Text>}
