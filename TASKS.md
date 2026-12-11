@@ -2,6 +2,8 @@
 
 ## Implemented locally
 
+- Native home rail overlay: added the two Klang Valley KTM Komuter routes and KLIA Ekspres/Transit from separately bundled OpenStreetMap geometry. Phone verification pending.
+
 - Native home follow-up: bundled full Rapid Rail shapes with display-only corner rounding, compact bookmarked recent searches, a brighter home sheet and immediate screen transitions. KTM and airport rail geometry are outside the bundled overlay. Phone performance and visuals remain pending.
 
 - Native home and search: added the frosted home sheet, Puchong rail overlay, GPS dot and recenter, guest menu with session appearance, and a full-screen destination search. Android and iOS device checks remain pending.
