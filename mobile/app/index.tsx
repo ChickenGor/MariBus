@@ -106,7 +106,8 @@ export default function JourneySearch(){
  },[screen,draftPlan,draftDay,firstTick,tickCount,dialWidth]);
  const glass=screen==='home'||screen==='summary'||screen==='time';
  const fullScreen=screen==='search'||screen==='menu';
- const glassFill=dark?'#151C17F2':'#FFFFFFF5';
+ const glassFill=dark?'#151C17BD':'#FFFFFFE8';
+ const mapJourney=screen==='home'||screen==='summary'||screen==='menu'||screen==='time'?null:selected;
  function selectRoute(journey:Journey){setSelected(journey);setPreview(null);setMessage('');}
  const sorted=useMemo(()=>mode==='transfers'?[...results].sort((a,b)=>a.transfers-b.transfers||a.destinationTime-b.destinationTime):rankJourneys(results,mode),[results,mode]);
  const currentPreview=preview?.journey===selected?preview:null,conflict=!!selected&&walkingTiming(selected,currentPreview?.data||null).conflict,blocked=selected?navigationBlock(selected,currentPreview,date,now):'Choose a route.';
@@ -134,7 +135,7 @@ export default function JourneySearch(){
  function advance(){if(legIndex>=legs.length-1){transition('complete');setPanelExpanded(false);}else{setLegIndex(i=>i+1);setLegStarted(Date.now());setNow(Date.now());}}
  return <SafeAreaView style={{flex:1,backgroundColor:color.bg}} edges={['top','left','right']}><View style={{flex:1}}>
   <BlurTargetView ref={blurTarget} style={{flex:1}} accessibilityElementsHidden={fullScreen} importantForAccessibility={fullScreen?'no-hide-descendants':'auto'}>
-   <JourneyCanvas journey={selected} from={from} to={to} bottom={fullScreen?0:sheetHeight+insets.bottom}
+   <JourneyCanvas journey={mapJourney} from={from} to={to} bottom={fullScreen?0:sheetHeight+insets.bottom} creditsTop={glass?12:89}
     active={foreground} home={screen==='home'} darkMode={dark} locating={locating}
     onLocate={()=>{void locate(false);}} recenter={recenter}
     fix={screen==='home'?(homeFix&&Date.now()-homeFix.timestamp<=30000?homeFix.coords:null):fix&&now-fix.timestamp<=30000&&(fix.coords.accuracy??Infinity)<=100?fix.coords:null}
@@ -144,13 +145,13 @@ export default function JourneySearch(){
    <Text style={[text,{fontSize:22,fontWeight:'700',color:'#FFFFFF'}]}>M</Text>
   </Pressable>}
   {!fullScreen&&!glass&&<View style={styles.top}>{guiding?<View style={[styles.searchBar,{backgroundColor:color.card,justifyContent:'space-between'}]}><Text numberOfLines={1} style={[text,styles.name,{flex:1}]}>{to?.name}</Text><Text style={[text,styles.subtitle]}>{remaining} min</Text></View>:<View style={[styles.searchBar,{backgroundColor:color.card}]}>{button('‹',()=>back())}<View style={{flex:1}}><Text numberOfLines={1} style={[muted,styles.small]}>{from?.name}</Text><Text numberOfLines={1} style={[text,styles.name]}>{to?.name}</Text></View>{button('Edit',()=>openSearch('to'))}</View>}</View>}
-  <KeyboardAvoidingView behavior={Platform.OS==='ios'?'padding':undefined} style={[styles.sheet,{height:sheetHeight+insets.bottom,backgroundColor:screen==='home'?glassFill:glass?'transparent':color.card,paddingBottom:insets.bottom},glass&&{left:8,right:8,borderWidth:1,borderColor:dark?'#FFFFFF36':'#FFFFFFE0',borderBottomWidth:0},fullScreen&&{top:0,height:undefined,borderRadius:0}]}>
-   {glass&&screen!=='home'&&<BlurView pointerEvents="none" blurTarget={blurTarget} blurMethod="dimezisBlurViewSdk31Plus" tint={dark?'dark':'light'} intensity={42} style={{position:'absolute',top:0,right:0,bottom:0,left:0,backgroundColor:glassFill}}/>}
+  <KeyboardAvoidingView behavior={Platform.OS==='ios'?'padding':undefined} style={[styles.sheet,{height:sheetHeight+insets.bottom,backgroundColor:glass?'transparent':color.card,paddingBottom:insets.bottom},glass&&{left:8,right:8,borderWidth:1,borderColor:dark?'#FFFFFF36':'#FFFFFFE0',borderBottomWidth:0},fullScreen&&{top:0,height:undefined,borderRadius:0}]}>
+   {glass&&<BlurView pointerEvents="none" blurTarget={blurTarget} blurMethod="dimezisBlurViewSdk31Plus" tint={dark?'dark':'light'} intensity={28} style={{position:'absolute',top:0,right:0,bottom:0,left:0,backgroundColor:glassFill}}/>}
    {!fullScreen&&<View {...pan.panHandlers}><Pressable accessibilityRole="button" accessibilityLabel={expanded?'Collapse journey panel':'Expand journey panel'} onPress={()=>setPanelExpanded(v=>!v)} style={styles.grip}><View style={[styles.gripLine,{backgroundColor:color.border}]}/></Pressable></View>}
    <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.content,(screen==='home'||screen==='search')&&styles.compactContent]} style={{flex:1}}>
     {screen==='home'&&<>
-     <Pressable accessibilityRole="button" accessibilityLabel="Search destination" onPress={()=>openSearch('to')} style={[styles.searchBar,{backgroundColor:'#C8FF24'}]}>
-      <Text style={[text,{fontSize:21,color:'#142000'}]}>⌕</Text><Text style={[text,styles.subtitle,{color:'#142000'}]}>Where to?</Text>
+     <Pressable accessibilityRole="button" accessibilityLabel="Search destination" onPress={()=>openSearch('to')} style={[styles.searchBar,{backgroundColor:dark?'#343B38':'#EEF0EE',borderWidth:1,borderColor:color.border}]}>
+      <Text style={[muted,{fontSize:21}]}>⌕</Text><Text style={[text,styles.subtitle]}>Where to?</Text>
      </Pressable>
      {recent.length>0&&<Text style={[muted,styles.small,styles.recentHeading]}>Recent searches</Text>}{recent.length>0&&<View>{recent.slice(0,expanded?8:3).map(p=>placeRow(p,'to'))}</View>}
     </>}

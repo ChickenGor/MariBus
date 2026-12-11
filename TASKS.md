@@ -2,6 +2,8 @@
 
 ## Implemented locally
 
+- Native map polish: redesigned endpoint pins, strengthened and rounded selected transit paths, made station centers consistent, scoped walking overlays to the active route map, matched home and trip frost, and moved collapsible provider details to the upper right. Phone verification pending.
+
 - Native home rail overlay: added the two Klang Valley KTM Komuter routes and KLIA Ekspres/Transit from separately bundled OpenStreetMap geometry. Phone verification pending.
 
 - Native home follow-up: bundled full Rapid Rail shapes with display-only corner rounding, compact bookmarked recent searches, a brighter home sheet and immediate screen transitions. KTM and airport rail geometry are outside the bundled overlay. Phone performance and visuals remain pending.
