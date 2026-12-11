@@ -3,10 +3,10 @@ import { ActivityIndicator, Linking, Pressable, Text, View, useColorScheme } fro
 import { WebView } from 'react-native-webview';
 import { pickerSelection, pickerSource, pickerUrl } from '../lib/google-place-picker';
 import type { Place } from '../lib/journeys';
-export type InlineGooglePlacesProps={query:string;field:'from'|'to';onSelect:(place:Place)=>void};
+export type InlineGooglePlacesProps={query:string;field:'from'|'to';onSelect:(place:Place)=>void;darkMode?:boolean};
 // Keep one SDK document while typing; each query has a separate acceptance token.
-export function InlineGooglePlaces({query,field,onSelect}:InlineGooglePlacesProps){
- const dark=useColorScheme()==='dark';
+export function InlineGooglePlaces({query,field,onSelect,darkMode}:InlineGooglePlacesProps){
+ const system=useColorScheme(),dark=darkMode??system==='dark';
  const web=useRef<WebView<{}>>(null),[attempt,setAttempt]=useState(0),[error,setError]=useState(''),[loading,setLoading]=useState(true),[height,setHeight]=useState(220),[ready,setReady]=useState(false);
  const session=useRef(`${Date.now()}-${Math.random().toString(36).slice(2)}`),sequence=useRef(0),current=useRef(true),loaded=useRef(false),accepted=useRef(false),active=useRef('');
  const latest=useRef({query,field});latest.current={query,field};

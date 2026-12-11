@@ -2,6 +2,8 @@
 
 ## Implemented locally
 
+- Native home and search: added the frosted home sheet, Puchong rail overlay, GPS dot and recenter, guest menu with session appearance, and a full-screen destination search. Android and iOS device checks remain pending.
+
 - Native location review and trip scheduling: added the From/To summary and explicit See routes action, the three-mode switch, a Malaysia-time ruler with 15-minute stops, native exact time and date entry, and frosted summary and scheduling sheets. Native device verification remains pending.
 
 - Approved native journey flow (11 Dec 2026): destination-first Google search/current-location fallback, persistent Google map and one expandable sheet for route choices/details/foreground guidance. Draft editing, Back, selection-preserving sorting and late GPS/search/map ownership guards implemented. Real itinerary guidance uses manual walk/boarding/alighting confirmations, foreground GPS and a 15-second estimated countdown, with pause/cleanup on background/end/arrival. Unverified/conflicting walks and unreachable departures/transfers block Start. Type, flow, map lifecycle, hybrid, search bridge and 42 screen/width/theme plus three keyboard layout checks pass. Standalone arm64 APK built (46.1 MB); all three changed runtime modules match the embedded bundle, Maps metadata is populated and signing matches the retained preview. Approximate candidate ranking, live vehicle/station automation, background alerts and actual phone/iOS field checks remain pending; checklist stays 5/10.

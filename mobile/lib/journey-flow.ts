@@ -1,12 +1,12 @@
 import { displayTime, serviceTimestamp, type Journey } from './journeys';
 import { walkingTiming, type Coordinate, type SelectedMap } from './selected-map';
 
-export type FlowScreen='home'|'search'|'summary'|'time'|'routes'|'details'|'navigation'|'end'|'complete';
+export type FlowScreen='home'|'menu'|'search'|'summary'|'time'|'routes'|'details'|'navigation'|'end'|'complete';
 export type JourneyPreview={journey:Journey;data:SelectedMap|null;loading:boolean;error:string};
 export type GuideLeg={kind:'walk'|'wait'|'ride';title:string;detail:string;seconds:number;confirm:string;until?:number;availableAt?:number;target?:Coordinate};
 export function backScreen(screen:FlowScreen,returnTo:FlowScreen='home'):FlowScreen|null{
  if(screen==='search')return returnTo;
- return ({home:null,summary:'home',time:returnTo,routes:'summary',details:'routes',navigation:'end',end:'navigation',complete:'home'} as const)[screen];
+ return ({home:null,menu:'home',summary:'home',time:returnTo,routes:'summary',details:'routes',navigation:'end',end:'navigation',complete:'home'} as const)[screen];
 }
 export function guideLegs(journey:Journey,data:SelectedMap|null,date:string):GuideLeg[]{
  const result:GuideLeg[]=[];

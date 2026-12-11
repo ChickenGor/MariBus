@@ -1,5 +1,7 @@
 # MariBus Native
 
+Home shows a bundled Sri Petaling Line segment and three Puchong stations on Google Maps. Tap the crosshair to request your location and recenter. A recent position can appear automatically when location permission is already granted. The frosted home sheet opens full-screen Google Places search, and the round MariBus badge opens a guest menu with placeholder account actions and a session-only appearance control.
+
 After confirming both locations, review the From/To summary, swap or edit either endpoint, and tap **See routes**. **Trip time** offers Leave now, Depart at and Arrive by, with a 15-minute ruler and a native exact-time picker in Malaysia time. The summary and scheduler use Expo Blur with a tinted fallback on older Android versions. Verify map blur, date/time picker behavior and ruler scrolling on Android and iOS.
 
 ## Native journey flow · 11 December 2026
