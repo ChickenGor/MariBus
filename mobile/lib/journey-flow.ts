@@ -1,0 +1,61 @@
+import { displayTime, serviceTimestamp, type Journey } from './journeys';
+import { walkingTiming, type Coordinate, type SelectedMap } from './selected-map';
+
+export type FlowScreen='home'|'search'|'routes'|'details'|'navigation'|'end'|'complete';
+export type JourneyPreview={journey:Journey;data:SelectedMap|null;loading:boolean;error:string};
+export type GuideLeg={kind:'walk'|'wait'|'ride';title:string;detail:string;seconds:number;confirm:string;until?:number;availableAt?:number;target?:Coordinate};
+export function backScreen(screen:FlowScreen,returnTo:FlowScreen='home'):FlowScreen|null{
+ if(screen==='search')return returnTo;
+ return ({home:null,routes:'home',details:'routes',navigation:'end',end:'navigation',complete:'home'} as const)[screen];
+}
+export function guideLegs(journey:Journey,data:SelectedMap|null,date:string):GuideLeg[]{
+ const result:GuideLeg[]=[];
+ let clock=journey.destinationTime-journey.total_minutes*60000;
+ const walk=(seconds:number,title:string,target?:Coordinate)=>{if(seconds>0){result.push({kind:'walk',title,detail:`${Math.ceil(seconds/60)} min walking · confirm when you arrive`,seconds,confirm:'I’m here',target});clock+=seconds*1000;}};
+ const ride=(name:string,from:string,to:string,departure:number,arrival:number,target?:Coordinate)=>{
+  const wait=Math.max(0,(departure-clock)/1000);
+  result.push({kind:'wait',title:`Board ${name}`,detail:`${from} · scheduled ${displayTime(departure)}`,seconds:wait,until:departure,availableAt:clock,confirm:'I’ve boarded'});
+  result.push({kind:'ride',title:`Get off at ${to}`,detail:`${name} · scheduled arrival ${displayTime(arrival)}`,seconds:Math.max(0,(arrival-departure)/1000),confirm:'I’ve reached my stop',target});clock=arrival;
+ };
+ if(journey.provider==='google'){
+  const steps=journey.googleRoute?.steps||[];
+  for(let i=0;i<steps.length;i++){
+   const s=steps[i];
+   if(s.mode==='WALK'){
+    let seconds=s.seconds,last=s;while(steps[i+1]?.mode==='WALK'){last=steps[++i];seconds+=last.seconds;}
+    const next=steps.slice(i+1).find(v=>v.mode==='TRANSIT'),p=last.points.at(-1);
+    walk(seconds,next?`Walk to ${next.fromName||'the stop'}`:'Walk to your destination',p?[p.longitude,p.latitude]:undefined);
+   }else if(s.mode==='TRANSIT'&&Number.isFinite(s.departure)&&Number.isFinite(s.arrival))ride(s.name,s.fromName||'Boarding stop',s.toName||'Alighting stop',s.departure!,s.arrival!,s.to?[s.to.longitude,s.to.latitude]:undefined);
+  }
+ }else if(data){
+  const legs=journey.legs?.length?journey.legs:[journey];
+  const access=data.walks.find(w=>w.role==='Walk to board');
+  if(access?.status==='routed')walk(access.seconds!,`Walk to ${data.legs[0].stops[0].name}`,data.legs[0].stops[0].coordinate);
+  data.legs.forEach((leg,i)=>{
+   if(i){const transfer=data.walks.find(w=>w.role==='Transfer walk');if(transfer?.status==='routed')walk(transfer.seconds!,`Change to ${leg.route}`,leg.stops[0].coordinate);}
+   ride(leg.route,leg.stops[0].name,leg.stops.at(-1)!.name,serviceTimestamp(date,legs[i].departure_time),serviceTimestamp(date,legs[i].arrival_time),leg.stops.at(-1)!.coordinate);
+  });
+  const exit=data.walks.find(w=>w.role==='Walk to destination');if(exit?.status==='routed')walk(exit.seconds!,'Walk to your destination');
+ }
+ return result;
+}
+export function navigationBlock(journey:Journey,preview:JourneyPreview|null,date:string,now=Date.now()):string{
+ if(journey.provider!=='google'){
+  if(!preview||preview.journey!==journey||preview.loading)return 'Checking walking paths…';
+  if(preview.error||!preview.data)return 'Route details could not be verified. Retry or choose another route.';
+  const timing=walkingTiming(journey,preview.data);
+  if(timing.conflict)return 'The walking check exceeds this journey’s estimate. Choose another route.';
+  if(!timing.complete||preview.data.walks.some(w=>w.gaps)||preview.data.schematic)return 'Walking access is not fully verified. Choose another route or compare in the web planner.';
+ }
+ const legs=guideLegs(journey,preview?.data||null,date);
+ if(!legs.some(s=>s.kind==='ride'))return 'This route has no usable guidance steps.';
+ let access=0;for(const leg of legs){if(leg.kind==='wait'||leg.kind==='ride')break;access+=leg.seconds;}
+ const departure=journey.provider==='google'?journey.googleRoute?.steps.find(s=>s.mode==='TRANSIT')?.departure:serviceTimestamp(date,journey.departure_time);
+ if(legs.filter(l=>l.kind==='wait').slice(1).some(l=>l.availableAt!+30000>l.until!))return 'A transfer does not allow enough walking time. Choose another route.';
+ if(!Number.isFinite(departure)||departure!<now+access*1000+30000)return 'The boarding time is no longer reachable. Refresh routes.';
+ return '';
+}
+export function remainingMinutes(legs:GuideLeg[],index:number,started:number,now:number){
+ const current=legs[index],seconds=current?.kind==='wait'&&Number.isFinite(current.until)?Math.max(0,(current.until!-now)/1000):Math.max(0,(current?.seconds||0)-Math.max(0,(now-started)/1000));
+ return Math.ceil((seconds+legs.slice(index+1).reduce((n,s)=>n+s.seconds,0))/60);
+}

@@ -58,3 +58,7 @@ row helper handles service-day shifts and numeric GTFS clock comparisons. A
 validated single-agency refresh helper preserves other feeds. Deploy the new
 runtime and rail package together; see `docs/rail-frequency-repair.md`. Station
 arrival boards are separate and have not been migrated to frequency expansion.
+
+## Native flow · 11 Dec 2026
+
+`mobile/app/index.tsx` now owns a destination-first journey flow with a persistent `JourneyCanvas` and one expandable bottom sheet. `mobile/lib/journey-flow.ts` builds real itinerary guidance steps, guards walking/boarding feasibility and defines Back/countdown behavior. Guidance is foreground GPS plus manual confirmations; no background alerts, automatic stop advancement or live vehicle feed is claimed. Legacy map components remain for their existing tests/development entry points. See `mobile/README.md` for limits and installation.

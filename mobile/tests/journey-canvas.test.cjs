@@ -1,0 +1,17 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),ts=require('typescript');
+const hooks=[],effects=[],calls=[],updates=[],timers=[];let index=0,tree;
+const same=(a,b)=>a&&b&&a.length===b.length&&a.every((v,i)=>v===b[i]);
+const react={useState(v){const i=index++;hooks[i]??={value:v};return[hooks[i].value,x=>hooks[i].value=typeof x==='function'?x(hooks[i].value):x];},useRef(v){const i=index++;return hooks[i]??={current:v};},useCallback(fn,deps){const i=index++;if(!hooks[i]||!same(hooks[i].deps,deps))hooks[i]={fn,deps};return hooks[i].fn;},useMemo(fn,deps){const i=index++;if(!hooks[i]||!same(hooks[i].deps,deps))hooks[i]={value:fn(),deps};return hooks[i].value;},useEffect(fn,deps){const i=index++;if(!hooks[i]||!same(hooks[i].deps,deps)){const old=hooks[i];hooks[i]={deps};effects.push(()=>{old?.cleanup?.();hooks[i].cleanup=fn();});}}};
+const jsx=(type,props,key)=>({type,props:{...props,key}});
+const ctx={exports:{},process:{env:{}},AbortController,setTimeout(fn){const t={fn};timers.push(t);return t;},clearTimeout(t){t.cleared=true;},require(n){if(n==='react')return react;if(n==='react/jsx-runtime')return{jsx,jsxs:jsx};if(n==='react-native')return{useColorScheme:()=> 'light',Pressable:'Pressable',Text:'Text',View:'View'};if(n==='react-native-maps')return{__esModule:true,default:'Map',Marker:'Marker',Polyline:'Polyline',PROVIDER_GOOGLE:'google'};if(n==='../lib/google-map-style')return{googleMapStyle:()=>[]};if(n==='../lib/selected-map')return{loadSelectedMap:(journey,from,to,signal,base,progress)=>new Promise((resolve,reject)=>calls.push({journey,signal,progress,resolve,reject}))};throw Error(n);}};
+vm.runInNewContext(ts.transpileModule(fs.readFileSync('components/JourneyCanvas.tsx','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText,ctx);
+const props={journey:{agency:'rail'},from:{lat:3,lng:101},to:{lat:3.1,lng:101.1},bottom:300,active:true,onPreview:p=>updates.push(p)};
+const nodes=n=>Array.isArray(n)?n.flatMap(nodes):n&&typeof n==='object'?[n,...nodes(n.props?.children)]:[];
+function render(next={}){Object.assign(props,next);index=0;tree=ctx.exports.JourneyCanvas(props);for(const n of nodes(tree))if(n.props?.ref)n.props.ref.current={fitToCoordinates(){}};while(effects.length)effects.shift()();}
+const data={collection:{features:[{properties:{kind:'ride',color:'#76232F'},geometry:{type:'LineString',coordinates:[[101,3],[101.1,3.1]]}}]},legs:[],walks:[]};
+(async()=>{
+ render();const original=nodes(tree).find(n=>n.type==='Map');assert.equal(original.props.key,0);render({bottom:450});assert.equal(calls.length,1,'sheet resize must not reload route');assert.equal(nodes(tree).find(n=>n.type==='Map').props.key,original.props.key);
+ const old=calls[0];render({journey:{agency:'bus'}});assert.ok(old.signal.aborted);const count=updates.length;old.progress(data);old.resolve(data);for(let i=0;i<5;i++)await Promise.resolve();assert.equal(updates.length,count,'late route cannot overwrite selected geometry');
+ const current=calls[1];current.progress(data);render();assert.equal(nodes(tree).filter(n=>n.type==='Polyline').length,1);render({active:false});assert.ok(current.signal.aborted,'background aborts route checks');
+ for(const h of hooks)h?.cleanup?.();assert.ok(timers.every(t=>t.cleared),'canvas timers cleaned up');console.log('Persistent canvas checks passed: stable map across sheet changes, selected route ownership, cancellation and cleanup');
+})().catch(e=>{console.error(e);process.exitCode=1;});

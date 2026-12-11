@@ -16,7 +16,7 @@
     "test:map": "node tests/map-trial.test.cjs",
     "test:splash": "node tests/splash.test.cjs",
     "test:updates": "node tests/updates.test.cjs",
-    "test:journeys": "node tests/journeys.test.cjs && node tests/journey-screen.test.cjs",
+    "test:journeys": "node tests/journeys.test.cjs && node tests/journey-screen.test.cjs && node tests/journey-flow.test.cjs && node tests/journey-canvas.test.cjs",
     "android:preview": "powershell.exe -NoProfile -File scripts/build-android.ps1 -Standalone",
     "test:selected-map": "node tests/selected-map.test.cjs && node tests/journey-map-screen.test.cjs",
     "test:hybrid": "node tests/google-transit.test.cjs && node tests/google-journey-map.test.cjs && node tests/google-timetable-map.test.cjs",

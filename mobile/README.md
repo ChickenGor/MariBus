@@ -1,6 +1,14 @@
 # MariBus Native
 
-## Native journey search · 9 December 2026
+## Native journey flow · 11 December 2026
+
+The approved destination-first flow is implemented: a persistent native Google map, a single expandable/drag-enabled bottom sheet, compact Google search, shared route choices and details, and foreground journey guidance. Selecting a destination obtains current location when needed and plans automatically; permission denial keeps the chosen destination while asking for an origin. Editing uses drafts, so Cancel/Back restores the selected journey. Sorting preserves selection. No separate map modal is used.
+
+Guidance uses the selected real itinerary, not prototype/demo data. Walking, scheduled boarding, ride and transfer steps require explicit confirmation. Foreground GPS shows position and straight-line distance when recent/accurate, not live bus tracking or turn-by-turn walking instructions. The estimated remaining time updates every 15 seconds. Watches, requests and clocks stop on background/exit; resume keeps the active step. Background alerts, automatic station advancement and live vehicle arrivals remain outside this implementation.
+
+Start is blocked for incomplete/schematic/gapped local walking access, walking that exceeds the planner budget, or an unreachable departure. This prevents the earlier 49-minute/158-minute contradiction from becoming guidance; it does not repair missing pedestrian network data or replace approximate timetable ranking. Google routing checks retain their existing source-specific validation. Phone field verification is still required.
+
+Install `dist/maribus-approved-flow-arm64.apk`. This change needs no Vercel deployment if the previous Google autocomplete assets are already deployed. No new native dependency, API contract, key or cloud service is required. `npm run test:journeys` now includes full flow interactions, persistent-map cancellation and guidance rules. `node scripts/preview-journeys.cjs` covers seven screens at three widths in both themes plus keyboard layouts through DOM adapters; these are not native phone screenshots.
 
 Search now uses Google Autocomplete Data through the existing hosted Maps JavaScript integration, with MariBus-owned compact rows and no per-result external Maps button. A tap fetches the selected location and fills the full suggestion name. The existing web key must allow Maps JavaScript and Places API (New); a live Sunway query/selection passed with the current deployed configuration. Google attribution remains visible. Session tokens group typing and selection; only location is fetched after selection.
 
