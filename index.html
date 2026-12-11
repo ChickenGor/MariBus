@@ -4925,6 +4925,7 @@
                     if (!place.location) return;
                     document.body.classList.remove('route-code-entry');
                     const selected = { lat:place.location.lat(), lng:place.location.lng(), name:place.displayName || place.formattedAddress || input.value, placeId:place.id || '', types:prediction.types || [] };
+                    input.value = selected.name;
                     saveRecentDestination(selected);
                     await matchPlaceToStop(kind, selected);
                 };
