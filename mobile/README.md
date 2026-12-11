@@ -1,5 +1,7 @@
 # MariBus Native
 
+After confirming both locations, review the From/To summary, swap or edit either endpoint, and tap **See routes**. **Trip time** offers Leave now, Depart at and Arrive by, with a 15-minute ruler and a native exact-time picker in Malaysia time. The summary and scheduler use Expo Blur with a tinted fallback on older Android versions. Verify map blur, date/time picker behavior and ruler scrolling on Android and iOS.
+
 ## Native journey flow · 11 December 2026
 
 The approved destination-first flow is implemented: a persistent native Google map, a single expandable/drag-enabled bottom sheet, compact Google search, shared route choices and details, and foreground journey guidance. Selecting a destination obtains current location when needed and plans automatically; permission denial keeps the chosen destination while asking for an origin. Editing uses drafts, so Cancel/Back restores the selected journey. Sorting preserves selection. No separate map modal is used.

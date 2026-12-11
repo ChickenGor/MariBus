@@ -13,6 +13,7 @@ const compile=p=>ts.transpileModule(fs.readFileSync(p,'utf8'),{compilerOptions:{
 const j={exports:{},URL,URLSearchParams};vm.runInNewContext(compile('lib/journeys.ts'),j);const s={exports:{},URL,URLSearchParams,require:()=>j.exports};vm.runInNewContext(compile('lib/selected-map.ts'),s);const f={exports:{},require:n=>n==='./journeys'?j.exports:s.exports};vm.runInNewContext(compile('lib/journey-flow.ts'),f);
 const ctx={exports:{},process:{env:{}},require(n){
  if(n==='react')return{...React,useState:initial=>[seed[index++]??initial,()=>{}],useEffect:()=>{},useCallback:fn=>fn};if(n==='react/jsx-runtime')return require(n);
+ if(n==='expo-blur')return{BlurView:View,BlurTargetView:View};
  if(n==='expo-font')return{useFonts:()=>[true]};if(n==='expo-location')return{};if(n==='expo-router')return{useFocusEffect:()=>{}};
  if(n==='react-native-safe-area-context')return{SafeAreaView:View,useSafeAreaInsets:()=>({top:24,bottom:16})};
  if(n==='react-native')return{LayoutAnimation:{configureNext(){},Presets:{easeInEaseOut:{}}},useWindowDimensions:()=>({width,height}),useColorScheme:()=>dark?'dark':'light',StyleSheet:{create:s=>s},PanResponder:{create:()=>({panHandlers:{}})},Platform:{OS:'android'},Text,View,Pressable:Button,TextInput:Input,ScrollView:Scroll,KeyboardAvoidingView:View,ActivityIndicator:()=>React.createElement('span',{},'…')};
