@@ -111,7 +111,9 @@ export default function JourneySearch(){
  function selectRoute(journey:Journey){setSelected(journey);setPreview(null);setMessage('');}
  const sorted=useMemo(()=>mode==='transfers'?[...results].sort((a,b)=>a.transfers-b.transfers||a.destinationTime-b.destinationTime):rankJourneys(results,mode),[results,mode]);
  const currentPreview=preview?.journey===selected?preview:null,conflict=!!selected&&walkingTiming(selected,currentPreview?.data||null).conflict,blocked=selected?navigationBlock(selected,currentPreview,date,now):'Choose a route.';
- const sheetHeight=fullScreen?Math.max(0,height-insets.top-insets.bottom):Math.min(height-insets.top-insets.bottom-100,screen==='home'?108+(recent.length?24+Math.min(recent.length,expanded?8:3)*48:0):expanded?height*.76:screen==='summary'?310:screen==='time'?430:screen==='routes'?380:screen==='details'?height*.61:screen==='navigation'?300:240);
+ const homeRecents=expanded?recent:recent.slice(0,2);
+ const canExpandHome=recent.length>2;
+ const sheetHeight=fullScreen?Math.max(0,height-insets.top-insets.bottom):Math.min(height-insets.top-insets.bottom-100,screen==='home'?108+(homeRecents.length?24+homeRecents.length*48:0):expanded?height*.76:screen==='summary'?310:screen==='time'?430:screen==='routes'?380:screen==='details'?height*.61:screen==='navigation'?300:240);
  const pan=useMemo(()=>PanResponder.create({onStartShouldSetPanResponder:()=>false,onMoveShouldSetPanResponderCapture:(_,g)=>Math.abs(g.dy)>10,onMoveShouldSetPanResponder:(_,g)=>Math.abs(g.dy)>10,onPanResponderRelease:(_,g)=>{if(g.dy<-25)setPanelExpanded(true);else if(g.dy>25)setPanelExpanded(false);}}),[]);
  const query=field==='from'?fromText:toText;
  function button(label:string,onPress:()=>void,primary=false,disabled=false){return <Pressable accessibilityRole="button" accessibilityLabel={label==='‹'?'Back':label} accessibilityState={{disabled}} disabled={disabled} onPress={onPress} style={[styles.button,{backgroundColor:primary?'#C8FF24':color.bg,borderColor:color.border,borderRadius:primary&&glass?40:14,opacity:disabled?.5:1}]}><Text style={[text,styles.buttonText,primary&&{color:'#142000'}]}>{label}</Text></Pressable>;}
@@ -147,13 +149,13 @@ export default function JourneySearch(){
   {!fullScreen&&!glass&&<View style={styles.top}>{guiding?<View style={[styles.searchBar,{backgroundColor:color.card,justifyContent:'space-between'}]}><Text numberOfLines={1} style={[text,styles.name,{flex:1}]}>{to?.name}</Text><Text style={[text,styles.subtitle]}>{remaining} min</Text></View>:<View style={[styles.searchBar,{backgroundColor:color.card}]}>{button('‹',()=>back())}<View style={{flex:1}}><Text numberOfLines={1} style={[muted,styles.small]}>{from?.name}</Text><Text numberOfLines={1} style={[text,styles.name]}>{to?.name}</Text></View>{button('Edit',()=>openSearch('to'))}</View>}</View>}
   <KeyboardAvoidingView behavior={Platform.OS==='ios'?'padding':undefined} style={[styles.sheet,{height:sheetHeight+insets.bottom,backgroundColor:glass?'transparent':color.card,paddingBottom:insets.bottom},glass&&{left:8,right:8,borderWidth:1,borderColor:dark?'#FFFFFF36':'#FFFFFFE0',borderBottomWidth:0},fullScreen&&{top:0,height:undefined,borderRadius:0}]}>
    {glass&&<BlurView pointerEvents="none" blurTarget={blurTarget} blurMethod="dimezisBlurViewSdk31Plus" tint={dark?'dark':'light'} intensity={28} style={{position:'absolute',top:0,right:0,bottom:0,left:0,backgroundColor:glassFill}}/>}
-   {!fullScreen&&<View {...pan.panHandlers}><Pressable accessibilityRole="button" accessibilityLabel={expanded?'Collapse journey panel':'Expand journey panel'} onPress={()=>setPanelExpanded(v=>!v)} style={styles.grip}><View style={[styles.gripLine,{backgroundColor:color.border}]}/></Pressable></View>}
+   {!fullScreen&&(screen==='home'&&!canExpandHome?<View style={styles.grip}/>:<View {...pan.panHandlers}><Pressable accessibilityRole="button" accessibilityLabel={screen==='home'?(expanded?'Collapse recent searches':'Expand recent searches'):(expanded?'Collapse journey panel':'Expand journey panel')} accessibilityState={{expanded}} onPress={()=>setPanelExpanded(v=>!v)} style={styles.grip}><View style={[styles.gripLine,{backgroundColor:color.border}]}/></Pressable></View>)}
    <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.content,(screen==='home'||screen==='search')&&styles.compactContent]} style={{flex:1}}>
     {screen==='home'&&<>
      <Pressable accessibilityRole="button" accessibilityLabel="Search destination" onPress={()=>openSearch('to')} style={[styles.searchBar,{backgroundColor:dark?'#343B38':'#EEF0EE',borderWidth:1,borderColor:color.border}]}>
       <Text style={[muted,{fontSize:21}]}>⌕</Text><Text style={[text,styles.subtitle]}>Where to?</Text>
      </Pressable>
-     {recent.length>0&&<Text style={[muted,styles.small,styles.recentHeading]}>Recent searches</Text>}{recent.length>0&&<View>{recent.slice(0,expanded?8:3).map(p=>placeRow(p,'to'))}</View>}
+     {homeRecents.length>0&&<Text style={[muted,styles.small,styles.recentHeading]}>Recent searches</Text>}{homeRecents.length>0&&<View>{homeRecents.map(p=>placeRow(p,'to'))}</View>}
     </>}
     {screen==='menu'&&<>
      <View style={styles.row}>{button('‹',()=>back())}<Text style={[text,styles.title]}>MariBus</Text></View>

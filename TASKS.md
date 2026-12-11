@@ -2,6 +2,8 @@
 
 ## Implemented locally
 
+- Native home sheet: shows Where to? and up to two recent searches by default. Expanding reveals the full recent list. Phone layout verification pending.
+
 - Native map polish: redesigned endpoint pins, strengthened and rounded selected transit paths, made station centers consistent, scoped walking overlays to the active route map, matched home and trip frost, and moved collapsible provider details to the upper right. Phone verification pending.
 
 - Native home rail overlay: added the two Klang Valley KTM Komuter routes and KLIA Ekspres/Transit from separately bundled OpenStreetMap geometry. Phone verification pending.
