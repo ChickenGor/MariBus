@@ -46,12 +46,13 @@ export default function JourneySearch(){
   }).catch(()=>{});
   return()=>{current=false;};
  },[screen,foreground]);
+ const [editingRecents,setEditingRecents]=useState(false);
  const cancel=useCallback(()=>{generation.current++;for(const c of requests.current)c.abort();requests.current.clear();setBusy(false);setLocating(false);},[]);
  function persist(key:string,places:Place[]){writeQueue.current=writeQueue.current.then(()=>AsyncStorage.setItem(key,JSON.stringify(storablePlaces(places)))).catch(()=>{if(alive.current)setMessage('Could not save places on this phone.');});}
  useEffect(()=>{alive.current=true;let current=true;void Promise.all([AsyncStorage.getItem(RECENT),AsyncStorage.getItem(SAVED)]).then(([r,s])=>{if(current){const rr=restorePlaces(r),ss=restorePlaces(s);setRecent(rr);setSaved(ss);if((r||'[]')!==JSON.stringify(rr))persist(RECENT,rr);if((s||'[]')!==JSON.stringify(ss))persist(SAVED,ss);}}).catch(()=>{if(current)setMessage('Recent places could not load.');}).finally(()=>{if(current)setHydrated(true);});const sub=AppState.addEventListener('change',value=>{setForeground(value==='active');if(value==='background')cancel();else if(value==='active')setNow(Date.now());});return()=>{alive.current=false;current=false;sub.remove();generation.current++;for(const c of requests.current)c.abort();};},[cancel]);
  useFocusEffect(useCallback(()=>()=>cancel(),[cancel]));
  useEffect(()=>{scroll.current?.scrollTo({y:0,animated:false});},[screen]);
- function transition(next:FlowScreen){setScreen(next);}
+ function transition(next:FlowScreen){setEditingRecents(false);setScreen(next);}
  function setPanelExpanded(value:boolean|((prior:boolean)=>boolean)){setExpanded(value);}
  function dismiss(){focusIntent.current=null;fromInput.current?.blur();toInput.current?.blur();Keyboard.dismiss();}
  function closeSearch(){dismiss();cancel();setFromText(from?.name||'');setToText(to?.name||'');transition(returnScreen.current);setPanelExpanded(false);setMessage('');}
@@ -72,6 +73,20 @@ export default function JourneySearch(){
   try{const rows=await Promise.allSettled([...AGENCIES.map(agency=>apiRequest('/api/journeys/nearby',{agency,from_lat:String(origin.lat),from_lng:String(origin.lng),to_lat:String(destination.lat),to_lng:String(destination.lng),date:clock.date,departure_time:clock.time,time_mode:requestMode,limit:'8'},controller.signal,base).then(r=>normalizeJourneys(r.data,agency,clock.date))),googleJourneys(origin,destination,clock.date,at,controller.signal,base,requestMode).then(r=>r.journeys)]);if(!alive.current||ticket!==generation.current)return;const options=rows.flatMap(r=>r.status==='fulfilled'?r.value:[]),failures=rows.filter(r=>r.status==='rejected').length;if(failures===rows.length)throw Error(controller.signal.aborted?'Search timed out. Please retry.':'Could not reach the transit services. Please retry.');setResults(options);setSelected(rankJourneys(options)[0]||null);setMessage(!options.length?'No routes found. Try another time, nearby stations, or compare in the web planner.':failures?'Some services could not be checked. Results may be incomplete.':'');}catch(error){if(alive.current&&ticket===generation.current)setMessage(error instanceof Error?error.message:'Search failed.');}finally{clearTimeout(timeout);requests.current.delete(controller);if(alive.current&&ticket===generation.current)setBusy(false);}
  }
  async function choose(place:Place,which:'from'|'to'=field){dismiss();cancel();if(hydrated&&place.kind!=='location'){const next=remember(recent,place);setRecent(next);persist(RECENT,next);}if(which==='from'){setFrom(place);setFromText(place.name);setField('to');if(to)confirmPlaces();else{setSelected(null);setPreview(null);setResults([]);focusIntent.current='to';transition('search');setToText('');}}else{setTo(place);setToText(place.name);setField('to');let origin=from;if(!origin||origin.kind==='location'){const lookup=locate(),ticket=generation.current;origin=await lookup;if(!alive.current||ticket!==generation.current)return;}if(origin)confirmPlaces();else{transition('search');setField('from');focusIntent.current='from';setFromText('');}}}
+ function removeRecent(place:Place){
+  if(!hydrated)return;
+  const next=recent.filter(item=>item.id!==place.id);
+  setRecent(next);persist(RECENT,next);
+  if(!next.length)setEditingRecents(false);
+ }
+ function recentHeading(showEdit:boolean){
+  return <View style={[styles.row,{justifyContent:'space-between'}]}>
+   <Text style={[muted,styles.small,styles.recentHeading]}>Recent searches</Text>
+   {recent.length>0&&(showEdit||editingRecents)&&<Pressable accessibilityRole="button" accessibilityLabel={editingRecents?'Finish editing recent searches':'Edit recent searches'} onPress={()=>setEditingRecents(value=>!value)} style={styles.iconButton}>
+    <Text style={[text,styles.buttonText]}>{editingRecents?'Done':'Edit'}</Text>
+   </Pressable>}
+  </View>;
+ }
  function toggleSaved(place:Place){if(!hydrated||place.kind==='location')return;const next=saved.some(p=>p.id===place.id)?saved.filter(p=>p.id!==place.id):remember(saved,place);setSaved(next);persist(SAVED,next);}
  function confirmPlaces(){
   setSelected(null);setPreview(null);setResults([]);setMessage('');
@@ -111,9 +126,9 @@ export default function JourneySearch(){
  function selectRoute(journey:Journey){setSelected(journey);setPreview(null);setMessage('');}
  const sorted=useMemo(()=>mode==='transfers'?[...results].sort((a,b)=>a.transfers-b.transfers||a.destinationTime-b.destinationTime):rankJourneys(results,mode),[results,mode]);
  const currentPreview=preview?.journey===selected?preview:null,conflict=!!selected&&walkingTiming(selected,currentPreview?.data||null).conflict,blocked=selected?navigationBlock(selected,currentPreview,date,now):'Choose a route.';
- const homeRecents=expanded?recent:recent.slice(0,2);
+ const homeRecents=expanded||editingRecents?recent:recent.slice(0,2);
  const canExpandHome=recent.length>2;
- const sheetHeight=fullScreen?Math.max(0,height-insets.top-insets.bottom):Math.min(height-insets.top-insets.bottom-100,screen==='home'?108+(homeRecents.length?24+homeRecents.length*48:0):expanded?height*.76:screen==='summary'?310:screen==='time'?430:screen==='routes'?380:screen==='details'?height*.61:screen==='navigation'?300:240);
+ const sheetHeight=fullScreen?Math.max(0,height-insets.top-insets.bottom):Math.min(height-insets.top-insets.bottom-100,screen==='home'?108+(homeRecents.length?(editingRecents?50:24)+homeRecents.length*48:0):expanded?height*.76:screen==='summary'?310:screen==='time'?430:screen==='routes'?380:screen==='details'?height*.61:screen==='navigation'?300:240);
  const pan=useMemo(()=>PanResponder.create({onStartShouldSetPanResponder:()=>false,onMoveShouldSetPanResponderCapture:(_,g)=>Math.abs(g.dy)>10,onMoveShouldSetPanResponder:(_,g)=>Math.abs(g.dy)>10,onPanResponderRelease:(_,g)=>{if(g.dy<-25)setPanelExpanded(true);else if(g.dy>25)setPanelExpanded(false);}}),[]);
  const query=field==='from'?fromText:toText;
  function button(label:string,onPress:()=>void,primary=false,disabled=false){return <Pressable accessibilityRole="button" accessibilityLabel={label==='‹'?'Back':label} accessibilityState={{disabled}} disabled={disabled} onPress={onPress} style={[styles.button,{backgroundColor:primary?'#C8FF24':color.bg,borderColor:color.border,borderRadius:primary&&glass?40:14,opacity:disabled?.5:1}]}><Text style={[text,styles.buttonText,primary&&{color:'#142000'}]}>{label}</Text></Pressable>;}
@@ -121,13 +136,13 @@ export default function JourneySearch(){
  function placeRow(place:Place,which:'from'|'to'=field){
   const isSaved=saved.some(item=>item.id===place.id);
   return <View key={place.id} style={[styles.place,{borderColor:color.border}]}>
-   <Pressable accessibilityRole="button" accessibilityLabel={`Use ${place.name} as ${which==='from'?'starting point':'destination'}`} onPress={()=>{void choose(place,which);}} style={styles.placeMain}>
+   <Pressable accessibilityRole="button" accessibilityLabel={`Use ${place.name} as ${which==='from'?'starting point':'destination'}`} onPress={()=>{if(!editingRecents)void choose(place,which);}} onLongPress={()=>setEditingRecents(true)} accessibilityState={{disabled:editingRecents}} style={styles.placeMain}>
     <View style={[styles.placeIcon,{backgroundColor:dark?'#303930':'#F0F2EF'}]}><PlaceIcon icon={placeIcon(place)} color={color.muted}/></View>
     <PlaceName name={place.name} style={{...text,fontSize:14,fontWeight:'700'}} active={foreground}/>
    </Pressable>
-   <Pressable accessibilityRole="button" accessibilityLabel={`${isSaved?'Unsave':'Save'} ${place.name}`} accessibilityState={{selected:isSaved}} onPress={()=>toggleSaved(place)} style={styles.iconButton}>
+   {editingRecents?<Pressable accessibilityRole="button" accessibilityLabel={`Remove ${place.name} from recent searches`} onPress={()=>removeRecent(place)} style={styles.iconButton}><Text style={[text,{fontSize:23}]}>×</Text></Pressable>:<Pressable accessibilityRole="button" accessibilityLabel={`${isSaved?'Unsave':'Save'} ${place.name}`} accessibilityState={{selected:isSaved}} onPress={()=>toggleSaved(place)} style={styles.iconButton}>
     <PlaceIcon icon="bookmark" filled={isSaved} color={isSaved?(dark?'#D1F66E':'#507218'):color.muted}/>
-   </Pressable>
+   </Pressable>}
   </View>;
  }
  function webPlanner(){void Linking.openURL('https://mari-bus.vercel.app').catch(()=>setMessage('Could not open the web planner.'));}
@@ -155,7 +170,7 @@ export default function JourneySearch(){
      <Pressable accessibilityRole="button" accessibilityLabel="Search destination" onPress={()=>openSearch('to')} style={[styles.searchBar,{backgroundColor:dark?'#343B38':'#EEF0EE',borderWidth:1,borderColor:color.border}]}>
       <Text style={[muted,{fontSize:21}]}>⌕</Text><Text style={[text,styles.subtitle]}>Where to?</Text>
      </Pressable>
-     {homeRecents.length>0&&<Text style={[muted,styles.small,styles.recentHeading]}>Recent searches</Text>}{homeRecents.length>0&&<View>{homeRecents.map(p=>placeRow(p,'to'))}</View>}
+     {homeRecents.length>0&&recentHeading(false)}{homeRecents.length>0&&<View>{homeRecents.map(p=>placeRow(p,'to'))}</View>}
     </>}
     {screen==='menu'&&<>
      <View style={styles.row}>{button('‹',()=>back())}<Text style={[text,styles.title]}>MariBus</Text></View>
@@ -171,7 +186,7 @@ export default function JourneySearch(){
     {screen==='search'&&<>
      <View style={[styles.row,{justifyContent:'space-between'}]}><Text style={[text,styles.subtitle]}>{field==='to'?'Choose destination':'Choose starting point'}</Text>{button('Cancel',closeSearch)}</View>
      <View style={[styles.inputBox,{backgroundColor:color.bg}]}><View style={[styles.inputRow,{borderColor:color.border}]}><Text style={[muted,styles.label]}>From</Text><TextInput ref={fromInput} accessibilityLabel="Starting point" autoFocus={field==='from'} value={fromText} placeholder="Current location" placeholderTextColor={color.muted} style={[text,styles.input]} autoCorrect={false} onPressIn={()=>{focusIntent.current='from';setField('from');}} onFocus={()=>acceptFocus('from')} onChangeText={v=>edit('from',v)}/><Pressable accessibilityRole="button" accessibilityLabel="Use current location" disabled={locating} onPress={()=>{dismiss();void locate().then(p=>{if(!p)return;if(to)confirmPlaces();else{focusIntent.current='to';setField('to');}});}} style={styles.iconButton}>{locating?<ActivityIndicator color={color.ink}/>:<Text style={[muted,{fontSize:22}]}>◎</Text>}</Pressable></View><View style={styles.inputRow}><Text style={[muted,styles.label]}>To</Text><TextInput ref={toInput} accessibilityLabel="Destination" autoFocus={field==='to'} value={toText} placeholder="Where to?" placeholderTextColor={color.muted} style={[text,styles.input]} autoCorrect={false} onPressIn={()=>{focusIntent.current='to';setField('to');}} onFocus={()=>acceptFocus('to')} onChangeText={v=>edit('to',v)}/>{query&&field==='to'?<Pressable accessibilityRole="button" accessibilityLabel="Clear destination" onPress={()=>edit('to','')} style={styles.iconButton}><Text style={[muted,{fontSize:22}]}>×</Text></Pressable>:null}</View></View>
-     {locating&&<Text style={[muted,styles.small]}>Finding your starting location…</Text>}{!locating&&query.trim().length>=3?<InlineGooglePlaces key={field} field={field} query={query} darkMode={dark} onSelect={p=>{void choose(p,field);}}/>:<><Text style={[muted,styles.small,styles.recentHeading]}>Recent searches</Text>{saved.length>0&&<ScrollView horizontal contentContainerStyle={styles.row}>{saved.map(p=><View key={p.id}>{<Pressable accessibilityRole="button" onPress={()=>{void choose(p,field);}} style={[styles.row,styles.savedChip,{backgroundColor:color.bg}]}><PlaceIcon icon="bookmark" filled color={color.muted}/><Text numberOfLines={1} style={[text,styles.buttonText,{maxWidth:200}]}>{p.name}</Text></Pressable>}</View>)}</ScrollView>}<View>{recent.map(p=>placeRow(p))}</View></>}
+     {locating&&<Text style={[muted,styles.small]}>Finding your starting location…</Text>}{!locating&&query.trim().length>=3?<InlineGooglePlaces key={field} field={field} query={query} darkMode={dark} onSelect={p=>{void choose(p,field);}}/>:<>{recentHeading(true)}{saved.length>0&&<ScrollView horizontal contentContainerStyle={styles.row}>{saved.map(p=><View key={p.id}>{<Pressable accessibilityRole="button" onPress={()=>{void choose(p,field);}} style={[styles.row,styles.savedChip,{backgroundColor:color.bg}]}><PlaceIcon icon="bookmark" filled color={color.muted}/><Text numberOfLines={1} style={[text,styles.buttonText,{maxWidth:200}]}>{p.name}</Text></Pressable>}</View>)}</ScrollView>}<View>{recent.map(p=>placeRow(p))}</View></>}
     </>}
     {screen==='summary'&&<>
      <View style={[styles.endpointPair,{borderColor:color.muted}]}>

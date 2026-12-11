@@ -2,6 +2,8 @@
 
 ## Implemented locally
 
+- Native Recent searches: use Edit in search or long-press a Home recent to remove individual history entries. Removal is saved locally and preserves bookmarks. Phone verification pending.
+
 - Native home sheet: shows Where to? and up to two recent searches by default. Expanding reveals the full recent list. Phone layout verification pending.
 
 - Native map polish: redesigned endpoint pins, strengthened and rounded selected transit paths, made station centers consistent, scoped walking overlays to the active route map, matched home and trip frost, and moved collapsible provider details to the upper right. Phone verification pending.
