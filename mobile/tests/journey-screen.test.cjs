@@ -18,6 +18,7 @@ const ctx={exports:{},process:{env:{}},AbortController,setTimeout,clearTimeout,s
  if(n==='@react-native-async-storage/async-storage')return{__esModule:true,default:{getItem:async()=>null,setItem:async(k,v)=>writes.push([k,v])}};
  if(n==='../lib/journeys')return{...j.exports,apiRequest:(path,params,signal)=>new Promise((resolve,reject)=>calls.push({path,params,signal,resolve,reject}))};
  if(n==='../lib/google-transit')return{googleJourneys:async()=>({journeys:[google]})};if(n==='../lib/journey-flow')return f.exports;if(n==='../lib/selected-map')return s.exports;
+ if(n==='../components/PlaceRowContent')return{PlaceIcon:'PlaceIcon',PlaceName:'PlaceName',placeIcon:()=> 'pin'};
  if(n==='../lib/map-trial')return mapTrial.exports;if(n==='../components/JourneyCanvas')return{JourneyCanvas:'JourneyCanvas'};if(n==='../components/InlineGooglePlaces')return{InlineGooglePlaces:'InlineGooglePlaces'};if(n.endsWith('.ttf'))return 1;throw Error(n);
 }};
 vm.runInNewContext(compile('app/index.tsx'),ctx);

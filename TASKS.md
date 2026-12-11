@@ -2,6 +2,8 @@
 
 ## Implemented locally
 
+- Native home follow-up: bundled full Rapid Rail shapes with display-only corner rounding, compact bookmarked recent searches, a brighter home sheet and immediate screen transitions. KTM and airport rail geometry are outside the bundled overlay. Phone performance and visuals remain pending.
+
 - Native home and search: added the frosted home sheet, Puchong rail overlay, GPS dot and recenter, guest menu with session appearance, and a full-screen destination search. Android and iOS device checks remain pending.
 
 - Native location review and trip scheduling: added the From/To summary and explicit See routes action, the three-mode switch, a Malaysia-time ruler with 15-minute stops, native exact time and date entry, and frosted summary and scheduling sheets. Native device verification remains pending.

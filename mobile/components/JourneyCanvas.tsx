@@ -5,17 +5,20 @@ import type { Journey, Place } from '../lib/journeys';
 import type { JourneyPreview } from '../lib/journey-flow';
 import { loadSelectedMap, type SelectedMap } from '../lib/selected-map';
 import { googleMapStyle } from '../lib/google-map-style';
-import puchong from '../assets/puchong-map-trial.json';
+import rail from '../assets/home-rail.json';
 
-const puchongRail=puchong.features.flatMap(({geometry,properties})=>properties.kind==='rail'&&geometry.type==='LineString'
- ?[(geometry.coordinates as number[][]).map(([longitude,latitude])=>({longitude,latitude}))]:[]);
-const puchongStations=puchong.features.flatMap(({geometry,properties})=>geometry.type==='Point'
- ?[{title:properties.name,point:{longitude:Number(geometry.coordinates[0]),latitude:Number(geometry.coordinates[1])}}]:[]);
+const railLines=rail.map(line=>({...line,coordinates:line.points.map(([latitude,longitude])=>({latitude,longitude}))}));
+const stations=[...new Map(rail.flatMap(line=>line.stations.map(([name,latitude,longitude])=>{
+ const point={latitude:Number(latitude),longitude:Number(longitude)};
+ return [`${name}:${point.latitude.toFixed(4)}:${point.longitude.toFixed(4)}`,{title:String(name),point,color:line.color,line:line.name}] as const;
+}))).values()];
 const PUCHONG={latitude:3.0305,longitude:101.616,latitudeDelta:.049,longitudeDelta:.037};
 export type JourneyCanvasProps={journey:Journey|null;from:Place|null;to:Place|null;bottom:number;active:boolean;fix?:{latitude:number;longitude:number}|null;onPreview:(p:JourneyPreview)=>void;home?:boolean;darkMode?:boolean;onLocate?:()=>void;recenter?:number;locating?:boolean};
 export function JourneyCanvas({journey,from,to,bottom,active,fix,onPreview,home=false,darkMode,onLocate,recenter=0,locating=false}:JourneyCanvasProps){
  const system=useColorScheme(),dark=darkMode??system==='dark',map=useRef<MapView>(null);
  const centered=useRef(0);
+ const [region,setRegion]=useState(PUCHONG);
+ const visibleStations=useMemo(()=>region.latitudeDelta>.14?[]:stations.filter(({point})=>Math.abs(point.latitude-region.latitude)<region.latitudeDelta*.6&&Math.abs(point.longitude-region.longitude)<region.longitudeDelta*.6).slice(0,32),[region]);
  const owner=useRef<Journey|null>(null);
  const [data,setData]=useState<SelectedMap|null>(null),[ready,setReady]=useState(false),[failed,setFailed]=useState(false),[attempt,setAttempt]=useState(0),[mapHeight,setMapHeight]=useState(0);
  useEffect(()=>{
@@ -43,9 +46,9 @@ export function JourneyCanvas({journey,from,to,bottom,active,fix,onPreview,home=
  },[home,ready,fix,recenter]);
  const stops=journey?.provider==='google'?(journey.googleRoute?.steps||[]).filter(s=>s.mode==='TRANSIT').flatMap((s,i)=>[...(s.from?[{id:`board-${i}`,point:s.from,title:`Board ${s.name}: ${s.fromName}`,color:s.color}]:[]),...(s.to?[{id:`alight-${i}`,point:s.to,title:`Get off: ${s.toName}`,color:s.color}]:[])]):(visibleData?.legs||[]).flatMap((leg,i)=>leg.stops.map(s=>({id:`${i}:${s.id}`,point:{latitude:s.coordinate[1],longitude:s.coordinate[0]},title:s.name,color:leg.color})));
  return <View style={{position:'absolute',top:0,bottom:0,left:0,right:0}}>
-  <MapView key={attempt} ref={map} provider={PROVIDER_GOOGLE} style={{flex:1}} onLayout={event=>setMapHeight(event.nativeEvent.layout.height)} customMapStyle={googleMapStyle(dark)} mapPadding={{top:0,right:0,left:0,bottom:Math.round(bottom)}} initialRegion={home?PUCHONG:{...PUCHONG,latitude:from?.lat??PUCHONG.latitude,longitude:from?.lng??PUCHONG.longitude}} onMapReady={()=>{setReady(true);setFailed(false);}} onMapLoaded={()=>{setReady(true);setFailed(false);}}>
-   {home&&puchongRail.map((coordinates,i)=><Polyline key={`puchong-rail-${i}`} coordinates={coordinates} strokeColor={dark?'#ed8b9a':'#76232f'} strokeWidth={4}/>)}
-   {home&&puchongStations.map(station=><Marker key={station.title} coordinate={station.point} title={station.title} description="Sri Petaling Line"><View style={{width:12,height:12,borderRadius:6,borderWidth:2,borderColor:dark?'#ed8b9a':'#76232f',backgroundColor:dark?'#202620':'#fff'}}/></Marker>)}
+  <MapView key={attempt} ref={map} provider={PROVIDER_GOOGLE} style={{flex:1}} onLayout={event=>setMapHeight(event.nativeEvent.layout.height)} customMapStyle={googleMapStyle(dark)} mapPadding={{top:0,right:0,left:0,bottom:Math.round(bottom)}} initialRegion={home?PUCHONG:{...PUCHONG,latitude:from?.lat??PUCHONG.latitude,longitude:from?.lng??PUCHONG.longitude}} onRegionChangeComplete={home?setRegion:undefined} onMapReady={()=>{setReady(true);setFailed(false);}} onMapLoaded={()=>{setReady(true);setFailed(false);}}>
+   {home&&railLines.map(line=><Polyline key={line.id} coordinates={line.coordinates} strokeColor={dark&&line.id==='PH'?'#ed8b9a':line.color} strokeWidth={4} lineCap="round" lineJoin="round"/>)}
+   {home&&visibleStations.map(station=><Marker key={`${station.title}:${station.point.latitude}:${station.point.longitude}`} coordinate={station.point} anchor={{x:.5,y:.5}} title={station.title} description={station.line} tracksViewChanges={false}><View style={{width:11,height:11,borderRadius:6,borderWidth:2,borderColor:station.color,backgroundColor:dark?'#202620':'#fff'}}/></Marker>)}
    {lines.map((line,i)=><Polyline key={`line-${i}`} coordinates={line.points} strokeColor={line.color} strokeWidth={line.walk?4:7} lineCap="round" lineJoin="round" lineDashPattern={line.walk?[7,5]:undefined}/>)}
    {stops.map(stop=><Marker key={stop.id} coordinate={stop.point} title={stop.title}><View style={{width:12,height:12,borderRadius:8,borderWidth:3,borderColor:stop.color,backgroundColor:'#fff'}}/></Marker>)}
    {!home&&from&&<Marker coordinate={{latitude:from.lat,longitude:from.lng}} title={`Start: ${from.name}`} pinColor="#2563EB"/>}
