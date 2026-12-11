@@ -33,6 +33,6 @@ module.exports = () => {
         androidGoogleMapsApiKey: process.env.GOOGLE_MAPS_ANDROID_API_KEY,
         iosGoogleMapsApiKey: process.env.GOOGLE_MAPS_IOS_API_KEY,
       }];
-    }),
+    }).concat('@react-native-community/datetimepicker'),
   };
 };
