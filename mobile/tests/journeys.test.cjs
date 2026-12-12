@@ -47,6 +47,9 @@ assert.equal(j.stopPlaces([null,{stop_id:'x',stop_name:'bad',stop_lat:null,stop_
 const second = {...normalized[0],walk_minutes:0,destinationTime:normalized[0].destinationTime+60000};
 assert.equal(j.rankJourneys([second,...normalized])[0].destinationTime,normalized[0].destinationTime);
 assert.equal(j.rankJourneys([...normalized,second],'walking')[0].walk_minutes,0);
+const alternative={...second,trip_id:'alternative-trip',departure_time:'24:15:00',arrival_time:'24:35:00'};
+const rejected=new Set([j.journeyKey(normalized[0])]);
+assert.deepEqual(j.unrejectedJourneys([...normalized,alternative],rejected),[alternative],'a route rejected after checked walking must not remain a candidate');
 const seen = [];
 const server = http.createServer((req,res)=>{
   seen.push(req.url); const url=new URL(req.url,'http://localhost');
