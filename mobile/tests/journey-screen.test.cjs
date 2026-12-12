@@ -18,6 +18,7 @@ const ctx={exports:{},process:{env:{}},AbortController,setTimeout,clearTimeout,s
  if(n==='@react-native-async-storage/async-storage')return{__esModule:true,default:{getItem:async key=>key.includes('.recent.')?JSON.stringify(['First recent','Second recent','Third recent'].map((name,index)=>({id:String(index),name,lat:3.03,lng:101.61,kind:'place'}))):null,setItem:async(k,v)=>writes.push([k,v])}};
  if(n==='../lib/journeys')return{...j.exports,apiRequest:(path,params,signal)=>new Promise((resolve,reject)=>calls.push({path,params,signal,resolve,reject}))};
  if(n==='../lib/google-transit')return{googleJourneys:async()=>({journeys:[google]})};if(n==='../lib/journey-flow')return f.exports;if(n==='../lib/selected-map')return s.exports;
+ if(n==='../components/Crosshair')return{Crosshair:'Crosshair'};
  if(n==='../components/PlaceRowContent')return{PlaceIcon:'PlaceIcon',PlaceName:'PlaceName',placeIcon:()=> 'pin'};
  if(n==='../lib/map-trial')return mapTrial.exports;if(n==='../components/JourneyCanvas')return{JourneyCanvas:'JourneyCanvas'};if(n==='../components/InlineGooglePlaces')return{InlineGooglePlaces:'InlineGooglePlaces'};if(n.endsWith('.ttf'))return 1;throw Error(n);
 }};
@@ -40,6 +41,15 @@ function select(name){const n=nodes(tree).find(n=>n.type==='InlineGooglePlaces')
  press('Collapse recent searches');
  assert.deepEqual(renderedRecents(),['First recent','Second recent']);
  press('Save First recent');
+ press('Search destination');
+ assert.ok(text(tree).includes('Saved places'));
+ assert.deepEqual(renderedRecents(),['Second recent','Third recent']);
+ assert.ok(nodes(tree).some(n=>n.props?.accessibilityLabel==='Use saved place First recent'));
+ assert.ok(nodes(tree).some(n=>n.type==='Crosshair'));
+ press('Unsave First recent');
+ assert.deepEqual(renderedRecents(),['First recent','Second recent','Third recent']);
+ press('Save First recent');
+ press('Cancel');
  const firstRecent=nodes(tree).find(n=>n.props?.accessibilityLabel==='Use First recent as destination');
  firstRecent.props.onLongPress();render();
  press('Remove First recent from recent searches');await flush();

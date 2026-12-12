@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Linking, Pressable, Text, useColorScheme, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
+import { Crosshair } from './Crosshair';
 import { smoothSelectedPath } from '../lib/map-display';
 import MapView, { Marker, Polyline, PROVIDER_GOOGLE } from 'react-native-maps';
 import type { Journey, Place } from '../lib/journeys';
@@ -81,14 +82,6 @@ export function JourneyCanvas({journey,from,to,bottom,active,fix,onPreview,home=
   {failed&&<View style={{position:'absolute',top:115,left:16,right:16,padding:12,borderRadius:12,backgroundColor:dark?'#202620':'#fff'}}><Text style={{color:dark?'#fff':'#172017',fontFamily:'JetBrainsMono'}}>Map could not load. Route information is still available.</Text><Pressable accessibilityRole="button" onPress={()=>{setFailed(false);setReady(false);setAttempt(n=>n+1);map.current?.animateToRegion({latitude:from?.lat||3.04,longitude:from?.lng||101.615,latitudeDelta:.07,longitudeDelta:.07});}}><Text style={{paddingVertical:12,color:dark?'#fff':'#172017'}}>Retry</Text></Pressable></View>}
  </View>;
 }
-function Crosshair({color}:{color:string}){
- return <Svg width={24} height={24} viewBox="0 0 24 24" accessible={false}>
-  <Circle cx={12} cy={12} r={7} fill="none" stroke={color} strokeWidth={2}/>
-  <Path d="M12 2v5m0 10v5M2 12h5m10 0h5" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round"/>
-  <Circle cx={12} cy={12} r={2} fill={color}/>
- </Svg>;
-}
-
 function EndpointMarker({origin=false}:{origin?:boolean}){
  return <Svg width={32} height={39} viewBox="0 0 32 39">
   <Path d="M16 38C13 34 2 24 2 16a14 14 0 1 1 28 0c0 8-11 18-14 22Z" fill={origin?'#226B50':'#AC3B44'} stroke="#FFFFFF" strokeWidth={2}/>
