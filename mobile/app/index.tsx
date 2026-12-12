@@ -5,7 +5,7 @@ import * as Location from 'expo-location';
 import { useFocusEffect } from 'expo-router';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { ActivityIndicator, AppState, BackHandler, Keyboard, KeyboardAvoidingView, Linking, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useColorScheme, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, AppState, BackHandler, Keyboard, KeyboardAvoidingView, Linking, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useColorScheme, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AGENCIES, apiRequest, displayTime, malaysiaClock, serviceTimestamp, normalizeJourneys, rankJourneys, remember, restorePlaces, routeColor, routeInk, storablePlaces, type Journey, type Place } from '../lib/journeys';
 import { googleJourneys } from '../lib/google-transit';
@@ -48,6 +48,7 @@ export default function JourneySearch(){
   return()=>{current=false;};
  },[screen,foreground]);
  const [editingRecents,setEditingRecents]=useState(false);
+ const [namingPlace,setNamingPlace]=useState<Place|null>(null),[nickname,setNickname]=useState('');
  const cancel=useCallback(()=>{generation.current++;for(const c of requests.current)c.abort();requests.current.clear();setBusy(false);setLocating(false);},[]);
  function persist(key:string,places:Place[]){writeQueue.current=writeQueue.current.then(()=>AsyncStorage.setItem(key,JSON.stringify(storablePlaces(places)))).catch(()=>{if(alive.current)setMessage('Could not save places on this phone.');});}
  useEffect(()=>{alive.current=true;let current=true;void Promise.all([AsyncStorage.getItem(RECENT),AsyncStorage.getItem(SAVED)]).then(([r,s])=>{if(current){const rr=restorePlaces(r),ss=restorePlaces(s);setRecent(rr);setSaved(ss);if((r||'[]')!==JSON.stringify(rr))persist(RECENT,rr);if((s||'[]')!==JSON.stringify(ss))persist(SAVED,ss);}}).catch(()=>{if(current)setMessage('Recent places could not load.');}).finally(()=>{if(current)setHydrated(true);});const sub=AppState.addEventListener('change',value=>{setForeground(value==='active');if(value==='background')cancel();else if(value==='active')setNow(Date.now());});return()=>{alive.current=false;current=false;sub.remove();generation.current++;for(const c of requests.current)c.abort();};},[cancel]);
@@ -88,7 +89,21 @@ export default function JourneySearch(){
    </Pressable>}
   </View>;
  }
- function toggleSaved(place:Place){if(!hydrated||place.kind==='location')return;const next=saved.some(p=>p.id===place.id)?saved.filter(p=>p.id!==place.id):remember(saved,place);setSaved(next);persist(SAVED,next);}
+ function openPlaceName(place:Place){
+  Keyboard.dismiss();
+  setNickname(place.nickname||'');setNamingPlace(place);
+ }
+ function toggleSaved(place:Place){
+  if(!hydrated||place.kind==='location')return;
+  if(!saved.some(item=>item.id===place.id)){openPlaceName(place);return;}
+  const next=saved.filter(item=>item.id!==place.id);setSaved(next);persist(SAVED,next);
+ }
+ function saveNamedPlace(){
+  if(!namingPlace)return;
+  const updated={...namingPlace,nickname:nickname.trim().slice(0,48)||undefined};
+  const next=saved.some(item=>item.id===updated.id)?saved.map(item=>item.id===updated.id?updated:item):remember(saved,updated);
+  setSaved(next);persist(SAVED,next);setNamingPlace(null);
+ }
  function confirmPlaces(){
   setSelected(null);setPreview(null);setResults([]);setMessage('');
   transition('summary');setPanelExpanded(false);
@@ -193,10 +208,10 @@ export default function JourneySearch(){
        <Text style={[muted,styles.small,styles.recentHeading]}>Saved places</Text>
        <ScrollView horizontal keyboardShouldPersistTaps="handled" contentContainerStyle={styles.row}>
         {saved.map(place=><View key={place.id} style={[styles.savedChip,{backgroundColor:color.bg}]}>
-         <Pressable accessibilityRole="button" accessibilityLabel={`Use saved place ${place.name}`} onPress={()=>{void choose(place,field);}} style={styles.savedChipLabel}>
-          <Text numberOfLines={1} style={[text,styles.buttonText]}>{place.name}</Text>
+         <Pressable accessibilityRole="button" accessibilityLabel={`Use saved place ${place.nickname||place.name}`} accessibilityHint="Long press to rename" accessibilityActions={[{name:'rename',label:'Rename saved place'}]} onAccessibilityAction={event=>{if(event.nativeEvent.actionName==='rename')openPlaceName(place);}} onPress={()=>{void choose(place,field);}} onLongPress={()=>openPlaceName(place)} style={styles.savedChipLabel}>
+          <Text numberOfLines={1} style={[text,styles.buttonText]}>{place.nickname||place.name}</Text>
          </Pressable>
-         <Pressable accessibilityRole="button" accessibilityLabel={`Unsave ${place.name}`} accessibilityState={{selected:true}} onPress={()=>toggleSaved(place)} style={styles.iconButton}>
+         <Pressable accessibilityRole="button" accessibilityLabel={`Unsave ${place.nickname||place.name}`} accessibilityState={{selected:true}} onPress={()=>toggleSaved(place)} style={styles.iconButton}>
           <PlaceIcon icon="bookmark" filled color={dark?'#D1F66E':'#507218'}/>
          </Pressable>
         </View>)}
@@ -264,6 +279,16 @@ export default function JourneySearch(){
    </ScrollView>
    {(screen==='routes'&&selected&&!busy||screen==='details'&&selected||guiding||screen==='complete'||screen==='summary'||screen==='time')&&<View style={[styles.footer,{borderColor:color.border}]}>{screen==='summary'&&button('See routes',()=>{void search();},true)}{screen==='time'&&draftPlan&&button(draftPlan.mode==='now'?'Set leave now':`Set ${draftPlan.mode==='depart_at'?'departure at':'arrival by'} ${displayTime(draftPlan.at)}`,applyTime,true,draftPlan.mode!=='now'&&draftPlan.at<=Date.now())}{screen==='routes'&&button('View selected route',()=>{transition('details');setPanelExpanded(false);},true)}{screen==='details'&&button('Start journey',start,true,!!blocked)}{guiding&&<View style={styles.row}><View>{button('End',()=>transition('end'))}</View><View style={{flex:1}}>{button(activeLeg?.confirm||'Continue',advance,true,screen==='end')}</View></View>}{screen==='complete'&&button('Done',()=>{transition('home');setPanelExpanded(false);setSelected(null);setPreview(null);},true)}</View>}
   </KeyboardAvoidingView>
+  {namingPlace&&<Modal transparent animationType="fade" onRequestClose={()=>setNamingPlace(null)}>
+   <KeyboardAvoidingView behavior={Platform.OS==='ios'?'padding':undefined} style={[styles.dialogBackdrop,{backgroundColor:'#0006'}]}>
+    <View accessibilityViewIsModal style={[styles.dialog,{backgroundColor:color.card}]}>
+     <Text style={[text,styles.title]}>{saved.some(item=>item.id===namingPlace.id)?'Rename saved place':'Save place'}</Text>
+     <Text numberOfLines={2} style={[muted,styles.small]}>{namingPlace.name}</Text>
+     <TextInput accessibilityLabel="Saved place name" placeholder="Optional name, e.g. Home" placeholderTextColor={color.muted} value={nickname} onChangeText={setNickname} maxLength={48} autoCorrect={false} returnKeyType="done" onSubmitEditing={saveNamedPlace} style={[text,styles.inputBox,{backgroundColor:color.bg,minHeight:46}]}/>
+     <View style={[styles.row,{justifyContent:'flex-end'}]}>{button('Cancel',()=>setNamingPlace(null))}{button('Save place',saveNamedPlace,true)}</View>
+    </View>
+   </KeyboardAvoidingView>
+  </Modal>}
   {screen==='end'&&<View style={[styles.dialogBackdrop,{backgroundColor:'#0006'}]}><View style={[styles.dialog,{backgroundColor:color.card}]}><Text style={[text,styles.title]}>End this journey?</Text><Text style={[muted,styles.small]}>Your selected route and destination will stay ready.</Text>{button('Keep navigating',()=>transition('navigation'))}{button('End journey',()=>{transition('routes');setPanelExpanded(false);},true)}</View></View>}
  </View></SafeAreaView>;
 }

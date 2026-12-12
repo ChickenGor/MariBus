@@ -2,6 +2,8 @@
 
 ## Implemented locally
 
+- Destination autocomplete emphasizes provider-supplied area/address context. Saved places can have an optional local nickname and can be renamed from the chip. Hosted autocomplete deployment and phone verification pending.
+
 - Native destination search now separates Saved places from Recent searches by place ID and uses a tighter From/To card with the shared crosshair. Phone and keyboard layout verification pending.
 
 - Native map readability: replaced the Home recenter glyph with a crosshair and deepened light-theme labels while retaining the selected route's bold stroke. Phone rendering verification pending.

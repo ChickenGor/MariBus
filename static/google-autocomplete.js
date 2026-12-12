@@ -21,9 +21,11 @@
    for(const item of response.suggestions||[]){
     const prediction=item.placePrediction;if(!prediction)continue;
     const name=String(prediction.mainText||prediction.text||'').trim().slice(0,200);if(!name)continue;
+    const context=String(prediction.secondaryText||'').trim();
+    const full=String(prediction.text||'').trim();
     const row=document.createElement('button');row.type='button';
-    const title=document.createElement('strong');title.textContent=name;
-    const address=document.createElement('small');address.textContent=String(prediction.secondaryText||'');row.append(title,address);
+    const title=document.createElement('strong');title.textContent=context?name:full||name;row.append(title);
+    if(context&&context!==name){const address=document.createElement('small');address.textContent=context;row.append(address);}
     row.addEventListener('click',async()=>{
      if(!active||ticket!==version||selected)return;selected=true;for(const button of results.querySelectorAll('button'))button.disabled=true;say('Selecting place…');
      clearTimeout(timer);timer=setTimeout(()=>failure(ticket),15000);
