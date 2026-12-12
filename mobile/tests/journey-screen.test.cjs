@@ -83,5 +83,17 @@ function select(name){const n=nodes(tree).find(n=>n.type==='InlineGooglePlaces')
  for(const h of hooks)h?.cleanup?.();hooks.length=0;effects.length=0;calls.length=0;permission='granted';delayFix=true;render();await flush();press('Search destination');input('Destination','Sunway');select('Sunway Pyramid');await flush();assert.ok(resolveFix);press('Cancel');resolveFix({coords:{latitude:3.03,longitude:101.61,accuracy:5},timestamp:Date.now()});await flush();assert.ok(text(tree).includes('Where to?'));assert.equal(calls.length,0,'late GPS cannot reopen search or start a journey');
  press('Search destination');input('Destination','Sunway');select('Sunway Pyramid');await flush();appState('inactive');render();appState('active');render();resolveFix({coords:{latitude:3.03,longitude:101.61,accuracy:5},timestamp:Date.now()});await flush();assert.ok(text(tree).includes('See routes'),'permission dialog keeps origin lookup active');press('See routes');assert.equal(calls.length,2);calls.splice(0).forEach(c=>c.resolve({data:[]}));await flush();
  for(const h of hooks)h?.cleanup?.();hooks.length=0;effects.length=0;calls.length=0;permission='denied';delayFix=false;render();await flush();press('Search destination');input('Destination','Sunway');select('Sunway Pyramid');await flush();assert.ok(text(tree).includes('Choose starting point'));assert.equal(nodes(tree).find(n=>n.props?.accessibilityLabel==='Destination').props.value,'Sunway Pyramid','permission denial retains chosen destination');input('Starting point','PFCC');nodes(tree).find(n=>n.type==='InlineGooglePlaces').props.onSelect({id:'manual-origin',name:'PFCC',lat:3.03,lng:101.61,kind:'place'});render();await flush();press('See routes');assert.equal(calls.length,2,'chosen origin and destination can be planned');calls.splice(0).forEach(c=>c.resolve({data:[]}));await flush();
- console.log('Approved flow checks passed: destination-first GPS, persistent map/selection, edit cancel, Back, real guidance steps, watch/clock cleanup, denied permission and stale search cancellation');
+ const canvas=()=>nodes(tree).find(node=>node.type==='JourneyCanvas').props;
+ const localStop={stop_id:'SP25',stop_name:'Pusat Bandar Puchong',distance_m:10};
+ const local={...google,provider:undefined,googleRoute:undefined,route_short_name:'SPL',departure_time:'00:00',arrival_time:'00:01',from_stop:localStop,to_stop:{...localStop,stop_id:'SP24'},walk_minutes:1};
+ press('Refresh routes');
+ calls.splice(0).forEach(call=>call.resolve({data:call.params.agency==='rapid-rail-kl'?[local]:[]}));
+ await flush();
+ const rejectedRoute=canvas().journey;
+ assert.equal(rejectedRoute.route_short_name,'SPL');
+ canvas().onPreview({journey:rejectedRoute,data:{walks:[{status:'routed',seconds:61*60}]},loading:false,error:''});
+ render();
+ assert.equal(canvas().journey,google,'checked walking conflict switches the selected map to the fallback');
+ assert.ok(!nodes(tree).some(node=>node.props?.accessibilityLabel?.startsWith('Select SPL')),'rejected route is absent from the choices');
+ console.log('Approved flow checks passed, including automatic fallback after a checked walking conflict');
 })().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>{for(const h of hooks)h?.cleanup?.();});
