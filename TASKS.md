@@ -2,6 +2,8 @@
 
 ## Implemented locally
 
+- Native map readability: replaced the Home recenter glyph with a crosshair and deepened light-theme labels while retaining the selected route's bold stroke. Phone rendering verification pending.
+
 - Native Recent searches: use Edit in search or long-press a Home recent to remove individual history entries. Removal is saved locally and preserves bookmarks. Phone verification pending.
 
 - Native home sheet: shows Where to? and up to two recent searches by default. Expanding reveals the full recent list. Phone layout verification pending.
