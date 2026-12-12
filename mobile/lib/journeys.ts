@@ -74,7 +74,16 @@ export async function apiRequest(path: string, params: Record<string,string>, si
 }
 export function stopPlaces(data: unknown, agency: string): Place[] {
   if (!Array.isArray(data)) return [];
-  return data.filter(s => s && typeof s.stop_id === 'string' && s.stop_lat !== null && s.stop_lon !== null).map(s => ({ id: `${agency}:${s.stop_id}`, name: s.stop_name, lat: Number(s.stop_lat), lng: Number(s.stop_lon), kind: agency === 'rapid-rail-kl' ? 'rail' : 'bus' })).filter(validPlace);
+  return data.filter(s => s && typeof s.stop_id === 'string' && s.stop_lat !== null && s.stop_lon !== null).map(s => ({ id: `${agency}:${s.stop_id}`, name: s.stop_name, lat: Number(s.stop_lat), lng: Number(s.stop_lon), kind: agency === 'ktmb' || (agency === 'rapid-rail-kl' && !/^BRT/i.test(s.stop_code||s.stop_id)) ? 'rail' : 'bus' })).filter(validPlace);
+}
+
+export function stopSuggestions(data: unknown, agency: string) {
+  if (!Array.isArray(data)) return [];
+  return data.flatMap(row => stopPlaces([row],agency).map(place => {
+    const code = typeof row.stop_code==='string' && /^[A-Za-z0-9-]{1,16}$/.test(row.stop_code) ? row.stop_code : '';
+    const kind = agency==='ktmb' ? 'KTM station' : place.kind==='rail' ? 'Rail station' : 'Bus stop';
+    return {place,detail:code ? `${kind} · ${code}` : kind};
+  }));
 }
 
 export function journeyTimingLabel(journey: Leg & { transfers?: number }): string {

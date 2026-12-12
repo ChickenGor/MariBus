@@ -3,4 +3,9 @@
 <style>
 @font-face{font-family:JetBrainsMono;src:url('/static/fonts/JetBrainsMono-Variable.ttf') format('truetype');font-weight:100 900;font-display:swap}
 *{box-sizing:border-box}body{margin:0;background:#fff;color:#172017;font:14px/20px JetBrainsMono,monospace}body.dark{background:#202520;color:#F5F7F1}button{display:block;text-align:left;width:100%;border:0;border-bottom:1px solid #D6DED2;background:transparent;color:inherit;font:inherit;padding:12px 8px;min-height:52px}button:disabled{opacity:.5}button:focus-visible{outline:2px solid #739900;outline-offset:-2px}strong,small{display:block}strong{font-weight:600}small{font-size:12px;line-height:17px;color:#4B574D;margin-top:2px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}body.dark small{color:#BFC9BF}body.dark button{border-color:#404A40}#status{margin:8px;font-size:12px}#status:empty{display:none}.attribution{font:400 12px/20px sans-serif;color:#5E5E5E;padding:10px 8px 5px;white-space:nowrap}body.dark .attribution{color:white}
+#results button{display:flex;align-items:flex-start;gap:10px;padding-block:8px}
+.category-icon{display:grid;place-items:center;flex:0 0 32px;height:32px;border-radius:9px;background:#F0F2EF;color:#4B574D}
+body.dark .category-icon{background:#303930;color:#BFC9BF}
+.category-icon svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.suggestion-text{min-width:0;overflow-wrap:anywhere}
 </style></head><body><main><div id="results" aria-label="Place suggestions"></div><p id="status" role="status">Loading places…</p><div class="attribution" translate="no">Google Maps</div></main><script src="/static/google-autocomplete.js" defer></script></body></html>

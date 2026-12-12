@@ -2,6 +2,8 @@
 
 ## Implemented locally
 
+- Native autocomplete adds compact category icons to hosted place suggestions and a separate Stations & stops group for matching rail and bus stops. Hosted asset deployment, APK packaging, and phone verification pending.
+
 - Destination autocomplete emphasizes provider-supplied area/address context. Saved places can have an optional local nickname and can be renamed from the chip. Hosted autocomplete deployment and phone verification pending.
 
 - Native destination search now separates Saved places from Recent searches by place ID and uses a tighter From/To card with the shared crosshair. Phone and keyboard layout verification pending.

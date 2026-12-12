@@ -15,6 +15,7 @@ import { usableFix } from '../lib/map-trial';
 import { Crosshair } from '../components/Crosshair';
 import { JourneyCanvas } from '../components/JourneyCanvas';
 import { PlaceIcon, PlaceName, placeIcon } from '../components/PlaceRowContent';
+import { TransitStopSuggestions } from '../components/TransitStopSuggestions';
 import { InlineGooglePlaces } from '../components/InlineGooglePlaces';
 const QUARTER = 15 * 60_000;
 const DAY = 24 * 60 * 60_000;
@@ -203,7 +204,10 @@ export default function JourneySearch(){
     {screen==='search'&&<>
      <View style={[styles.row,{justifyContent:'space-between'}]}><Text style={[text,styles.subtitle]}>{field==='to'?'Choose destination':'Choose starting point'}</Text>{button('Cancel',closeSearch)}</View>
      <View style={[styles.inputBox,{backgroundColor:color.bg}]}><View style={[styles.inputRow,{borderBottomWidth:1,borderBottomColor:color.border}]}><Text style={[muted,styles.label]}>From</Text><TextInput ref={fromInput} accessibilityLabel="Starting point" autoFocus={field==='from'} value={fromText} placeholder="Current location" placeholderTextColor={color.muted} style={[text,styles.input]} autoCorrect={false} onPressIn={()=>{focusIntent.current='from';setField('from');}} onFocus={()=>acceptFocus('from')} onChangeText={v=>edit('from',v)}/><Pressable accessibilityRole="button" accessibilityLabel="Use current location" disabled={locating} onPress={()=>{dismiss();void locate().then(p=>{if(!p)return;if(to)confirmPlaces();else{focusIntent.current='to';setField('to');}});}} style={styles.iconButton}>{locating?<ActivityIndicator color={color.ink}/>:<Crosshair color={color.muted}/>}</Pressable></View><View style={styles.inputRow}><Text style={[muted,styles.label]}>To</Text><TextInput ref={toInput} accessibilityLabel="Destination" autoFocus={field==='to'} value={toText} placeholder="Search places or addresses" placeholderTextColor={color.muted} style={[text,styles.input]} autoCorrect={false} onPressIn={()=>{focusIntent.current='to';setField('to');}} onFocus={()=>acceptFocus('to')} onChangeText={v=>edit('to',v)}/>{query&&field==='to'?<Pressable accessibilityRole="button" accessibilityLabel="Clear destination" onPress={()=>edit('to','')} style={styles.iconButton}><Text style={[muted,{fontSize:22}]}>×</Text></Pressable>:null}</View></View>
-     {locating&&<Text style={[muted,styles.small]}>Finding your starting location…</Text>}{!locating&&query.trim().length>=3?<InlineGooglePlaces key={field} field={field} query={query} darkMode={dark} onSelect={p=>{void choose(p,field);}}/>:<>
+     {locating&&<Text style={[muted,styles.small]}>Finding your starting location…</Text>}{!locating&&query.trim().length>=3?<>
+      <TransitStopSuggestions key={`stops-${field}`} query={query} dark={dark} onSelect={p=>{void choose(p,field);}}/>
+      <InlineGooglePlaces key={`places-${field}`} field={field} query={query} darkMode={dark} onSelect={p=>{void choose(p,field);}}/>
+     </>:<>
       {saved.length>0&&<View style={{gap:6}}>
        <Text style={[muted,styles.small,styles.recentHeading]}>Saved places</Text>
        <ScrollView horizontal keyboardShouldPersistTaps="handled" contentContainerStyle={styles.row}>
