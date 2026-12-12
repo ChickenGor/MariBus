@@ -62,16 +62,17 @@ export default function JourneySearch(){
  const back=useCallback(()=>{if(screen==='search'){closeSearch();return true;}if(screen==='time'&&nativePicker){setNativePicker(null);return true;}const next=backScreen(screen,timeReturn.current);if(!next)return false;if(screen==='routes'||screen==='menu')cancel();if(screen==='complete'){setSelected(null);setPreview(null);}transition(next);setPanelExpanded(false);return true;},[screen,from,to,cancel,nativePicker]);
  useFocusEffect(useCallback(()=>{const sub=BackHandler.addEventListener('hardwareBackPress',back);return()=>sub.remove();},[back]));
  const previewLegs=useMemo(()=>selected?guideLegs(selected,preview?.journey===selected?preview.data:null,date):[],[selected,preview,date]),guiding=screen==='navigation'||screen==='end',legs=guiding?activeLegs:previewLegs;
- useEffect(()=>{if(!foreground||!selected||!['routes','details','navigation','end'].includes(screen))return;const timer=setInterval(()=>setNow(Date.now()),15000);return()=>clearInterval(timer);},[selected,screen,foreground]);
+ useEffect(()=>{if(!foreground||!selected||!['details','navigation','end'].includes(screen))return;setNow(Date.now());const timer=setInterval(()=>setNow(Date.now()),15000);return()=>clearInterval(timer);},[selected,screen,foreground]);
  useEffect(()=>{if(screen!=='navigation'||!foreground)return;let current=true,watch:Location.LocationSubscription|undefined;lastFixTime.current=0;setGuideMessage('Requesting foreground GPS…');void Location.requestForegroundPermissionsAsync().then(async permission=>{if(!current)return;if(permission.status!=='granted'){setGuideMessage('GPS off · confirm each step manually');return;}const subscription=await Location.watchPositionAsync({accuracy:Location.Accuracy.High,timeInterval:5000,distanceInterval:10},position=>{if(!current||!usableFix({...position.coords,timestamp:position.timestamp},Date.now(),lastFixTime.current))return;lastFixTime.current=position.timestamp;setFix(position);setGuideMessage((position.coords.accuracy??Infinity)<=100?'Foreground GPS · confirm boarding and stops':'GPS accuracy is low · confirm each step');});if(current)watch=subscription;else subscription.remove();}).catch(()=>{if(current)setGuideMessage('GPS unavailable · confirm each step manually');});return()=>{current=false;watch?.remove();if(alive.current)setFix(null);};},[screen,foreground]);
- const clearRejected=useCallback(()=>{const next=new Set<string>();rejectedRef.current=next;setRejectedKeys(next);},[]);
+ const keepSelection=useRef(false);
+ const clearRejected=useCallback(()=>{keepSelection.current=false;const next=new Set<string>();rejectedRef.current=next;setRejectedKeys(next);},[]);
  const onPreview=useCallback((value:JourneyPreview)=>{
   if(value.journey!==selectedRef.current)return;
-  if(!value.loading&&value.data&&walkingTiming(value.journey,value.data).conflict){
+  if(!keepSelection.current&&!value.loading&&value.data&&walkingTiming(value.journey,value.data).conflict){
    const key=journeyKey(value.journey),nextRejected=new Set(rejectedRef.current).add(key),alternatives=unrejectedJourneys(resultsRef.current,nextRejected);
    rejectedRef.current=nextRejected;setRejectedKeys(nextRejected);
    const replacement=rankJourneys(alternatives)[0];
-   if(replacement){setSelected(replacement);setPreview(null);setMessage('A route was removed because its checked walking time does not match its timetable ETA.');return;}
+   if(replacement){keepSelection.current=true;selectedRef.current=replacement;setSelected(replacement);setPreview(null);setMessage('A route was removed because its checked walking time does not match its timetable ETA.');return;}
   }
   setPreview(value);
  },[]);
@@ -150,7 +151,12 @@ export default function JourneySearch(){
  const fullScreen=screen==='search'||screen==='menu';
  const glassFill=dark?'#151C17BD':'#FFFFFFE8';
  const mapJourney=screen==='home'||screen==='summary'||screen==='menu'||screen==='time'?null:selected;
- function selectRoute(journey:Journey){setSelected(journey);setPreview(null);setMessage('');}
+ function selectRoute(journey:Journey){
+  keepSelection.current=true;
+  if(selectedRef.current===journey)return;
+  selectedRef.current=journey;
+  setSelected(journey);setPreview(null);setMessage('');
+ }
  const usableResults=useMemo(()=>{const alternatives=unrejectedJourneys(results,rejectedKeys);return alternatives.length?alternatives:results;},[results,rejectedKeys]);
  const sorted=useMemo(()=>mode==='transfers'?[...usableResults].sort((a,b)=>a.transfers-b.transfers||a.destinationTime-b.destinationTime):rankJourneys(usableResults,mode),[usableResults,mode]);
  const currentPreview=preview?.journey===selected?preview:null,conflict=!!selected&&walkingTiming(selected,currentPreview?.data||null).conflict,blocked=selected?navigationBlock(selected,currentPreview,date,now):'Choose a route.';
@@ -168,16 +174,24 @@ export default function JourneySearch(){
   const legs=journey.legs?.length?journey.legs:[journey];
   const source=journey.provider==='google'?'Google estimate':'Timetable';
   const duration=Math.ceil(journey.total_minutes);
+  const hours=Math.floor(duration/60),minutes=duration%60;
+  const durationLabel=hours?`${hours} hr${minutes?` ${minutes} min`:''}`:`${minutes} min`;
+  type RoutePart={label:string;color?:string};
+  const walkPart=(seconds:number,approximate=false):RoutePart[]=>seconds>0?[{label:`${approximate?'≈ ':''}${Math.ceil(seconds/60)} min walk`}]:[];
+  const transitParts=legs.map(leg=>({label:leg.route_short_name,color:leg.route_color}));
+  const parts=journey.googleRoute
+   ?journey.googleRoute.steps.flatMap<RoutePart>(step=>step.mode==='WALK'?walkPart(step.seconds):step.mode==='TRANSIT'?[{label:step.name||'Transit',color:step.color}]:[])
+   :[...walkPart(journey.from_stop.distance_m/1.3,true),...transitParts,...walkPart(journey.to_stop.distance_m/1.3,true)];
   const arrival=displayTime(journey.destinationTime);
   const walking=`${journey.provider==='google'?'':'≈ '}${journey.walk_minutes} min walk · ${journey.transfers} ${journey.transfers===1?'transfer':'transfers'}`;
   const warning=`Checked walk: ${checked?.minutes} min · ETA invalid`;
-  const label=`Select ${legs.map(leg=>leg.route_short_name).join(', ')}, ${needsReview?`time needs review, ${warning}`:`about ${duration} minutes, arrive ${arrival}, ${walking}`}, ${source}`;
+  const label=`Select ${legs.map(leg=>leg.route_short_name).join(', ')}, ${needsReview?`time needs review, ${warning}`:`about ${durationLabel}, arrive ${arrival}, ${parts.map(part=>part.label).join(', ')}, ${walking}`}, ${source}`;
   return <Pressable key={`${journeyKey(journey)}:${index}`} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{selected:isSelected}}
    onPress={()=>selectRoute(journey)} style={[styles.resultRow,{borderColor:color.border,backgroundColor:isSelected?color.bg:color.card}]}>
    <View style={[styles.resultDuration,{borderColor:color.border}]}>
     {needsReview?<Text style={[text,styles.resultWarning]}>Time needs review</Text>:<>
-     <Text style={[text,styles.resultMinutes]}>≈ {duration}</Text>
-     <Text style={[muted,styles.resultMeta]}>min</Text>
+     <Text style={[text,styles.resultMinutes]}>≈ {hours?`${hours} hr`:minutes}</Text>
+     {(!hours||minutes>0)&&<Text style={[muted,styles.resultMeta]}>{hours?`${minutes} min`:'min'}</Text>}
     </>}
    </View>
    <View style={styles.resultBody}>
@@ -187,11 +201,11 @@ export default function JourneySearch(){
      {isSelected&&<Text style={[text,styles.resultSelected]}>✓ Selected</Text>}
     </View>
     <View style={styles.resultBadges}>
-     {legs.map((leg,i)=><View key={i} style={styles.resultLeg}>
+     {parts.map((part,i)=><View key={i} style={styles.resultLeg}>
       {i>0&&<Text style={[muted,styles.resultMeta]}>→</Text>}
-      <View style={[styles.resultBadge,{backgroundColor:routeColor(leg.route_color)}]}>
-       <Text style={[text,styles.resultMeta,{color:routeInk(leg.route_color)}]}>{leg.route_short_name}</Text>
-      </View>
+      {part.color?<View style={[styles.resultBadge,{backgroundColor:routeColor(part.color)}]}>
+       <Text style={[text,styles.resultMeta,{color:routeInk(part.color)}]}>{part.label}</Text>
+      </View>:<Text style={[muted,styles.resultMeta]}>{part.label}</Text>}
      </View>)}
     </View>
     <Text style={[needsReview?text:muted,styles.resultMeta]}>{needsReview?warning:walking}</Text>

@@ -9,7 +9,7 @@ const same=(a,b)=>a&&b&&a.length===b.length&&a.every((v,i)=>v===b[i]);
 const react={useState(v){const i=index++;hooks[i]??={value:v};return[hooks[i].value,x=>hooks[i].value=typeof x==='function'?x(hooks[i].value):x];},useRef(v){const i=index++;return hooks[i]??={current:v};},useCallback(fn,deps){const i=index++;if(!hooks[i]||!same(hooks[i].deps,deps))hooks[i]={fn,deps};return hooks[i].fn;},useMemo(fn,deps){const i=index++;if(!hooks[i]||!same(hooks[i].deps,deps))hooks[i]={value:fn(),deps};return hooks[i].value;},useEffect(fn,deps){const i=index++;if(!hooks[i]||!same(hooks[i].deps,deps)){const old=hooks[i];hooks[i]={deps};effects.push(()=>{old?.cleanup?.();hooks[i].cleanup=fn();});}}};
 const jsx=(type,props)=>({type,props}),now=Date.now(),p={latitude:3.03,longitude:101.61};
 const google={provider:'google',agency:'google',route_short_name:'SJ02',route_color:'#F2E200',total_minutes:22,walk_minutes:3,transfers:0,from_stop:{stop_name:'Puchong'},to_stop:{stop_name:'Sunway'},destinationTime:now+1320000,departure_time:'12:00',arrival_time:'13:00',googleRoute:{steps:[{mode:'WALK',seconds:60,points:[p]},{mode:'TRANSIT',seconds:600,name:'SJ02',fromName:'Puchong',toName:'Sunway',departure:now+600000,arrival:now+1200000,to:p},{mode:'WALK',seconds:120,points:[p]}]}};
-const alternate={...google,route_short_name:'600',total_minutes:31,transfers:1,destinationTime:now+1860000,legs:[{route_short_name:'600',route_color:'#2266BB'},{route_short_name:'SJ02',route_color:'#F2E200'}]};
+const alternate={...google,route_short_name:'600',total_minutes:31,transfers:1,destinationTime:now+1860000,legs:[{route_short_name:'600',route_color:'#2266BB'},{route_short_name:'SJ02',route_color:'#F2E200'}],googleRoute:{steps:[google.googleRoute.steps[0],{...google.googleRoute.steps[1],name:'600',color:'#2266BB'},google.googleRoute.steps[1],google.googleRoute.steps[2]]}};
 const ctx={exports:{},process:{env:{}},AbortController,setTimeout,clearTimeout,setInterval(fn){const t={fn};intervals.push(t);return t;},clearInterval(t){t.cleared=true;},require(n){
  if(n==='react')return react;if(n==='react/jsx-runtime')return{jsx,jsxs:jsx};
  if(n==='expo-blur')return{BlurView:'BlurView',BlurTargetView:'BlurTargetView'};if(n==='expo-font')return{useFonts:()=>[true]};if(n==='expo-router')return{useFocusEffect:fn=>react.useEffect(fn,[fn])};if(n==='@react-native-community/datetimepicker')return'DateTimePicker';
@@ -95,5 +95,19 @@ function select(name){const n=nodes(tree).find(n=>n.type==='InlineGooglePlaces')
  render();
  assert.equal(canvas().journey,google,'checked walking conflict switches the selected map to the fallback');
  assert.ok(!nodes(tree).some(node=>node.props?.accessibilityLabel?.startsWith('Select SPL')),'rejected route is absent from the choices');
+ assert.match(text(tree),/1 min walk→SJ02→2 min walk/);
+ press('Refresh routes');
+ calls.splice(0).forEach(call=>call.resolve({data:call.params.agency==='rapid-rail-kl'?[{...local,total_minutes:83}]:[]}));
+ await flush();
+ const card=nodes(tree).find(node=>node.props?.accessibilityLabel?.startsWith('Select SPL'));
+ assert.match(card.props.accessibilityLabel,/1 hr 23 min/);
+ press(card.props.accessibilityLabel);
+ const manual=canvas().journey;
+ canvas().onPreview({journey:manual,data:{legs:[],walks:[{status:'routed',seconds:61*60}]},loading:false,error:''});
+ render();
+ assert.equal(canvas().journey,manual,'a walking conflict keeps the route explicitly chosen by the rider');
+ assert.match(text(tree),/Time needs review/);
+ press('View selected route');
+ assert.equal(nodes(tree).find(node=>node.props?.accessibilityLabel==='Start journey').props.disabled,true);
  console.log('Approved flow checks passed, including automatic fallback after a checked walking conflict');
 })().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>{for(const h of hooks)h?.cleanup?.();});
