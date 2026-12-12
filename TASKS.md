@@ -2,6 +2,8 @@
 
 ## Implemented locally
 
+- Native route comparison uses compact rows with duration, ordered route badges, arrival and walking summaries. Selection, the sticky details action, and walking-conflict guards are retained. Phone layout verification pending.
+
 - Native autocomplete adds compact category icons to hosted place suggestions and a separate Stations & stops group for matching rail and bus stops. Hosted asset deployment, APK packaging, and phone verification pending.
 
 - Destination autocomplete emphasizes provider-supplied area/address context. Saved places can have an optional local nickname and can be renamed from the chip. Hosted autocomplete deployment and phone verification pending.
