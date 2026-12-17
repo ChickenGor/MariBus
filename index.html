@@ -2550,8 +2550,29 @@
         // already serves instead, then keep it out of the way during a journey.
         const homeRailLayer = L.layerGroup().addTo(map);
         const homeRailStationLayer = L.layerGroup().addTo(map);
-        const HOME_RAIL_CACHE_KEY = 'maribus-home-rail-lines-v2';
+        const HOME_RAIL_CACHE_KEY = 'maribus-home-rail-lines-v3';
         const HOME_RAIL_ROUTE_CODES = ['KJL', 'AGL', 'SPL', 'PYL', 'KGL', 'MRL', 'SAL', 'BRT'];
+        // Rider-facing line colours follow the operator's published identity even
+        // when the GTFS feed or a provider supplies a different value.
+        const LINE_DISPLAY_COLORS = { SAL:'#0aa4dd' };
+        function lineDisplayKey(value) {
+            const text = String(value || '').trim().toUpperCase().replace(/[^A-Z0-9]+/g, ' ');
+            if (!text) return '';
+            if (/\bSAL\b/.test(text) || text.includes('SHAH ALAM') || /\bLRT ?3\b/.test(text)) return 'SAL';
+            return '';
+        }
+        function displayLineColor(color, lineName = '') {
+            const key = lineDisplayKey(lineName);
+            return key && LINE_DISPLAY_COLORS[key] ? LINE_DISPLAY_COLORS[key] : color;
+        }
+        function routeBadgeTextColor(color) {
+            const match = /^#?([0-9a-f]{6})$/i.exec(String(color || ''));
+            if (!match) return '#ffffff';
+            const luminance = match[1].match(/../g).map(part => parseInt(part, 16) / 255)
+                .map(channel => channel <= .04045 ? channel / 12.92 : ((channel + .055) / 1.055) ** 2.4)
+                .reduce((sum, value, index) => sum + value * [.2126,.7152,.0722][index], 0);
+            return luminance > .179 ? '#000000' : '#ffffff';
+        }
         let homeRailLines = [];
         let homeRailLoadStarted = false;
         let homeRailLoadPromise = null;
@@ -2583,7 +2604,7 @@
             if (showGoogleHomeTransit() || !homeRailVisible()) return;
             homeRailLines.forEach(line => {
                 if (!Array.isArray(line.points) || line.points.length < 2) return;
-                const color = safeRouteColor(line.color, 'rapid-rail-kl');
+                const color = safeRouteColor(line.color, 'rapid-rail-kl', line.code);
                 L.polyline(line.points, { color:darkenRouteColor(color, .66), weight:4, opacity:.42 }).addTo(homeRailLayer);
                 L.polyline(line.points, { color, weight:2.25, opacity:.68 }).addTo(homeRailLayer);
             });
@@ -2617,7 +2638,7 @@
                         const data = result.success ? result.data : null;
                         const points = (data?.shape?.length ? data.shape.map(point => [Number(point.lat), Number(point.lon)]) : data?.stops?.map(stop => [Number(stop.stop_lat), Number(stop.stop_lon)])) || [];
                         const stations = (data?.stops || []).filter(stop => /^(?:SP|AG|KJ|KG|PY|MR|SA)\d/i.test(stop.stop_id));
-                        return points.length > 1 ? { points, stations, color:data.route?.route_color || item.route_color || '' } : null;
+                        return points.length > 1 ? { points, stations, color:data.route?.route_color || item.route_color || '', code:data.route?.route_short_name || item.route_short_name || '' } : null;
                     }));
                     homeRailLines = fetched.filter(Boolean);
                     try { sessionStorage.setItem(HOME_RAIL_CACHE_KEY, JSON.stringify({ lines:homeRailLines })); } catch (_) {}
@@ -3603,7 +3624,7 @@
                 if (coordinates.length < 2 || trackedBusId !== details.vehicleId) throw new Error('Route geometry unavailable');
                 trackedBusRouteStops = Array.isArray(data.stops) ? data.stops : [];
                 trackedBusRouteProgressState = trackedBusRouteStops.length > 1 ? 'ready' : 'unavailable';
-                const color = safeRouteColor(data.route?.route_color, details.sourceAgency);
+                const color = safeRouteColor(data.route?.route_color, details.sourceAgency, data.route?.route_short_name);
                 L.polyline(coordinates, { color, weight:6.5, opacity:1 }).addTo(trackedBusRouteLayer);
                 refreshTrackedBus({ moveMap:false });
             } catch (error) {
@@ -4349,7 +4370,7 @@
             const liveHtml = liveItems.length ? `<section class="smart-stop-section"><h4>Live arrivals</h4>${liveItems.slice(0,6).map(item => `
                 <div class="smart-stop-arrival"><span class="smart-stop-route">${escapeHtml(item.routeName)}</span><span class="smart-stop-destination"><strong>${escapeHtml(readableStopName(item.destination) || 'Bus service')}</strong><small>Bus ${escapeHtml(item.vehicleId)}</small></span><span class="smart-stop-time"><strong>~${item.minutes} min</strong><small>● LIVE ESTIMATE</small></span></div>`).join('')}</section>` : '';
             const scheduledHtml = arrivals.length ? `<section class="smart-stop-section"><h4>Scheduled</h4>${arrivals.slice(0,8).map(arrival => `
-                <div class="smart-stop-arrival"><span class="smart-stop-route" style="background:${safeRouteColor(arrival.route_color || '2563eb', agency)}">${escapeHtml(arrival.route_short_name || 'Route')}</span><span class="smart-stop-destination"><strong>${escapeHtml(readableStopName(arrival.trip_headsign || arrival.route_long_name))}</strong><small>Timetable</small></span><span class="smart-stop-time"><strong>${arrival.minutes === 0 ? 'Due' : `${arrival.minutes} min`}</strong><small style="color:var(--text-muted)">SCHEDULED</small></span></div>`).join('')}</section>` : '<p class="panel-message">No upcoming scheduled services found.</p>';
+                <div class="smart-stop-arrival"><span class="smart-stop-route" style="background:${safeRouteColor(arrival.route_color || '2563eb', agency, arrival.route_short_name)};color:${routeBadgeTextColor(safeRouteColor(arrival.route_color || '2563eb', agency, arrival.route_short_name))}">${escapeHtml(arrival.route_short_name || 'Route')}</span><span class="smart-stop-destination"><strong>${escapeHtml(readableStopName(arrival.trip_headsign || arrival.route_long_name))}</strong><small>Timetable</small></span><span class="smart-stop-time"><strong>${arrival.minutes === 0 ? 'Due' : `${arrival.minutes} min`}</strong><small style="color:var(--text-muted)">SCHEDULED</small></span></div>`).join('')}</section>` : '<p class="panel-message">No upcoming scheduled services found.</p>';
             const firstRoute = arrivals[0];
             const encodedRoute = encodeURIComponent(firstRoute?.route_id || '').replace(/'/g, '%27');
             const encodedAgency = encodeURIComponent(agency).replace(/'/g, '%27');
@@ -4658,7 +4679,7 @@
                 const coordinates = data.shape?.length
                     ? data.shape.map(point => [Number(point.lat), Number(point.lon)])
                     : data.stops.map(stop => [Number(stop.stop_lat), Number(stop.stop_lon)]);
-                const brandColor = safeRouteColor(data.route.route_color, agency);
+                const brandColor = safeRouteColor(data.route.route_color, agency, data.route.route_short_name);
                 let roadMatched = false;
                 if (data.geometry_source === 'verified-override') {
                     roadMatched = await drawVerifiedRouteOnRoads(coordinates, brandColor);
@@ -4760,7 +4781,8 @@
                 const html = matches.map((route, index) => {
                     const endpoints = [route.origin_name, route.destination_name].filter(Boolean).join(' → ');
                     const direction = route.trip_headsign?.trim() || endpoints || `Direction ${route.direction_id ?? index + 1}`;
-                    return `<button class="route-action" data-route-choice="${index}" style="background:${safeRouteColor(route.route_color, route.agency)}">
+                    const color = safeRouteColor(route.route_color, route.agency, route.route_short_name || code);
+                    return `<button class="route-action" data-route-choice="${index}" style="background:${color};color:${routeBadgeTextColor(color)}">
                         <strong>${escapeHtml(compactRouteLabel(route.route_id, code))}</strong> &nbsp; ${escapeHtml(direction)}
                     </button>`;
                 }).join('');
@@ -5157,7 +5179,7 @@
                 routeDirectionsRenderers = [];
                 const fullStops = result.data.stops;
                 const stops = sliceStopsBetween(fullStops, journey.from_stop, journey.to_stop);
-                const brandColor = safeRouteColor(journey.route_color, agency);
+                const brandColor = safeRouteColor(journey.route_color, agency, journey.route_short_name || journey.route_id);
                 const bounds = new google.maps.LatLngBounds();
                 const transitRouteDrawn = await drawGoogleTransitRoute(journey, stops, brandColor, revision, bounds);
                 if (revision !== journeyRouteRevision) return;
@@ -5318,12 +5340,13 @@
             const dotCount = Math.max(8, Math.min(18, Number(stops?.length || journey.stop_count || 8)));
             const dots = Array.from({ length:dotCount }, (_, index) => `<span class="route-hero-dot${index === 0 ? ' active' : ''}"></span>`).join('');
             const routeLabel = compactRouteLabel(journey.route_id, journey.route_short_name);
+            const badgeColor = safeRouteColor(journey.route_color, null, journey.route_short_name || journey.route_id);
             return `<article class="route-hero" aria-label="Selected route">
                 <div class="route-hero-time">${escapeHtml(formatJourneyDuration(totalMinutes))}</div>
                 <div class="route-hero-arrival">${escapeHtml(arrival)}</div>
                 <div class="route-hero-progress" aria-hidden="true">${dots}</div>
                 <div class="route-hero-step"><span>${iconSvg('walk', 'inline-icon')}</span><div><strong>Walk ${escapeHtml(String(journey.walk_minutes || 0))} min</strong><br>to ${escapeHtml(journey.from_stop?.stop_name || 'your boarding stop')}</div></div>
-                <div class="route-hero-step"><span class="journey-route" style="background:${safeRouteColor(journey.route_color)}">${escapeHtml(routeLabel)}</span><div><strong>Ride to ${escapeHtml(journey.to_stop?.stop_name || 'your destination stop')}</strong><br>${escapeHtml(String(stops?.length || journey.stop_count || 0))} stops</div></div>
+                <div class="route-hero-step"><span class="journey-route" style="background:${badgeColor};color:${routeBadgeTextColor(badgeColor)}">${escapeHtml(routeLabel)}</span><div><strong>Ride to ${escapeHtml(journey.to_stop?.stop_name || 'your destination stop')}</strong><br>${escapeHtml(String(stops?.length || journey.stop_count || 0))} stops</div></div>
             </article>`;
         }
 
@@ -5666,12 +5689,16 @@
             }
         }
 
-        function safeRouteColor(value, agencyOverride = null) {
+        function safeRouteColor(value, agencyOverride = null, lineName = '') {
             const agency = agencyOverride || document.getElementById('agency-select')?.value || '';
             const officialColor = String(value || '').trim().replace(/^#/, '');
             // Prefer the GTFS/API colour for this exact route. Agencies often
             // operate services with more than one official line colour.
-            if (/^[0-9a-f]{6}$/i.test(officialColor)) return `#${officialColor}`;
+            if (/^[0-9a-f]{6}$/i.test(officialColor)) return displayLineColor(`#${officialColor}`, lineName);
+
+            // Published line colours win even when a provider sends no colour.
+            const lineOverride = displayLineColor('', lineName);
+            if (lineOverride) return lineOverride;
 
             // These are fallback brand colours only for incomplete feeds.
             if (agency.includes('mybas')) return '#f93999';
@@ -6422,7 +6449,7 @@
             const remainingShape = rideProjection && rideProjection.distance <= 80 ? shapePoints.slice(rideProjection.nextIndex) : shapePoints;
             const stopPath = [position, ...(remainingShape.length ? remainingShape : stops.slice(session.stopIndex + 1, best.index + 1).map(scheduledStopPoint)), scheduledStopPoint(best.stop)];
             const path = stopPath.map(point => new google.maps.LatLng(point.lat, point.lng));
-            const ride = { travel_mode:google.maps.TravelMode.TRANSIT, path, start_location:path[0], end_location:path.at(-1), duration:{ value:best.rideSeconds }, transit:{ line:{ short_name:session.route.route.route_short_name, color:safeRouteColor(session.route.route.route_color), vehicle:{ type:session.agency === 'rapid-rail-kl' ? 'METRO_RAIL' : 'BUS' } }, headsign:session.route.trip.trip_headsign, departure_stop:{ name:origin.stop_name, location:path[0] }, arrival_stop:{ name:best.stop.stop_name, location:path.at(-1) }, num_stops:best.index - session.stopIndex } };
+            const ride = { travel_mode:google.maps.TravelMode.TRANSIT, path, start_location:path[0], end_location:path.at(-1), duration:{ value:best.rideSeconds }, transit:{ line:{ short_name:session.route.route.route_short_name, color:safeRouteColor(session.route.route.route_color, null, session.route.route.route_short_name), vehicle:{ type:session.agency === 'rapid-rail-kl' ? 'METRO_RAIL' : 'BUS' } }, headsign:session.route.trip.trip_headsign, departure_stop:{ name:origin.stop_name, location:path[0] }, arrival_stop:{ name:best.stop.stop_name, location:path.at(-1) }, num_stops:best.index - session.stopIndex } };
             const arrival = new Date(plannedAt + best.seconds * 1000);
             const route = { alreadyOnboard:true, overview_path:[...path, ...(best.tail.overview_path || [])], legs:[{ duration:{ value:best.seconds, text:formatJourneyDuration(best.seconds / 60) }, arrival_time:{ value:arrival, text:`${formatGuidedArrivalTime(best.seconds / 60)} estimated` }, steps:[ride, ...best.tail.legs[0].steps] }] };
             const response = { routes:[route] };
@@ -6496,15 +6523,18 @@
                     openTransitPanel('No direct journey', result.notice || '', '<p class="panel-message">Try another departure time or nearby stops. Transfer journeys will be added in the next routing phase.</p>');
                     return;
                 }
-                const html = result.data.map((journey, index) => `
+                const html = result.data.map((journey, index) => {
+                    const badgeColor = safeRouteColor(journey.route_color, null, journey.route_short_name || journey.route_id);
+                    return `
                     <article class="journey-card">
                         <div class="journey-summary">
-                            <span class="journey-route" title="${escapeHtml(journey.route_short_name)}" style="background:${safeRouteColor(journey.route_color)}">${escapeHtml(compactRouteLabel(journey.route_id, journey.route_short_name))}</span>
+                            <span class="journey-route" title="${escapeHtml(journey.route_short_name)}" style="background:${badgeColor};color:${routeBadgeTextColor(badgeColor)}">${escapeHtml(compactRouteLabel(journey.route_id, journey.route_short_name))}</span>
                             <span class="journey-time">${journey.timing_source === 'frequency_estimate' ? 'Estimated ~' : ''}${escapeHtml(formatScheduleTime(journey.departure_time))} → ${escapeHtml(formatScheduleTime(journey.arrival_time))}</span>
                         </div>
                         <div class="journey-meta">${journey.duration_minutes} min · ${journey.stop_count} stops · departs in ${journey.wait_minutes} min<br>${escapeHtml(journey.headsign)}</div>
                         <button class="route-action" data-journey-index="${index}">Show route</button>
-                    </article>`).join('');
+                    </article>`;
+                }).join('');
                 openTransitPanel('Journey options', result.notice, html);
                 activeTrackedJourneyIndex = 0;
                 setActiveJourneyRoutes(journeyRouteNames(result.data[0]));
@@ -7040,7 +7070,7 @@
                     if (index === activeTrackedJourneyIndex && beforeA) updateRouteListLivePosition(stops, nearestIndex, nextIndex, boardIndex, etaMinutes, journey.from_stop?.stop_name);
                     if (index === activeTrackedJourneyIndex) {
                         const routeLabel = compactRouteLabel(firstLeg.route_id, firstLeg.route_short_name);
-                        const markerColor = safeRouteColor(firstLeg.route_color, agency);
+                        const markerColor = safeRouteColor(firstLeg.route_color, agency, firstLeg.route_short_name || firstLeg.route_id);
                         const icon = liveBus3dMarkerIcon(vehicle.position.bearing, markerColor);
                         const liveMarker = L.marker([Number(vehicle.position.latitude), Number(vehicle.position.longitude)], {
                             icon, title:`Live ${routeLabel}`,
@@ -7088,13 +7118,13 @@
                     const shapeCoordinates = sliceShapeThroughStops(data.shape, segmentStops);
                     const coordinates = shapeCoordinates.length ? shapeCoordinates : stopCoordinates;
                     if (coordinates.length > 1) {
-                        routeDirectionsRenderers.push(drawJourneyRideStroke(coordinates.map(([lat, lng]) => ({ lat, lng })), safeRouteColor(leg.route_color)));
+                        routeDirectionsRenderers.push(drawJourneyRideStroke(coordinates.map(([lat, lng]) => ({ lat, lng })), safeRouteColor(leg.route_color, null, leg.route_short_name || leg.route_id)));
                     }
                     // Only show boarding and alighting stops on the map. A marker
                     // for every stop makes a trip look like a crowded "zombie"
                     // route; all intermediate stops remain available in details.
                     [segmentStops[0], segmentStops[segmentStops.length - 1]].filter(Boolean).forEach((stop, stopIndex) => {
-                        createStopMarker(stop, safeRouteColor(leg.route_color), index > 0 && stopIndex === 0 ? 'clear' : 'major').addTo(activeRouteLayer);
+                        createStopMarker(stop, safeRouteColor(leg.route_color, null, leg.route_short_name || leg.route_id), index > 0 && stopIndex === 0 ? 'clear' : 'major').addTo(activeRouteLayer);
                     });
                     allCoordinates.push(...coordinates);
                 }
@@ -7198,7 +7228,7 @@
             const transfers = Math.max(0, Number(journey.transfers || 0));
             const totalMinutes = Math.max(1, Number(journey.total_minutes || journey.duration_minutes || 0));
             const legs = journey.legs?.length ? journey.legs : [journey];
-            const badge = leg => journeyBadgeHtml(leg.route_short_name || leg.route_id || 'Transit', safeRouteColor(leg.route_color));
+            const badge = leg => journeyBadgeHtml(leg.route_short_name || leg.route_id || 'Transit', safeRouteColor(leg.route_color, null, leg.route_short_name || leg.route_id));
             const summary = `<section class="journey-preview" aria-label="Journey summary"><div class="journey-preview-top"><div><strong>${escapeHtml(formatJourneyDuration(totalMinutes))}</strong><small>${escapeHtml(localJourneyTimeLabel(journey))}</small></div></div><div class="journey-steps">${legs.map(badge).join('<span>›</span>')}</div></section><p class="journey-itinerary-meta">${walkMinutes} min walking · ${transfers} ${transfers === 1 ? 'transfer' : 'transfers'}</p>`;
             const walkRow = (minutes, target) => minutes === 0 ? '' : `<div class="google-flow-step"><span class="google-flow-icon">${iconSvg('walk')}</span><div class="google-flow-copy"><strong>${Number.isFinite(minutes) ? `Walk about ${minutes} min` : 'Walk'}</strong><span>To ${escapeHtml(target)}</span></div></div>`;
             const rail = ['rapid-rail-kl', 'ktmb'].includes(document.getElementById('agency-select')?.value);
@@ -7214,7 +7244,7 @@
                 const count = first >= 0 && last > first ? last - first : null;
                 const depart = gtfsClientSeconds(leg.departure_time), arrive = gtfsClientSeconds(leg.arrival_time);
                 const rideMinutes = Number.isFinite(depart) && Number.isFinite(arrive) && arrive >= depart ? Math.ceil((arrive - depart) / 60) : null;
-                const color = safeRouteColor(leg.route_color);
+                const color = safeRouteColor(leg.route_color, null, leg.route_short_name || leg.route_id);
                 return `${walkRow(walking[index], board)}${journeyWaitHtml(localJourneyWaitSeconds(journey, index), formatScheduleTime(leg.departure_time))}<div class="google-flow-step" style="--timeline-line:${color}"><span class="google-flow-icon">${iconSvg(rail ? 'train' : 'bus')}</span><div class="google-flow-copy"><strong>Board ${rail ? 'train' : 'bus'} ${badge(leg)}</strong><span>${escapeHtml(board)}</span>${leg.headsign ? `<span>Towards ${escapeHtml(leg.headsign)}</span>` : ''}<span>${[leg.departure_time && `${leg.timing_source === 'frequency_estimate' ? 'Estimated departure ~' : 'Scheduled departure '}${formatScheduleTime(leg.departure_time)}`, count !== null && `${count} stops`, rideMinutes !== null && `Ride ${rideMinutes} min`].filter(Boolean).map(escapeHtml).join(' · ')}</span></div></div>${stops.length ? `<details class="extra-stops"><summary>View stops on this service</summary>${renderJourneyStopList(stops, section.fromStop, section.toStop)}</details>` : ''}<div class="google-flow-step"><span class="google-flow-icon">${iconSvg('pin')}</span><div class="google-flow-copy"><strong>Get off at ${escapeHtml(exit)}</strong>${leg.arrival_time ? `<span>${leg.timing_source === 'frequency_estimate' ? 'Estimated arrival ~' : 'Scheduled arrival '}${escapeHtml(formatScheduleTime(leg.arrival_time))}</span>` : ''}</div></div>`;
             }).join('');
             return `${summary}<div class="google-journey-flow">${rides}${walkRow(walking.at(-1), 'your destination')}<div class="google-flow-step"><span class="google-flow-icon">${iconSvg('pin')}</span><div class="google-flow-copy"><strong>Arrive at destination</strong><span>${escapeHtml(localJourneyTimeLabel(journey).split(' · ').slice(1).join(' · '))}</span></div></div></div>`;
@@ -7286,7 +7316,7 @@
             const labelledRoute = new RegExp(`^${mode.label}\\b`, 'i').test(route) ? route : `${mode.label} ${route}`;
             const visibleRoute = line.short_name || route;
             const color = googleTransitLineColor(step);
-            return `<span class="journey-route mode-labelled" style="background:${color}" title="${escapeHtml(labelledRoute)}" aria-label="${escapeHtml(labelledRoute)}">${iconSvg(mode.icon, 'inline-icon')}<span>${escapeHtml(visibleRoute)}</span></span>`;
+            return `<span class="journey-route mode-labelled" style="background:${color};color:${routeBadgeTextColor(color)}" title="${escapeHtml(labelledRoute)}" aria-label="${escapeHtml(labelledRoute)}">${iconSvg(mode.icon, 'inline-icon')}<span>${escapeHtml(visibleRoute)}</span></span>`;
         }
 
         function googleTransitSummarySteps(steps) {
@@ -7396,7 +7426,10 @@
         function localJourneySequenceHtml(journey) {
             const walks = localJourneyWalkMinutes(journey);
             const rides = journey.legs || [journey];
-            const badge = leg => `<span class="journey-route" style="background:${safeRouteColor(leg.route_color)}">${escapeHtml(compactRouteLabel(leg.route_id, leg.route_short_name))}</span>`;
+            const badge = leg => {
+                const color = safeRouteColor(leg.route_color, null, leg.route_short_name || leg.route_id);
+                return `<span class="journey-route" style="background:${color};color:${routeBadgeTextColor(color)}">${escapeHtml(compactRouteLabel(leg.route_id, leg.route_short_name))}</span>`;
+            };
             if (walks.some(value => value === null)) return `${journey.walk_minutes ? journeyWalkLabel(`${journey.walk_minutes} min total`) + '<span>›</span>' : ''}${rides.map(badge).join('<span>›</span>')}`;
             const parts = [];
             rides.forEach((leg, index) => { if (walks[index]) parts.push(journeyWalkLabel(`${walks[index]} min`)); parts.push(badge(leg)); });
@@ -7501,7 +7534,7 @@
                 legs:transitSteps.map(step => {
                     const line = step.transit?.line || {};
                     const routeName = line.short_name || line.name || line.vehicle?.name || 'Transit';
-                    return { route_id:routeName, route_short_name:routeName, route_color:line.color || '#2563eb' };
+                    return { route_id:routeName, route_short_name:routeName, route_color:displayLineColor(line.color || '#2563eb', routeName) };
                 }),
             };
         }
@@ -7722,7 +7755,7 @@
                     }
                     step.railProgressPath = ridePath;
                     step.railStationPositions = stations.map(station => closestWalkingPathIndex(ridePath, station));
-                    if (result.data?.route?.route_color) step.railStationColor = safeRouteColor(result.data.route.route_color);
+                    if (result.data?.route?.route_color) step.railStationColor = safeRouteColor(result.data.route.route_color, null, result.data.route.route_short_name);
                     if (guidedJourney === session && session.steps[session.stageIndex] === step
                         && session.boardedStageIndex === session.stageIndex && guidedJourneyLastPosition) {
                         applyGuidedDeviceStopProgress(guidedDeviceStopProgress(guidedJourneyLastPosition, step));
@@ -8708,7 +8741,8 @@
         }
 
         function journeyBadgeHtml(label, color) {
-            const safe = /^#[0-9a-f]{6}$/i.test(color || '') ? color : '#475569';
+            const resolved = displayLineColor(color, label);
+            const safe = /^#[0-9a-f]{6}$/i.test(resolved || '') ? resolved : '#475569';
             const luminance = safe.slice(1).match(/../g).map(part => parseInt(part, 16) / 255)
                 .map(channel => channel <= .04045 ? channel / 12.92 : ((channel + .055) / 1.055) ** 2.4)
                 .reduce((sum, value, index) => sum + value * [.2126,.7152,.0722][index], 0);
@@ -8802,6 +8836,8 @@
             }
             const routeName = String(line.short_name || line.name || '').trim().toUpperCase();
             if (!color && routeName === 'MRL') color = '#78b900';
+            const canonical = displayLineColor(color, routeName);
+            if (canonical) color = canonical;
             if (!color) color = safeRouteColor('');
             return document.body.classList.contains('dark-mode') ? brightenRouteColor(color) : color;
         }
@@ -9266,7 +9302,7 @@
                 };
                 if (leg.transitLeg) {
                     const stations = [leg.from, ...(leg.intermediatePlaces || []), leg.to];
-                    step.transit = { line:{ short_name:leg.route?.shortName || '', name:leg.route?.longName || '', color:safeRouteColor(leg.route?.color), vehicle:{ type:leg.mode === 'SUBWAY' ? 'METRO_RAIL' : leg.mode === 'RAIL' ? 'HEAVY_RAIL' : leg.mode } },
+                    step.transit = { line:{ short_name:leg.route?.shortName || '', name:leg.route?.longName || '', color:safeRouteColor(leg.route?.color, null, leg.route?.shortName || leg.route?.longName), vehicle:{ type:leg.mode === 'SUBWAY' ? 'METRO_RAIL' : leg.mode === 'RAIL' ? 'HEAVY_RAIL' : leg.mode } },
                         headsign:String(leg.headsign || '').replace(/^From\s+.+?\s+to\s+(.+)$/i, '$1'), departure_stop:{ name:leg.from.name, location:start }, arrival_stop:{ name:leg.to.name, location:end },
                         departure_time:time(leg.startTime), arrival_time:time(leg.endTime), num_stops:stations.length - 1 };
                     step.railStops = stations.map(station => ({ lat:station.lat, lng:station.lon, name:station.name, code:station.stop?.code || '' }));
