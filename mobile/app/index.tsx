@@ -72,7 +72,7 @@ export default function JourneySearch(){
    const key=journeyKey(value.journey),nextRejected=new Set(rejectedRef.current).add(key),alternatives=unrejectedJourneys(resultsRef.current,nextRejected);
    rejectedRef.current=nextRejected;setRejectedKeys(nextRejected);
    const replacement=rankJourneys(alternatives)[0];
-   if(replacement){keepSelection.current=true;selectedRef.current=replacement;setSelected(replacement);setPreview(null);setMessage('A route was removed because its checked walking time does not match its timetable ETA.');return;}
+   if(replacement){selectedRef.current=replacement;setSelected(replacement);setPreview(null);setMessage('A route was removed because its checked walking time does not match its timetable ETA.');return;}
   }
   setPreview(value);
  },[]);

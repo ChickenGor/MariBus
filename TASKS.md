@@ -2,6 +2,8 @@
 
 ## Implemented locally
 
+- Native route quality (18 Dec 2026): the nearby timetable planner now keeps stops within a 1.5 km walk at both ends, stretches to 2.5 km only when nothing closer connects, and returns no local journey (with a notice) instead of a 3-5 km endpoint walk. The native walking-ETA guard rejects every conflicting route instead of only the first. For MSU Medical Centre → PFCC at 18:30 the 47-70 minute final-walk rail options are gone and the Google Transit trip (about 99 min, 35 min walking) ranks first. Backend nearby tests, Python unit tests, transit tests and native journey checks pass; hosted deployment, APK rebuild and phone verification pending.
+
 - Native route comparison uses compact rows with duration, ordered route badges, arrival and walking summaries. Selection, the sticky details action, and walking-conflict guards are retained. Phone layout verification pending.
 
 - Native autocomplete adds compact category icons to hosted place suggestions and a separate Stations & stops group for matching rail and bus stops. Hosted asset deployment, APK packaging, and phone verification pending.

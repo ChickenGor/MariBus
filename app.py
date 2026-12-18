@@ -1588,6 +1588,14 @@ def plan_journey():
     })
 
 
+# Stops are discovered within 5 km so a sparse network still has candidates,
+# but a 3-5 km straight-line endpoint is not a credible walk: paths around
+# motorways, rivers and station barriers routinely take two to three times the
+# straight-line distance. Hold a 1.5 km budget and stretch to 2.5 km only when
+# nothing closer connects both ends of the trip.
+NEARBY_MAX_ACCESS_WALK_M = 1500
+
+
 @app.get("/api/journeys/nearby")
 @rate_limited(90, 60, "journeys-nearby")
 def plan_nearby_journey():
@@ -1709,6 +1717,28 @@ def plan_nearby_journey():
             "from_stop": origin, "to_stop": destination, "transfers": 0,
         })
     journeys.extend(transfer_results)
+    walkable = [
+        item for item in journeys
+        if item["from_stop"]["distance_m"] <= NEARBY_MAX_ACCESS_WALK_M
+        and item["to_stop"]["distance_m"] <= NEARBY_MAX_ACCESS_WALK_M
+    ]
+    had_candidates = bool(journeys)
+    long_walk_note = ""
+    if walkable:
+        journeys = walkable
+    else:
+        # Neither rider is served by a 3-5 km straight-line walk: real footpaths
+        # around motorways, rivers and station barriers can be much longer.
+        # Keep only a moderately long connection for sparse networks.
+        plausible = [
+            item for item in journeys
+            if item["from_stop"]["distance_m"] <= 2500 and item["to_stop"]["distance_m"] <= 2500
+        ]
+        journeys = plausible
+        if plausible:
+            long_walk_note = "; nearest stops need a walk of about 20-32 minutes"
+        elif had_candidates:
+            long_walk_note = "; no stops within a walkable distance of both ends"
     # Door-to-door ranking: walking is substantially less convenient than
     # waiting or riding, especially when a stop is available beside the user.
     # This avoids suggesting a long walk merely to arrive a few minutes sooner.
@@ -1729,7 +1759,9 @@ def plan_nearby_journey():
             attach_estimated_fares(connection, agency, journeys)
     return jsonify({
         "success": True, "data": journeys,
-        "notice": f"Compared {len(origins)} nearby origin stops with {len(destinations)} destination stops" + (" before your arrival deadline" if time_mode == "arrive_by" else ", including one transfer"),
+        "notice": f"Compared {len(origins)} nearby origin stops with {len(destinations)} destination stops"
+            + (" before your arrival deadline" if time_mode == "arrive_by" else ", including one transfer")
+            + long_walk_note,
     })
 
 
