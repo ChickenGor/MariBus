@@ -1,5 +1,5 @@
 import type { Feature, FeatureCollection, LineString, Point } from 'geojson';
-import { apiBase, routeColor, validPlace, type Journey, type Leg, type Place } from './journeys';
+import { apiBase, displayLineColor, routeColor, validPlace, type Journey, type Leg, type Place } from './journeys';
 export type Coordinate = [number, number];
 export type RouteStop = { id: string; name: string; coordinate: Coordinate };
 export type MapLeg = { route: string; color: string; terminus: string; stops: RouteStop[]; coordinates: Coordinate[]; schematic: boolean };
@@ -44,7 +44,7 @@ export function trimRoute(data: unknown, fromId: string, toId: string, leg: Leg)
     const p=value as Record<string,unknown>, c=p && coordinate(p.lon,p.lat);
     if(!c){shape.length=0;break;}shape.push(c);
   }
-  const fallback={route:leg.route_short_name,terminus:stops.at(-1)!.name,color:routeColor(leg.route_color),stops:selected,coordinates:selected.map(s=>s.coordinate),schematic:true};
+  const fallback={route:leg.route_short_name,terminus:stops.at(-1)!.name,color:routeColor(displayLineColor(leg.route_short_name,leg.route_color)),stops:selected,coordinates:selected.map(s=>s.coordinate),schematic:true};
   if(shape.length<2)return fallback;
   let cursor=0;const anchors=[];
   for(const stop of stops){const anchor=project(shape,stop.coordinate,cursor);if(!anchor)return fallback;anchors.push(anchor);cursor=anchor.index;}

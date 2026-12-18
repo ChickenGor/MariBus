@@ -1,4 +1,4 @@
-import { apiBase, routeColor, type Journey, type Place } from './journeys';
+import { apiBase, displayLineColor, routeColor, type Journey, type Place } from './journeys';
 export type Point = { latitude:number; longitude:number };
 export type GoogleStep = { mode:string; points:Point[]; seconds:number; metres:number; name:string; from?:Point; to?:Point; fromName?:string; toName?:string; departure?:number; arrival?:number; headsign?:string; color:string };
 export type GoogleRoute = { steps:GoogleStep[] };
@@ -19,7 +19,7 @@ export function normalizeGoogle(data:unknown,date:string,requested:number,timeMo
  if(!Array.isArray(data))return[];
  const clock=(t:number)=>{const sec=Math.round((t-Date.parse(`${date}T00:00:00+08:00`))/1000);return `${Math.floor(sec/3600)}:${String(Math.floor(sec%3600/60)).padStart(2,'0')}:${String(sec%60).padStart(2,'0')}`;};
  return data.flatMap((r:any)=>{
- const steps:GoogleStep[]=(r.legs||[]).flatMap((l:any)=>(l.steps||[]).map((s:any)=>{const t=s.transitDetails,d=t?.stopDetails;return{mode:s.travelMode,points:decodePolyline(s.polyline?.encodedPolyline),seconds:seconds(s.staticDuration||s.duration),metres:s.distanceMeters||0,name:t?.transitLine?.nameShort||t?.transitLine?.name||'Transit',color:routeColor(t?.transitLine?.color||''),from:point(d?.departureStop?.location?.latLng||s.startLocation?.latLng),to:point(d?.arrivalStop?.location?.latLng||s.endLocation?.latLng),fromName:d?.departureStop?.name,toName:d?.arrivalStop?.name,departure:Date.parse(d?.departureTime),arrival:Date.parse(d?.arrivalTime),headsign:t?.headsign};}));
+ const steps:GoogleStep[]=(r.legs||[]).flatMap((l:any)=>(l.steps||[]).map((s:any)=>{const t=s.transitDetails,d=t?.stopDetails,name=t?.transitLine?.nameShort||t?.transitLine?.name||'Transit';return{mode:s.travelMode,points:decodePolyline(s.polyline?.encodedPolyline),seconds:seconds(s.staticDuration||s.duration),metres:s.distanceMeters||0,name,color:displayLineColor(name,routeColor(t?.transitLine?.color||'')),from:point(d?.departureStop?.location?.latLng||s.startLocation?.latLng),to:point(d?.arrivalStop?.location?.latLng||s.endLocation?.latLng),fromName:d?.departureStop?.name,toName:d?.arrivalStop?.name,departure:Date.parse(d?.departureTime),arrival:Date.parse(d?.arrivalTime),headsign:t?.headsign};}));
  const transit=steps.filter(s=>s.mode==='TRANSIT'),first=transit[0],last=transit.at(-1);
  if(!first||!last||transit.some(s=>obsoleteSJ02(s)||!s.from||!s.to||!Number.isFinite(s.departure)||!Number.isFinite(s.arrival)||s.arrival!<s.departure!)||steps.some(s=>!s.points.length||!Number.isFinite(s.seconds)||s.seconds<0))return[];
  const access=steps.slice(0,steps.indexOf(first)).reduce((n,s)=>n+s.seconds,0),egress=steps.slice(steps.indexOf(last)+1).reduce((n,s)=>n+s.seconds,0);

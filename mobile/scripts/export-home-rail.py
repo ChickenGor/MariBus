@@ -8,6 +8,8 @@ import sqlite3
 
 MOBILE = Path(__file__).resolve().parents[1]
 SOURCE = MOBILE.parent / "gtfs_agencies" / "rapid-rail-kl.db.gz"
+# Published rider-facing line colours that differ from the GTFS snapshot.
+DISPLAY_COLORS = {"SAL": "#0aa4dd"}
 
 
 def rounded_path(points):
@@ -63,7 +65,7 @@ def export():
                    WHERE t.agency_id='rapid-rail-kl' AND t.trip_id=?
                    ORDER BY t.stop_sequence""", (trip_id,)
             ).fetchall()
-            routes.append(dict(id=route_id, name=name, color="#" + color,
+            routes.append(dict(id=route_id, name=name, color=DISPLAY_COLORS.get(name, "#" + color),
                                points=rounded_path(points), stations=stations))
         if {route["id"] for route in routes} != {"AG", "KGL", "KJ", "MR", "PH", "PYL", "SA"}:
             raise ValueError("Rapid Rail route set changed; review the export")

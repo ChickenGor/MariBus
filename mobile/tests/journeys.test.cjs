@@ -28,6 +28,13 @@ assert.equal(j.displayTime(j.serviceTimestamp('2026-12-08','25:10:00')),'1:10 am
 assert.ok(Number.isNaN(j.serviceTimestamp('2026-12-08','12:99')));
 assert.ok(Number.isNaN(j.serviceTimestamp('2026-12-08',['12:00'])));
 assert.equal(j.routeColor('javascript:bad'),'#525B65');
+assert.equal(j.lineDisplayKey('SAL'),'SAL');
+assert.equal(j.lineDisplayKey('Shah Alam Line'),'SAL');
+assert.equal(j.lineDisplayKey('LRT3'),'SAL');
+assert.equal(j.lineDisplayKey('KJL'),'');
+assert.equal(j.displayLineColor('SAL','#FF00FF'),'#0aa4dd');
+assert.equal(j.displayLineColor('Shah Alam Line',''),'#0aa4dd');
+assert.equal(j.displayLineColor('KJL','#D50032'),'#D50032');
 assert.equal(j.routeInk('FFFF00'),'#111111');
 assert.equal(j.routeInk('76232F'),'#ffffff');
 assert.throws(()=>j.apiBase('http://public.example'),/HTTPS/);
@@ -41,6 +48,14 @@ const journey = {route_short_name:'SPL',route_color:'76232F',departure_time:'23:
 assert.equal(j.normalizeJourneys([{...journey,transfers:1,legs:[null,null]}], '', '2026-12-08').length,0);
 const normalized = j.normalizeJourneys([journey],'rapid-rail-kl','2026-12-08');
 assert.equal(normalized[0].destinationTime,Date.parse('2026-12-09T00:15:00+08:00'),'ETA includes final walking leg across midnight');
+const sal = {...journey, route_short_name:'SAL', route_color:'FF00FF', transfers:1, legs:[
+  {route_id:'SA',route_short_name:'SAL',route_color:'FF00FF',departure_time:'12:00',arrival_time:'12:30'},
+  {route_id:'KJ',route_short_name:'KJL',route_color:'D50032',departure_time:'12:35',arrival_time:'13:00'},
+]};
+const salNormalized = j.normalizeJourneys([sal],'rapid-rail-kl','2026-12-08')[0];
+assert.equal(salNormalized.route_color,'#0aa4dd','SAL badge uses the published colour');
+assert.equal(salNormalized.legs[0].route_color,'#0aa4dd','SAL leg keeps the published colour');
+assert.equal(salNormalized.legs[1].route_color,'#D50032','other line colours are unchanged');
 assert.equal(j.normalizeJourneys([{...journey,total_minutes:-1}], '', '2026-12-08').length,0);
 assert.equal(j.normalizeJourneys([{...journey,transfers:1,legs:[]}], '', '2026-12-08').length,0,'incomplete transfers are not shown as direct rides');
 assert.equal(j.stopPlaces([null,{stop_id:'x',stop_name:'bad',stop_lat:null,stop_lon:101}], 'rapid-rail-kl').length,0);

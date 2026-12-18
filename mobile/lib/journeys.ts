@@ -43,6 +43,19 @@ export function displayTime(timestamp: number): string {
   return `${h % 12 || 12}:${String(d.getUTCMinutes()).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`;
 }
 export function routeColor(color: string) { return typeof color === 'string' && /^#?[0-9a-f]{6}$/i.test(color) ? `#${color.replace('#', '')}` : '#525B65'; }
+// Rider-facing line colours follow the operator's published identity even when
+// the GTFS feed or a provider supplies a different value.
+const LINE_DISPLAY_COLORS: Record<string,string> = { SAL: '#0aa4dd' };
+export function lineDisplayKey(value?: string) {
+  const text = String(value || '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
+  if (!text) return '';
+  if (/\bSAL\b/.test(text) || text.includes('SHAH ALAM') || /\bLRT ?3\b/.test(text)) return 'SAL';
+  return '';
+}
+export function displayLineColor(name: string | undefined, color: string) {
+  const key = lineDisplayKey(name);
+  return key ? LINE_DISPLAY_COLORS[key] : color;
+}
 export function routeInk(color: string) {
   const hex = routeColor(color).slice(1), [r,g,b] = [0,2,4].map(i => parseInt(hex.slice(i,i+2),16) / 255).map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4);
   return .2126*r + .7152*g + .0722*b > .179 ? '#111111' : '#ffffff';
@@ -56,7 +69,8 @@ export function normalizeJourneys(data: unknown, agency: string, date: string): 
     const arrival = serviceTimestamp(date, j.arrival_time || ''), departure = serviceTimestamp(date, j.departure_time || '');
     if (!Number.isFinite(arrival) || !Number.isFinite(departure) || arrival < departure) return [];
     if (j.transfers > 0 && (!Array.isArray(j.legs) || j.legs.length < 2 || j.legs.some((l: Leg) => !l || typeof l.route_short_name !== 'string'))) return [];
-    return [{ ...j, agency, transfer_stop: j.transfer_stop && typeof j.transfer_stop.stop_name === 'string' ? j.transfer_stop : undefined, route_color: routeColor(j.route_color || ''), destinationTime: arrival + Math.ceil(j.to_stop.distance_m / 78) * 60000 }];
+    const legs = Array.isArray(j.legs) ? j.legs.map((leg: Leg) => ({ ...leg, route_color: displayLineColor(leg.route_short_name, routeColor(leg.route_color || '')) })) : j.legs;
+    return [{ ...j, agency, transfer_stop: j.transfer_stop && typeof j.transfer_stop.stop_name === 'string' ? j.transfer_stop : undefined, route_color: displayLineColor(j.route_short_name, routeColor(j.route_color || '')), legs, destinationTime: arrival + Math.ceil(j.to_stop.distance_m / 78) * 60000 }];
   });
 }
 export function rankJourneys(items: Journey[], mode: 'fastest' | 'walking' = 'fastest') {
