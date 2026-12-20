@@ -43,6 +43,23 @@ export function displayTime(timestamp: number): string {
   return `${h % 12 || 12}:${String(d.getUTCMinutes()).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`;
 }
 export function routeColor(color: string) { return typeof color === 'string' && /^#?[0-9a-f]{6}$/i.test(color) ? `#${color.replace('#', '')}` : '#525B65'; }
+export type GoogleRoutePart = { mode:'walk'; seconds:number; metres:number } | { mode:'transit'; name:string; color:string; headsign?:string; fromName?:string; toName?:string; departure?:number; arrival?:number };
+// Google describes a walk as turn-by-turn steps. Merge consecutive walk steps
+// into one part so route rows and map sheets show a single walking leg per
+// gap instead of a chain of "1 min walk" fragments.
+export function googleRouteParts(steps: readonly { mode:string; seconds:number; metres:number; name?:string; color?:string; headsign?:string; fromName?:string; toName?:string; departure?:number; arrival?:number }[]): GoogleRoutePart[] {
+  const parts: GoogleRoutePart[] = [];
+  for (const step of steps) {
+    if (step.mode === 'WALK') {
+      const last = parts.at(-1);
+      if (last?.mode === 'walk') { last.seconds += step.seconds; last.metres += step.metres; }
+      else parts.push({ mode:'walk', seconds:step.seconds, metres:step.metres });
+    } else if (step.mode === 'TRANSIT') {
+      parts.push({ mode:'transit', name:step.name || 'Transit', color:step.color || '', headsign:step.headsign, fromName:step.fromName, toName:step.toName, departure:step.departure, arrival:step.arrival });
+    }
+  }
+  return parts;
+}
 // Rider-facing line colours follow the operator's published identity even when
 // the GTFS feed or a provider supplies a different value.
 const LINE_DISPLAY_COLORS: Record<string,string> = { SAL: '#0aa4dd' };

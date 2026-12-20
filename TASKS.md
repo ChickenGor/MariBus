@@ -2,6 +2,8 @@
 
 ## Implemented locally
 
+- Native Google route rows (21 Dec 2026): consecutive Google walking steps now merge into one walking part in the route row and the journey map sheet, so turn-by-turn fragments such as 3 → 1 → 1 → 2 → 1 → 8 → 1 → 1 min walk render as one access walk. The MSU Medical Centre → PFCC data goes from 24 raw steps to seven parts (11 min walk, Wawasan710, 19 min walk, SmartSJ02, 2 min walk, 602, 5 min walk). Map geometry, markers and guidance still use the per-step paths. Journey, hybrid, map and TypeScript checks pass; APK rebuild and phone verification pending.
+
 - Native route quality (18 Dec 2026): the nearby timetable planner now keeps stops within a 1.5 km walk at both ends, stretches to 2.5 km only when nothing closer connects, and returns no local journey (with a notice) instead of a 3-5 km endpoint walk. The native walking-ETA guard rejects every conflicting route instead of only the first. For MSU Medical Centre → PFCC at 18:30 the 47-70 minute final-walk rail options are gone and the Google Transit trip (about 99 min, 35 min walking) ranks first. Backend nearby tests, Python unit tests, transit tests and native journey checks pass. `13a17f8` is deployed; production returns zero rail journeys and eight bus journeys for that trip. Standalone arm64 APK rebuilt (`mobile/dist/maribus-preview-arm64.apk`, 46.7 MB, non-debuggable, internal debug certificate, embedded bundle built from this checkout). Phone install and route verification remain pending.
 
 - Native route comparison uses compact rows with duration, ordered route badges, arrival and walking summaries. Selection, the sticky details action, and walking-conflict guards are retained. Phone layout verification pending.

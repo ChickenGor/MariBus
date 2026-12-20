@@ -28,6 +28,11 @@ assert.equal(j.displayTime(j.serviceTimestamp('2026-12-08','25:10:00')),'1:10 am
 assert.ok(Number.isNaN(j.serviceTimestamp('2026-12-08','12:99')));
 assert.ok(Number.isNaN(j.serviceTimestamp('2026-12-08',['12:00'])));
 assert.equal(j.routeColor('javascript:bad'),'#525B65');
+const mergedParts=j.googleRouteParts([{mode:'WALK',seconds:30,metres:30},{mode:'WALK',seconds:30,metres:30},{mode:'TRANSIT',seconds:600,metres:4000,name:'T604',color:'#00AA00',headsign:'Puchong'},{mode:'WALK',seconds:60,metres:50},{mode:'WALK',seconds:60,metres:50}]);
+assert.equal(mergedParts.length,3);
+assert.equal(mergedParts[0].mode,'walk');assert.equal(mergedParts[0].seconds,60);assert.equal(mergedParts[0].metres,60);
+assert.equal(mergedParts[1].mode,'transit');assert.equal(mergedParts[1].name,'T604');assert.equal(mergedParts[1].color,'#00AA00');
+assert.equal(mergedParts[2].seconds,120);assert.equal(mergedParts[2].metres,100);
 assert.equal(j.lineDisplayKey('SAL'),'SAL');
 assert.equal(j.lineDisplayKey('Shah Alam Line'),'SAL');
 assert.equal(j.lineDisplayKey('LRT3'),'SAL');

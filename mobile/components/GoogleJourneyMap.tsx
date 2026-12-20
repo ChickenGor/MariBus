@@ -5,7 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { googleMapStyle } from '../lib/google-map-style';
 import { GoogleTimetableMap } from './GoogleTimetableMap';
 import type { JourneyMapProps } from '../lib/selected-map';
-import { displayTime } from '../lib/journeys';
+import { displayTime, googleRouteParts } from '../lib/journeys';
 function Text(props:React.ComponentProps<typeof NativeText>){const dark=useColorScheme()==='dark';return <NativeText {...props} style={[{fontFamily:'JetBrainsMono',color:dark?'#F4F7F1':'#182018'},props.style]}/>;}
 export function GoogleJourneyMap(props:JourneyMapProps){return props.journey.provider==='google'?<GoogleRouteMap {...props}/>:<GoogleTimetableMap {...props}/>;}
 export function GoogleRouteMap({journey,onClose}:JourneyMapProps){
@@ -21,7 +21,7 @@ export function GoogleRouteMap({journey,onClose}:JourneyMapProps){
    {steps.map((s,i)=><React.Fragment key={i}><Polyline coordinates={s.points} strokeColor="#ffffff" strokeWidth={10}/><Polyline coordinates={s.points} strokeColor={s.mode==='WALK'?'#52677F':s.color} strokeWidth={6} lineDashPattern={s.mode==='WALK'?[8,6]:undefined}/>{s.mode==='TRANSIT'&&s.from&&<Marker coordinate={s.from} title={`Board ${s.name}: ${s.fromName}`} pinColor={s.color} description={s.headsign?`Towards ${s.headsign}`:undefined}/>} {s.mode==='TRANSIT'&&s.to&&<Marker coordinate={s.to} title={`Get off: ${s.toName}`} pinColor={s.color}/>}</React.Fragment>)}
   </MapView>}
   <ScrollView style={{maxHeight:'38%'}} contentContainerStyle={{padding:18,gap:14}}><Text style={{fontSize:25,fontWeight:'700'}}>{journey.total_minutes} min · arrive ≈ {displayTime(journey.destinationTime)}</Text><Text>Google Transit estimates · {journey.walk_minutes} min walking · {journey.transfers} transfers</Text>
-   {steps.map((s,i)=><View key={i}>{s.mode==='WALK'?<Text>Walk {Math.ceil(s.seconds/60)} min · {Math.round(s.metres)} m</Text>:<><Text style={{fontWeight:'700'}}>{s.name} · towards {s.headsign||s.toName}</Text><Text>Board {s.fromName} · {displayTime(s.departure!)}</Text><Text>Get off at {s.toName} · {displayTime(s.arrival!)}</Text></>}</View>)}
+   {googleRouteParts(steps).map((s,i)=><View key={i}>{s.mode==='walk'?<Text>Walk {Math.ceil(s.seconds/60)} min · {Math.round(s.metres)} m</Text>:<><Text style={{fontWeight:'700'}}>{s.name} · towards {s.headsign||s.toName}</Text><Text>Board {s.fromName} · {displayTime(s.departure!)}</Text><Text>Get off at {s.toName} · {displayTime(s.arrival!)}</Text></>}</View>)}
   </ScrollView>
  </SafeAreaView>;
 }

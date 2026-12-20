@@ -7,7 +7,7 @@ import DateTimePicker from '@react-native-community/datetimepicker';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, AppState, BackHandler, Keyboard, KeyboardAvoidingView, Linking, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useColorScheme, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { AGENCIES, apiRequest, displayTime, journeyKey, malaysiaClock, serviceTimestamp, normalizeJourneys, rankJourneys, remember, restorePlaces, routeColor, routeInk, storablePlaces, unrejectedJourneys, type Journey, type Place } from '../lib/journeys';
+import { AGENCIES, apiRequest, displayTime, journeyKey, malaysiaClock, serviceTimestamp, normalizeJourneys, rankJourneys, remember, restorePlaces, routeColor, routeInk, storablePlaces, unrejectedJourneys, googleRouteParts, type Journey, type Place } from '../lib/journeys';
 import { googleJourneys } from '../lib/google-transit';
 import { backScreen, guideLegs, navigationBlock, remainingMinutes, type FlowScreen, type GuideLeg, type JourneyPreview } from '../lib/journey-flow';
 import { distance, walkingTiming } from '../lib/selected-map';
@@ -180,7 +180,7 @@ export default function JourneySearch(){
   const walkPart=(seconds:number,approximate=false):RoutePart[]=>seconds>0?[{label:`${approximate?'≈ ':''}${Math.ceil(seconds/60)} min walk`}]:[];
   const transitParts=legs.map(leg=>({label:leg.route_short_name,color:leg.route_color}));
   const parts=journey.googleRoute
-   ?journey.googleRoute.steps.flatMap<RoutePart>(step=>step.mode==='WALK'?walkPart(step.seconds):step.mode==='TRANSIT'?[{label:step.name||'Transit',color:step.color}]:[])
+   ?googleRouteParts(journey.googleRoute.steps).flatMap<RoutePart>(part=>part.mode==='walk'?walkPart(part.seconds):[{label:part.name,color:part.color}])
    :[...walkPart(journey.from_stop.distance_m/1.3,true),...transitParts,...walkPart(journey.to_stop.distance_m/1.3,true)];
   const arrival=displayTime(journey.destinationTime);
   const walking=`${journey.provider==='google'?'':'≈ '}${journey.walk_minutes} min walk · ${journey.transfers} ${journey.transfers===1?'transfer':'transfers'}`;
