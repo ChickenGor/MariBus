@@ -11,9 +11,10 @@ import { googleMapStyle } from '../lib/google-map-style';
 import rail from '../assets/home-rail.json';
 import commuterRail from '../assets/home-commuter-rail.json';
 
+const HOME_RAIL_WIDTH=3;
 const railLines=[
- ...rail.map(line=>({...line,width:4,paths:[line.points]})),
- ...commuterRail,
+ ...rail.map(line=>({...line,width:HOME_RAIL_WIDTH,paths:[line.points]})),
+ ...commuterRail.map(line=>({...line,width:HOME_RAIL_WIDTH})),
 ].map(line=>({...line,coordinates:line.paths.map(path=>path.map(([latitude,longitude])=>({latitude,longitude})))}));
 const stations=[...new Map(railLines.flatMap(line=>line.stations.map(([name,latitude,longitude])=>{
  const point={latitude:Number(latitude),longitude:Number(longitude)};
