@@ -73,6 +73,20 @@ export function displayLineColor(name: string | undefined, color: string) {
   const key = lineDisplayKey(name);
   return key ? LINE_DISPLAY_COLORS[key] : color;
 }
+export type VehicleMode = 'bus' | 'rail' | 'monorail' | 'train';
+export function vehicleMode(name?: string, agency = ''): VehicleMode {
+  const label = String(name || '').trim();
+  const code = label.toUpperCase().replace(/[^A-Z0-9]+/g, ' ');
+  const ag = String(agency || '').toLowerCase();
+  if (ag === 'ktmb') return 'train';
+  if (/\bMRL\b/.test(code) || /MONORAIL/i.test(label)) return 'monorail';
+  if (/\bBRT\b/.test(code) || /SUNWAY LINE/i.test(label)) return 'bus';
+  if (ag === 'rapid-rail-kl') return 'rail';
+  if (ag.includes('bus') || ag.includes('mybas')) return 'bus';
+  if (/\b(KJL|AGL|SPL|PYL|KGL|SAL)\b/.test(code) || /\b(LRT|MRT)\b|KAJANG|KELANA JAYA|PUTRAJAYA LINE|AMPANG LINE|SRI PETALING|SHAH ALAM LINE/i.test(label)) return 'rail';
+  if (/\bKTM\b|KOMUTER|\bETS\b|INTERCITY|HEAVY RAIL|COMMUTER/i.test(label)) return 'train';
+  return 'bus';
+}
 export function routeInk(color: string) {
   const hex = routeColor(color).slice(1), [r,g,b] = [0,2,4].map(i => parseInt(hex.slice(i,i+2),16) / 255).map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4);
   return .2126*r + .7152*g + .0722*b > .179 ? '#111111' : '#ffffff';

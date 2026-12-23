@@ -5350,7 +5350,7 @@
                 <div class="route-hero-arrival">${escapeHtml(arrival)}</div>
                 <div class="route-hero-progress" aria-hidden="true">${dots}</div>
                 <div class="route-hero-step"><span>${iconSvg('walk', 'inline-icon')}</span><div><strong>Walk ${escapeHtml(String(journey.walk_minutes || 0))} min</strong><br>to ${escapeHtml(journey.from_stop?.stop_name || 'your boarding stop')}</div></div>
-                <div class="route-hero-step"><span class="journey-route" style="background:${badgeColor};color:${routeBadgeTextColor(badgeColor)}">${escapeHtml(routeLabel)}</span><div><strong>Ride to ${escapeHtml(journey.to_stop?.stop_name || 'your destination stop')}</strong><br>${escapeHtml(String(stops?.length || journey.stop_count || 0))} stops</div></div>
+                <div class="route-hero-step"><span class="journey-route mode-labelled" style="background:${badgeColor};color:${routeBadgeTextColor(badgeColor)}" title="${escapeHtml(routeLabel)}">${iconSvg(localVehicleMode(journey.route_short_name || journey.route_id, journey.agency), 'inline-icon')}<span>${escapeHtml(routeLabel)}</span></span><div><strong>Ride to ${escapeHtml(journey.to_stop?.stop_name || 'your destination stop')}</strong><br>${escapeHtml(String(stops?.length || journey.stop_count || 0))} stops</div></div>
             </article>`;
         }
 
@@ -6532,7 +6532,7 @@
                     return `
                     <article class="journey-card">
                         <div class="journey-summary">
-                            <span class="journey-route" title="${escapeHtml(journey.route_short_name)}" style="background:${badgeColor};color:${routeBadgeTextColor(badgeColor)}">${escapeHtml(compactRouteLabel(journey.route_id, journey.route_short_name))}</span>
+                            <span class="journey-route mode-labelled" title="${escapeHtml(journey.route_short_name)}" style="background:${badgeColor};color:${routeBadgeTextColor(badgeColor)}">${iconSvg(localVehicleMode(journey.route_short_name || journey.route_id, journey.agency), 'inline-icon')}<span>${escapeHtml(compactRouteLabel(journey.route_id, journey.route_short_name))}</span></span>
                             <span class="journey-time">${journey.timing_source === 'frequency_estimate' ? 'Estimated ~' : ''}${escapeHtml(formatScheduleTime(journey.departure_time))} → ${escapeHtml(formatScheduleTime(journey.arrival_time))}</span>
                         </div>
                         <div class="journey-meta">${journey.duration_minutes} min · ${journey.stop_count} stops · departs in ${journey.wait_minutes} min<br>${escapeHtml(journey.headsign)}</div>
@@ -7232,7 +7232,7 @@
             const transfers = Math.max(0, Number(journey.transfers || 0));
             const totalMinutes = Math.max(1, Number(journey.total_minutes || journey.duration_minutes || 0));
             const legs = journey.legs?.length ? journey.legs : [journey];
-            const badge = leg => journeyBadgeHtml(leg.route_short_name || leg.route_id || 'Transit', safeRouteColor(leg.route_color, null, leg.route_short_name || leg.route_id));
+            const badge = leg => journeyBadgeHtml(leg.route_short_name || leg.route_id || 'Transit', safeRouteColor(leg.route_color, null, leg.route_short_name || leg.route_id), localVehicleMode(leg.route_short_name || leg.route_id, journey.agency));
             const summary = `<section class="journey-preview" aria-label="Journey summary"><div class="journey-preview-top"><div><strong>${escapeHtml(formatJourneyDuration(totalMinutes))}</strong><small>${escapeHtml(localJourneyTimeLabel(journey))}</small></div></div><div class="journey-steps">${legs.map(badge).join('<span>›</span>')}</div></section><p class="journey-itinerary-meta">${walkMinutes} min walking · ${transfers} ${transfers === 1 ? 'transfer' : 'transfers'}</p>`;
             const walkRow = (minutes, target) => minutes === 0 ? '' : `<div class="google-flow-step"><span class="google-flow-icon">${iconSvg('walk')}</span><div class="google-flow-copy"><strong>${Number.isFinite(minutes) ? `Walk about ${minutes} min` : 'Walk'}</strong><span>To ${escapeHtml(target)}</span></div></div>`;
             const rail = ['rapid-rail-kl', 'ktmb'].includes(document.getElementById('agency-select')?.value);
@@ -7445,7 +7445,7 @@
             const rides = journey.legs || [journey];
             const badge = leg => {
                 const color = safeRouteColor(leg.route_color, null, leg.route_short_name || leg.route_id);
-                return `<span class="journey-route" style="background:${color};color:${routeBadgeTextColor(color)}">${escapeHtml(compactRouteLabel(leg.route_id, leg.route_short_name))}</span>`;
+                return routeBadgeHtml(compactRouteLabel(leg.route_id, leg.route_short_name), color, localVehicleMode(leg.route_short_name || leg.route_id, journey.agency));
             };
             if (walks.some(value => value === null)) return `${journey.walk_minutes ? journeyWalkLabel(`${journey.walk_minutes} min total`) + '<span>›</span>' : ''}${rides.map(badge).join('<span>›</span>')}`;
             const parts = [];
@@ -8757,13 +8757,27 @@
             returnToJourneyOptions();
         }
 
-        function journeyBadgeHtml(label, color) {
+        function localVehicleMode(name, agency = '') {
+            const label = String(name || '').trim();
+            const code = label.toUpperCase().replace(/[^A-Z0-9]+/g, ' ');
+            const ag = String(agency || document.getElementById('agency-select')?.value || '').toLowerCase();
+            if (ag === 'ktmb') return 'train';
+            if (/\bMRL\b/.test(code) || /MONORAIL/i.test(label)) return 'monorail';
+            if (/\bBRT\b/.test(code) || /SUNWAY LINE/i.test(label)) return 'bus';
+            if (ag === 'rapid-rail-kl') return 'metro';
+            if (ag.includes('bus') || ag.includes('mybas')) return 'bus';
+            if (/\b(KJL|AGL|SPL|PYL|KGL|SAL)\b/.test(code) || /\b(LRT|MRT)\b|KAJANG|KELANA JAYA|PUTRAJAYA LINE|AMPANG LINE|SRI PETALING|SHAH ALAM LINE/i.test(label)) return 'metro';
+            if (/\bKTM\b|KOMUTER|\bETS\b|INTERCITY|HEAVY RAIL|COMMUTER/i.test(label)) return 'train';
+            return 'bus';
+        }
+        function routeBadgeHtml(label, color, icon = '') {
+            const ink = routeBadgeTextColor(color);
+            return `<span class="journey-route${icon ? ' mode-labelled' : ''}" title="${escapeHtml(label)}" style="background:${color};color:${ink}">${icon ? `${iconSvg(icon, 'inline-icon')}<span>${escapeHtml(label)}</span>` : escapeHtml(label)}</span>`;
+        }
+        function journeyBadgeHtml(label, color, icon = '') {
             const resolved = displayLineColor(color, label);
             const safe = /^#[0-9a-f]{6}$/i.test(resolved || '') ? resolved : '#475569';
-            const luminance = safe.slice(1).match(/../g).map(part => parseInt(part, 16) / 255)
-                .map(channel => channel <= .04045 ? channel / 12.92 : ((channel + .055) / 1.055) ** 2.4)
-                .reduce((sum, value, index) => sum + value * [.2126,.7152,.0722][index], 0);
-            return `<span class="journey-route" style="background:${safe};color:${luminance > .179 ? '#000000' : '#ffffff'}">${escapeHtml(label)}</span>`;
+            return routeBadgeHtml(label, safe, icon);
         }
 
         function journeyWaitingSeconds(route, stepIndex) {
@@ -8812,7 +8826,7 @@
             const transitLegs = steps.filter(step => step.travel_mode === google.maps.TravelMode.TRANSIT);
             const walkOnly = !transitLegs.length;
             const transfers = Math.max(0, transitLegs.length - 1);
-            const tripStrip = transitLegs.map(step => journeyBadgeHtml(step.transit?.line?.short_name || step.transit?.line?.name || 'Transit', googleTransitLineColor(step))).join('<span aria-hidden="true">›</span>');
+            const tripStrip = transitLegs.map(step => journeyBadgeHtml(step.transit?.line?.short_name || step.transit?.line?.name || 'Transit', googleTransitLineColor(step), googleTransitVehicleMode(step.transit?.line?.vehicle).icon)).join('<span aria-hidden="true">›</span>');
             const preview = `<section class="journey-preview${walkOnly ? ' walk-only' : ''}" aria-label="Journey summary"><div class="journey-preview-top"><div><strong>${escapeHtml(leg.duration?.text || 'Journey')}</strong><small>${escapeHtml(walkOnly ? ['Walking route', leg.distance?.text].filter(Boolean).join(' · ') : timeRange.text)}</small></div></div>${tripStrip ? `<div class="journey-steps">${tripStrip}</div>` : ''}</section>`;
             const walkNote = displaySteps.some(step => step.contributedPath) ? 'Uses a MariBus walking path.' : route.shortcutNotice;
             return `${preview}<p class="journey-itinerary-meta">${walkingMinutes} min walking${walkOnly ? '' : ` · ${transfers} ${transfers === 1 ? 'transfer' : 'transfers'}`}${walkNote ? ` · ${escapeHtml(walkNote)}` : ''}</p><div class="google-journey-flow">${displaySteps.map((step, displayIndex) => {

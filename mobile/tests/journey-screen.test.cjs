@@ -102,6 +102,7 @@ function select(name){const n=nodes(tree).find(n=>n.type==='InlineGooglePlaces')
  assert.ok(!nodes(tree).some(node=>node.props?.accessibilityLabel?.startsWith('Select KJL')),'second rejected route is absent from the choices');
  assert.match(text(tree),/1→SJ02→2/);
  assert.ok(nodes(tree).filter(n=>n.type==='PlaceIcon'&&n.props?.icon==='walk'&&n.props?.size===13).length>=4,'walk minutes render with the walking icon');
+ assert.ok(nodes(tree).some(n=>n.type==='PlaceIcon'&&n.props?.icon==='bus'),'vehicle badges show the bus icon');
  press('Refresh routes');
  calls.splice(0).forEach(call=>call.resolve({data:call.params.agency==='rapid-rail-kl'?[{...local,total_minutes:83}]:[]}));
  await flush();

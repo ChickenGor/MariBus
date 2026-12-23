@@ -10,7 +10,8 @@ async function mount(){
   if(name==='@maplibre/maplibre-react-native')return{Camera:'Camera',GeoJSONSource:'Source',Layer:'Layer',Map:'Map'};
   if(name==='react-native')return{ActivityIndicator:'ActivityIndicator',Linking:{},Pressable:'Pressable',ScrollView:'ScrollView',StyleSheet:{create:s=>s},Text:'Text',View:'View',useColorScheme:()=> 'light'};
   if(name==='react-native-safe-area-context')return{SafeAreaView:'SafeAreaView'};
-  if(name==='../lib/journeys')return{displayTime:()=> '12:04 pm',journeyTimingLabel:()=> 'Estimated',routeInk:()=> '#fff'};
+  if(name==='../lib/journeys')return{displayTime:()=> '12:04 pm',journeyTimingLabel:()=> 'Estimated',routeInk:()=> '#fff',vehicleMode:()=> 'bus'};
+  if(name==='./PlaceRowContent')return{PlaceIcon:'PlaceIcon'};
   if(name==='../lib/map-trial')return{mapStyle:()=> 'https://example.com/style.json'};
   if(name==='../lib/google-map-style')return{googleMapStyle:()=>[]};
   if(name==='../lib/selected-map')return{walkingTiming:(j,d)=>{const minutes=Math.ceil((d?.walks||[]).filter(w=>w.status==='routed').reduce((n,w)=>n+w.seconds,0)/60);return{minutes,complete:(d?.walks||[]).every(w=>w.status==='routed'),conflict:minutes>j.walk_minutes+2}},loadSelectedMap:(_j,_f,_t,s)=>{signal=s;return new Promise((resolve,reject)=>{resolveData=resolve;s.addEventListener('abort',()=>reject(new DOMException('Aborted','AbortError')));});}};

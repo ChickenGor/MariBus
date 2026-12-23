@@ -4,7 +4,8 @@ import { useFonts } from 'expo-font';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, useColorScheme, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { displayTime, journeyTimingLabel, routeInk } from '../lib/journeys';
+import { displayTime, journeyTimingLabel, routeInk, vehicleMode } from '../lib/journeys';
+import { PlaceIcon } from './PlaceRowContent';
 import { walkingTiming, loadSelectedMap, type JourneyMapProps, type SelectedMap } from '../lib/selected-map';
 
 export function GoogleTimetableMap({ journey, from, to, onClose }: JourneyMapProps) {
@@ -66,7 +67,7 @@ export function GoogleTimetableMap({ journey, from, to, onClose }: JourneyMapPro
       {!!error&&<><Text accessibilityLiveRegion="polite" style={[text,styles.small]}>{error}</Text>{action('Retry route',()=>setAttempt(n=>n+1))}</>}
       {!!data?.schematic&&<Text style={[text,styles.small]}>Transit line is schematic where route geometry is unavailable.</Text>}
       {data?.legs.map((leg,index)=><View key={index} style={{gap:4}}>
-        <View style={styles.row}><View style={[styles.badge,{backgroundColor:leg.color}]}><Text style={[styles.small,{fontFamily:text.fontFamily,color:routeInk(leg.color)}]}>{leg.route}</Text></View><Text style={[text,styles.small]}>{leg.stops.length-1} {leg.stops.length===2?'stop':'stops'}</Text></View>
+        <View style={styles.row}><View style={[styles.badge,{backgroundColor:leg.color}]}><PlaceIcon icon={vehicleMode(leg.route,journey.agency)} color={routeInk(leg.color)} size={14}/><Text style={[styles.small,{fontFamily:text.fontFamily,color:routeInk(leg.color)}]}>{leg.route}</Text></View><Text style={[text,styles.small]}>{leg.stops.length-1} {leg.stops.length===2?'stop':'stops'}</Text></View>
         <Text style={[text,styles.small]}>Towards {leg.terminus}</Text>
         <Text style={[text,styles.small]}>{index?'Change at':'Board'} {leg.stops[0].name}</Text>
         <Text style={[text,styles.small]}>{index===data.legs.length-1?'Get off at':'Transfer at'} {leg.stops.at(-1)!.name}</Text>
@@ -79,4 +80,4 @@ export function GoogleTimetableMap({ journey, from, to, onClose }: JourneyMapPro
     </ScrollView>
   </SafeAreaView>;
 }
-const styles=StyleSheet.create({screen:{flex:1},header:{paddingHorizontal:12,paddingVertical:6,flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8},title:{fontSize:16,fontWeight:'700'},small:{fontSize:12,lineHeight:19},button:{minHeight:48,paddingHorizontal:12,paddingVertical:10,borderWidth:1,borderRadius:12,justifyContent:'center'},map:{flex:1,minHeight:180},notice:{position:'absolute',top:12,left:12,right:12,borderRadius:12,padding:12,gap:6},card:{maxHeight:'38%',flexGrow:0},cardContent:{padding:16,gap:10},row:{flexDirection:'row',flexWrap:'wrap',alignItems:'center',justifyContent:'space-between',gap:8},badge:{paddingVertical:6,paddingHorizontal:12,borderRadius:8},credit:{fontSize:10,textDecorationLine:'underline',paddingVertical:8}});
+const styles=StyleSheet.create({screen:{flex:1},header:{paddingHorizontal:12,paddingVertical:6,flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8},title:{fontSize:16,fontWeight:'700'},small:{fontSize:12,lineHeight:19},button:{minHeight:48,paddingHorizontal:12,paddingVertical:10,borderWidth:1,borderRadius:12,justifyContent:'center'},map:{flex:1,minHeight:180},notice:{position:'absolute',top:12,left:12,right:12,borderRadius:12,padding:12,gap:6},card:{maxHeight:'38%',flexGrow:0},cardContent:{padding:16,gap:10},row:{flexDirection:'row',flexWrap:'wrap',alignItems:'center',justifyContent:'space-between',gap:8},badge:{flexDirection:'row',alignItems:'center',gap:4,paddingVertical:6,paddingHorizontal:12,borderRadius:8},credit:{fontSize:10,textDecorationLine:'underline',paddingVertical:8}});
