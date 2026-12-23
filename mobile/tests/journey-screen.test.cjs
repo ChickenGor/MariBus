@@ -68,6 +68,7 @@ function select(name){const n=nodes(tree).find(n=>n.type==='InlineGooglePlaces')
  const alternateRow=resultButton('Select 600, SJ02');
  assert.ok(text(alternateRow).includes('600→SJ02'));
  assert.ok(text(alternateRow).includes('1 transfer'));
+ assert.ok(!text(alternateRow).includes('≈'),'route rows do not use approximation glyphs');
  press(alternateRow.props.accessibilityLabel);
  assert.equal(nodes(tree).find(n=>n.type==='JourneyCanvas').props.journey,alternate);
  assert.equal(resultButton('Select 600, SJ02').props.accessibilityState.selected,true);
