@@ -184,37 +184,36 @@ export default function JourneySearch(){
    :[...walkPart(journey.from_stop.distance_m/1.3),...transitParts,...walkPart(journey.to_stop.distance_m/1.3)];
   const arrival=displayTime(journey.destinationTime);
   const transfers=`${journey.transfers} ${journey.transfers===1?'transfer':'transfers'}`;
-  const walking=`${journey.walk_minutes} min walk · ${transfers}`;
-  const walkingCompact=`${journey.walk_minutes} · ${transfers}`;
+  const walking=`total ${journey.walk_minutes} min walk · ${transfers}`;
   const warning=`Checked walk: ${checked?.minutes} min · ETA invalid`;
   const label=`Select ${legs.map(leg=>leg.route_short_name).join(', ')}, ${needsReview?`time needs review, ${warning}`:`about ${durationLabel}, arrive ${arrival}, ${parts.map(part=>part.label).join(', ')}, ${walking}`}, ${source}`;
   const accent=dark?'#C8FF24':'#507218';
   return <Pressable key={`${journeyKey(journey)}:${index}`} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{selected:isSelected}}
-   onPress={()=>selectRoute(journey)} style={[styles.resultRow,{borderColor:isSelected?(dark?'#6E8C2C':'#9DBD3F'):color.border,backgroundColor:isSelected?(dark?'#1C2417':'#F3F7EA'):color.card}]}>
-   <View style={styles.resultDuration}>
-    {needsReview?<Text style={[text,styles.resultWarning]}>Time needs review</Text>:<View style={styles.resultDurationValue}>
-     <Text style={[text,styles.resultMinutes]}>{hours?`${hours} hr`:minutes}</Text>
-     {(!hours||minutes>0)&&<Text style={[muted,styles.resultUnit]}>{hours?`${minutes} min`:'min'}</Text>}
-    </View>}
-   </View>
-   <View style={styles.resultBody}>
-    <View style={styles.resultTop}>
-     {!needsReview&&<Text style={[text,styles.resultArrival]}>Arrive {arrival}</Text>}
+   onPress={()=>selectRoute(journey)} style={[styles.resultRow,{borderColor:isSelected?(dark?'#6E8C2C':'#9DBD3F'):'transparent',backgroundColor:isSelected?(dark?'#1C2417':'#F3F7EA'):'transparent'}]}>
+   <View style={styles.resultHead}>
+    <View style={styles.resultHeadMain}>
+     {needsReview?<Text style={[text,styles.resultWarning]}>Time needs review</Text>:<>
+      <View style={styles.resultDurationValue}>
+       <Text style={[text,styles.resultMinutes]}>{hours?`${hours} hr`:minutes}</Text>
+       {(!hours||minutes>0)&&<Text style={[muted,styles.resultUnit]}>{hours?`${minutes} min`:'min'}</Text>}
+      </View>
+      <Text style={[text,styles.resultArrival]}>Arrive {arrival}</Text>
+     </>}
      <Text style={[muted,styles.resultMeta]}>{source}</Text>
-     {isSelected&&<Text style={[text,styles.resultSelected,{color:accent}]}>✓ Selected</Text>}
     </View>
-    <View style={styles.resultBadges}>
-     {parts.map((part,i)=><View key={i} style={styles.resultLeg}>
-      {i>0&&<Text style={[muted,styles.resultMeta]}>→</Text>}
-      {part.walk?<View style={styles.walkMeta}><PlaceIcon icon="walk" color={color.muted} size={13}/><Text style={[muted,styles.resultMeta]}>{part.walk.minutes}</Text></View>
-       :part.color?<View style={[styles.resultBadge,{backgroundColor:routeColor(part.color)}]}>
-       {part.mode&&<PlaceIcon icon={part.mode} color={routeInk(part.color)} size={12}/>}
-       <Text style={[text,styles.resultMeta,{color:routeInk(part.color)}]}>{part.label}</Text>
-      </View>:<Text style={[muted,styles.resultMeta]}>{part.label}</Text>}
-     </View>)}
-    </View>
-    {needsReview?<Text style={[text,styles.resultMeta]}>{warning}</Text>:<View style={styles.walkMeta}><PlaceIcon icon="walk" color={color.muted} size={13}/><Text style={[muted,styles.resultMeta]}>{walkingCompact}</Text></View>}
+    {isSelected&&<Text style={[text,styles.resultSelected,{color:accent}]}>✓ Selected</Text>}
    </View>
+   <View style={styles.resultBadges}>
+    {parts.map((part,i)=><View key={i} style={styles.resultLeg}>
+     {i>0&&<Text style={[muted,styles.resultMeta]}>→</Text>}
+     {part.walk?<View style={styles.walkMeta}><PlaceIcon icon="walk" color={color.muted} size={13}/><Text style={[muted,styles.resultMeta]}>{part.walk.minutes}</Text></View>
+      :part.color?<View style={[styles.resultBadge,{backgroundColor:routeColor(part.color)}]}>
+      {part.mode&&<PlaceIcon icon={part.mode} color={routeInk(part.color)} size={12}/>}
+      <Text style={[text,styles.resultMeta,{color:routeInk(part.color)}]}>{part.label}</Text>
+     </View>:<Text style={[muted,styles.resultMeta]}>{part.label}</Text>}
+    </View>)}
+   </View>
+   {needsReview?<Text style={[text,styles.resultMeta]}>{warning}</Text>:<Text style={[muted,styles.resultMeta]}>Total: {journey.walk_minutes} min walk · {transfers}</Text>}
   </Pressable>;
  }
  function badge(journey:Journey){return <View style={styles.row}>{(journey.legs?.length?journey.legs:[journey]).map((leg,i)=><View key={i} style={[styles.badge,{backgroundColor:routeColor(leg.route_color)}]}><PlaceIcon icon={vehicleMode(leg.route_short_name||leg.route_id,journey.agency)} color={routeInk(leg.route_color)} size={13}/><Text style={[text,styles.small,{color:routeInk(leg.route_color)}]}>{leg.route_short_name}</Text></View>)}</View>;}
@@ -344,11 +343,15 @@ export default function JourneySearch(){
      </>}
     </>}
     {screen==='routes'&&<>
-     <View style={[styles.row,{justifyContent:'space-between'}]}><Text style={[text,styles.title]}>Choose a route</Text>{button(timeLabel,openTime)}</View>
-     <View style={styles.row}>
-      {(['fastest','walking','transfers'] as const).map(value=><Pressable key={value} accessibilityRole="button" accessibilityState={{selected:mode===value}} onPress={()=>setMode(value)} style={[styles.tab,{borderBottomColor:mode===value?color.ink:'transparent'}]}>
-       <Text style={[mode===value?text:muted,styles.small]}>{value==='fastest'?'Fastest':value==='walking'?'Less walking':'Fewer transfers'}</Text>
-      </Pressable>)}
+     <View style={styles.routeBar}>
+      <View style={styles.routeTabs}>
+       {(['fastest','walking','transfers'] as const).map(value=><Pressable key={value} accessibilityRole="button" accessibilityState={{selected:mode===value}} onPress={()=>setMode(value)} hitSlop={4} style={[styles.tab,{borderBottomColor:mode===value?color.ink:'transparent'}]}>
+        <Text style={[mode===value?text:muted,styles.small]}>{value==='fastest'?'Fastest':value==='walking'?'Less walking':'Fewer transfers'}</Text>
+       </Pressable>)}
+      </View>
+      <Pressable accessibilityRole="button" accessibilityLabel={timeLabel} onPress={openTime} hitSlop={8} style={[styles.timeChip,{borderColor:color.border}]}>
+       <Text numberOfLines={1} style={[text,styles.timeChipText,{color:color.muted}]}>{timeLabel}</Text>
+      </Pressable>
      </View>
      {busy&&<View style={styles.row}><ActivityIndicator color={color.ink}/><Text style={[muted,styles.small]}>Comparing transit options…</Text></View>}
      {!busy&&sorted.length>0&&<View>{sorted.map((journey,i)=>routeResultRow(journey,i))}</View>}
@@ -374,4 +377,4 @@ export default function JourneySearch(){
   {screen==='end'&&<View style={[styles.dialogBackdrop,{backgroundColor:'#0006'}]}><View style={[styles.dialog,{backgroundColor:color.card}]}><Text style={[text,styles.title]}>End this journey?</Text><Text style={[muted,styles.small]}>Your selected route and destination will stay ready.</Text>{button('Keep navigating',()=>transition('navigation'))}{button('End journey',()=>{transition('routes');setPanelExpanded(false);},true)}</View></View>}
  </View></SafeAreaView>;
 }
-const styles=StyleSheet.create({compactContent:{gap:6,paddingBottom:10},recentHeading:{fontWeight:'700',paddingTop:4},placeIcon:{width:32,height:32,borderRadius:9,alignItems:'center',justifyContent:'center'},savedChip:{flexDirection:'row',alignItems:'center',borderRadius:12},savedChipLabel:{minHeight:44,maxWidth:180,justifyContent:'center',paddingLeft:12},homeLogo:{position:'absolute',left:16,top:12,width:52,height:52,borderRadius:26,backgroundColor:'#23462D',alignItems:'center',justifyContent:'center',elevation:3,shadowOpacity:.14,shadowRadius:8},endpointPair:{marginLeft:8,borderLeftWidth:1},endpoint:{marginLeft:14,minHeight:52,borderBottomWidth:1,justifyContent:'center'},endpointDot:{position:'absolute',left:-20,top:21,width:10,height:10,borderRadius:5,borderWidth:1},segments:{flexDirection:'row',padding:3,borderRadius:40},segment:{flex:1,minHeight:44,justifyContent:'center',alignItems:'center',borderRadius:40},ruler:{borderRadius:18,overflow:'hidden',paddingVertical:6},exact:{minHeight:48,alignItems:'center',justifyContent:'center'},tick:{width:TICK,height:48,alignItems:'center',paddingTop:5,gap:3},top:{position:'absolute',top:12,left:14,right:14},searchBar:{borderRadius:24,padding:12,minHeight:56,flexDirection:'row',alignItems:'center',gap:12,elevation:3,shadowOpacity:.08,shadowRadius:8},sheet:{position:'absolute',bottom:0,left:0,right:0,borderTopLeftRadius:26,borderTopRightRadius:26,overflow:'hidden'},grip:{height:26,alignItems:'center',justifyContent:'center'},gripLine:{width:32,height:4,borderRadius:4},content:{padding:18,paddingTop:4,gap:12,paddingBottom:24},footer:{padding:14,borderTopWidth:1},row:{flexDirection:'row',alignItems:'center',flexWrap:'wrap',gap:8},title:{fontSize:20,fontWeight:'700'},subtitle:{fontSize:16,fontWeight:'600'},name:{fontSize:13,lineHeight:21,fontWeight:'500'},small:{fontSize:11,lineHeight:18},duration:{fontSize:26,fontWeight:'700'},button:{minHeight:46,borderRadius:14,borderWidth:1,paddingVertical:11,paddingHorizontal:14,justifyContent:'center',alignItems:'center'},buttonText:{fontSize:12,fontWeight:'600'},inputBox:{borderRadius:16,paddingHorizontal:12},inputRow:{flexDirection:'row',alignItems:'center',minHeight:46,gap:8},label:{fontSize:11,width:34},input:{fontSize:15,minHeight:46,flex:1,minWidth:0},iconButton:{minWidth:44,minHeight:44,alignItems:'center',justifyContent:'center'},place:{borderBottomWidth:1,flexDirection:'row',alignItems:'center'},placeMain:{flex:1,minHeight:47,flexDirection:'row',alignItems:'center',gap:10},tab:{borderBottomWidth:2,paddingVertical:10,paddingHorizontal:3},resultRow:{flexDirection:'row',alignItems:'center',gap:10,paddingVertical:10,paddingHorizontal:10,borderWidth:1,borderRadius:14,marginBottom:8},resultDuration:{width:62,flexShrink:0,justifyContent:'center'},resultDurationValue:{flexDirection:'row',alignItems:'baseline',flexWrap:'wrap',columnGap:3,rowGap:0},resultUnit:{fontSize:11,lineHeight:15},resultBody:{flex:1,minWidth:0,gap:4},resultTop:{flexDirection:'row',alignItems:'center',flexWrap:'wrap',columnGap:6,rowGap:2},resultMinutes:{fontSize:19,fontWeight:'700',lineHeight:23},resultArrival:{fontSize:12,fontWeight:'600',lineHeight:16},resultMeta:{fontSize:11,lineHeight:15},walkMeta:{flexDirection:'row',alignItems:'center',gap:4},resultWarning:{fontSize:11,fontWeight:'700',lineHeight:14},resultSelected:{fontSize:10,fontWeight:'700',lineHeight:15},resultBadges:{flexDirection:'row',flexWrap:'wrap',gap:5},resultLeg:{maxWidth:'100%',minWidth:0,flexDirection:'row',alignItems:'center',gap:5},resultBadge:{flexShrink:1,flexDirection:'row',alignItems:'center',gap:3,borderRadius:5,paddingHorizontal:5,paddingVertical:2},badge:{flexDirection:'row',alignItems:'center',gap:4,paddingVertical:5,paddingHorizontal:8,borderRadius:7},leg:{borderLeftWidth:2,paddingLeft:16,paddingBottom:8,gap:4},track:{height:5,borderRadius:5,overflow:'hidden',marginVertical:8},dialogBackdrop:{position:'absolute',inset:0,justifyContent:'center',padding:24},dialog:{padding:22,borderRadius:24,gap:16}});
+const styles=StyleSheet.create({compactContent:{gap:6,paddingBottom:10},recentHeading:{fontWeight:'700',paddingTop:4},placeIcon:{width:32,height:32,borderRadius:9,alignItems:'center',justifyContent:'center'},savedChip:{flexDirection:'row',alignItems:'center',borderRadius:12},savedChipLabel:{minHeight:44,maxWidth:180,justifyContent:'center',paddingLeft:12},homeLogo:{position:'absolute',left:16,top:12,width:52,height:52,borderRadius:26,backgroundColor:'#23462D',alignItems:'center',justifyContent:'center',elevation:3,shadowOpacity:.14,shadowRadius:8},endpointPair:{marginLeft:8,borderLeftWidth:1},endpoint:{marginLeft:14,minHeight:52,borderBottomWidth:1,justifyContent:'center'},endpointDot:{position:'absolute',left:-20,top:21,width:10,height:10,borderRadius:5,borderWidth:1},segments:{flexDirection:'row',padding:3,borderRadius:40},segment:{flex:1,minHeight:44,justifyContent:'center',alignItems:'center',borderRadius:40},ruler:{borderRadius:18,overflow:'hidden',paddingVertical:6},exact:{minHeight:48,alignItems:'center',justifyContent:'center'},tick:{width:TICK,height:48,alignItems:'center',paddingTop:5,gap:3},top:{position:'absolute',top:12,left:14,right:14},searchBar:{borderRadius:24,padding:12,minHeight:56,flexDirection:'row',alignItems:'center',gap:12,elevation:3,shadowOpacity:.08,shadowRadius:8},sheet:{position:'absolute',bottom:0,left:0,right:0,borderTopLeftRadius:26,borderTopRightRadius:26,overflow:'hidden'},grip:{height:26,alignItems:'center',justifyContent:'center'},gripLine:{width:32,height:4,borderRadius:4},content:{padding:18,paddingTop:4,gap:12,paddingBottom:24},footer:{padding:14,borderTopWidth:1},row:{flexDirection:'row',alignItems:'center',flexWrap:'wrap',gap:8},title:{fontSize:20,fontWeight:'700'},subtitle:{fontSize:16,fontWeight:'600'},name:{fontSize:13,lineHeight:21,fontWeight:'500'},small:{fontSize:11,lineHeight:18},duration:{fontSize:26,fontWeight:'700'},button:{minHeight:46,borderRadius:14,borderWidth:1,paddingVertical:11,paddingHorizontal:14,justifyContent:'center',alignItems:'center'},buttonText:{fontSize:12,fontWeight:'600'},inputBox:{borderRadius:16,paddingHorizontal:12},inputRow:{flexDirection:'row',alignItems:'center',minHeight:46,gap:8},label:{fontSize:11,width:34},input:{fontSize:15,minHeight:46,flex:1,minWidth:0},iconButton:{minWidth:44,minHeight:44,alignItems:'center',justifyContent:'center'},place:{borderBottomWidth:1,flexDirection:'row',alignItems:'center'},placeMain:{flex:1,minHeight:47,flexDirection:'row',alignItems:'center',gap:10},tab:{borderBottomWidth:2,paddingVertical:8,paddingHorizontal:3},routeBar:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',flexWrap:'wrap',gap:6},routeTabs:{flexDirection:'row',alignItems:'center',gap:10},timeChip:{marginLeft:'auto',maxWidth:'52%',minHeight:32,justifyContent:'center',borderWidth:1,borderRadius:16,paddingHorizontal:8},timeChipText:{fontSize:10,lineHeight:14,fontWeight:'600'},resultRow:{gap:5,paddingVertical:10,paddingHorizontal:10,borderWidth:1,borderRadius:14,marginBottom:6},resultHead:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8},resultHeadMain:{flex:1,minWidth:0,flexDirection:'row',alignItems:'center',flexWrap:'wrap',columnGap:8,rowGap:2},resultDurationValue:{flexDirection:'row',alignItems:'baseline',columnGap:3},resultUnit:{fontSize:11,lineHeight:15},resultMinutes:{fontSize:19,fontWeight:'700',lineHeight:23},resultArrival:{fontSize:12,fontWeight:'600',lineHeight:16},resultMeta:{fontSize:11,lineHeight:15},walkMeta:{flexDirection:'row',alignItems:'center',gap:4},resultWarning:{fontSize:11,fontWeight:'700',lineHeight:14},resultSelected:{fontSize:10,fontWeight:'700',lineHeight:15,flexShrink:0},resultBadges:{flexDirection:'row',flexWrap:'wrap',gap:5},resultLeg:{maxWidth:'100%',minWidth:0,flexDirection:'row',alignItems:'center',gap:5},resultBadge:{flexShrink:1,flexDirection:'row',alignItems:'center',gap:3,borderRadius:5,paddingHorizontal:5,paddingVertical:2},badge:{flexDirection:'row',alignItems:'center',gap:4,paddingVertical:5,paddingHorizontal:8,borderRadius:7},leg:{borderLeftWidth:2,paddingLeft:16,paddingBottom:8,gap:4},track:{height:5,borderRadius:5,overflow:'hidden',marginVertical:8},dialogBackdrop:{position:'absolute',inset:0,justifyContent:'center',padding:24},dialog:{padding:22,borderRadius:24,gap:16}});
