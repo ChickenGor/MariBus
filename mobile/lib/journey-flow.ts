@@ -1,10 +1,10 @@
-import { displayTime, serviceTimestamp, type Journey } from './journeys';
+import { displayTime, serviceTimestamp, vehicleMode, type Journey, type VehicleMode } from './journeys';
 import { distance, walkingTiming, type Coordinate, type SelectedMap } from './selected-map';
 
 export type FlowScreen='home'|'menu'|'search'|'summary'|'time'|'routes'|'details'|'navigation'|'end'|'complete';
 export type JourneyPreview={journey:Journey;data:SelectedMap|null;loading:boolean;error:string};
 export type GuideStop={name:string;coordinate:Coordinate};
-export type GuideLeg={kind:'walk'|'wait'|'ride';title:string;detail:string;seconds:number;confirm:string;until?:number;availableAt?:number;target?:Coordinate;stops?:GuideStop[];stop?:string};
+export type GuideLeg={kind:'walk'|'wait'|'ride';title:string;detail:string;seconds:number;confirm:string;until?:number;availableAt?:number;target?:Coordinate;stops?:GuideStop[];stop?:string;route?:string;color?:string;targetName?:string;mode?:VehicleMode};
 export function backScreen(screen:FlowScreen,returnTo:FlowScreen='home'):FlowScreen|null{
  if(screen==='search')return returnTo;
  return ({home:null,menu:'home',summary:'home',time:returnTo,routes:'summary',details:'routes',navigation:'end',end:'navigation',complete:'home'} as const)[screen];
@@ -12,12 +12,13 @@ export function backScreen(screen:FlowScreen,returnTo:FlowScreen='home'):FlowScr
 export function guideLegs(journey:Journey,data:SelectedMap|null,date:string):GuideLeg[]{
  const result:GuideLeg[]=[];
  let clock=journey.destinationTime-journey.total_minutes*60000;
- const walk=(seconds:number,title:string,target?:Coordinate,approximate=false)=>{if(seconds>0){result.push({kind:'walk',title,detail:approximate?`${Math.ceil(seconds/60)} min approximate walking · not verified · confirm when you arrive`:`${Math.ceil(seconds/60)} min walking · confirm when you arrive`,seconds,confirm:'I’m here',target});clock+=seconds*1000;}};
+ const walk=(seconds:number,title:string,target?:Coordinate,approximate=false,routeColor?:string,targetName?:string)=>{if(seconds>0){result.push({kind:'walk',title,detail:approximate?`${Math.ceil(seconds/60)} min approximate walking · not verified · confirm when you arrive`:`${Math.ceil(seconds/60)} min walking · confirm when you arrive`,seconds,confirm:'I’m here',target,color:routeColor,targetName});clock+=seconds*1000;}};
  const estimate=(metres:number|undefined)=>Number.isFinite(metres)&&metres!>0?Math.ceil(metres!/1.3):0;
- const ride=(name:string,from:string,to:string,departure:number,arrival:number,target?:Coordinate,stops?:GuideStop[])=>{
+ const ride=(name:string,from:string,to:string,departure:number,arrival:number,target?:Coordinate,stops?:GuideStop[],color?:string)=>{
+  const mode=vehicleMode(name,journey.agency);
   const wait=Math.max(0,(departure-clock)/1000);
-  result.push({kind:'wait',title:`Board ${name}`,detail:`${from} · scheduled ${displayTime(departure)}`,seconds:wait,until:departure,availableAt:clock,confirm:'I’ve boarded',stop:from});
-  result.push({kind:'ride',title:`Get off at ${to}`,detail:`${name} · scheduled arrival ${displayTime(arrival)}`,seconds:Math.max(0,(arrival-departure)/1000),confirm:'I’ve reached my stop',target,stops});clock=arrival;
+  result.push({kind:'wait',title:`Board ${name}`,detail:`${from} · scheduled ${displayTime(departure)}`,seconds:wait,until:departure,availableAt:clock,confirm:'I’ve boarded',stop:from,route:name,color,mode});
+  result.push({kind:'ride',title:`Get off at ${to}`,detail:`${name} · scheduled arrival ${displayTime(arrival)}`,seconds:Math.max(0,(arrival-departure)/1000),confirm:'I’ve reached my stop',target,stops,route:name,color,targetName:to,mode});clock=arrival;
  };
  if(journey.provider==='google'){
   const steps=journey.googleRoute?.steps||[];
@@ -26,30 +27,30 @@ export function guideLegs(journey:Journey,data:SelectedMap|null,date:string):Gui
    if(s.mode==='WALK'){
     let seconds=s.seconds,last=s;while(steps[i+1]?.mode==='WALK'){last=steps[++i];seconds+=last.seconds;}
     const next=steps.slice(i+1).find(v=>v.mode==='TRANSIT'),p=last.points.at(-1);
-    walk(seconds,next?`Walk to ${next.fromName||'the stop'}`:'Walk to your destination',p?[p.longitude,p.latitude]:undefined);
-   }else if(s.mode==='TRANSIT'&&Number.isFinite(s.departure)&&Number.isFinite(s.arrival))ride(s.name,s.fromName||'Boarding stop',s.toName||'Alighting stop',s.departure!,s.arrival!,s.to?[s.to.longitude,s.to.latitude]:undefined);
+    walk(seconds,next?`Walk to ${next.fromName||'the stop'}`:'Walk to your destination',p?[p.longitude,p.latitude]:undefined,false,next?.color,next?.fromName);
+   }else if(s.mode==='TRANSIT'&&Number.isFinite(s.departure)&&Number.isFinite(s.arrival))ride(s.name,s.fromName||'Boarding stop',s.toName||'Alighting stop',s.departure!,s.arrival!,s.to?[s.to.longitude,s.to.latitude]:undefined,undefined,s.color);
   }
  }else if(data){
   const legs=journey.legs?.length?journey.legs:[journey];
   const access=data.walks.find(w=>w.role==='Walk to board'),board=data.legs[0]?.stops[0];
   if(access&&board){
    const routed=access.status==='routed'&&Number.isFinite(access.seconds),seconds=routed?access.seconds!:estimate(journey.from_stop?.distance_m);
-   walk(seconds||0,`Walk to ${board.name}`,board.coordinate,routed?!!access.gaps:true);
+   walk(seconds||0,`Walk to ${board.name}`,board.coordinate,routed?!!access.gaps:true,data.legs[0]?.color,board.name);
   }
   data.legs.forEach((leg,i)=>{
    if(i){
     const transfer=data.walks.find(w=>w.role==='Transfer walk'),stop=leg.stops[0];
     if(transfer){
      const routed=transfer.status==='routed'&&Number.isFinite(transfer.seconds),seconds=routed?transfer.seconds!:estimate(journey.transfer_stop?.to_stop?.distance_m);
-     walk(seconds||0,`Change to ${leg.route}`,stop.coordinate,routed?!!transfer.gaps:true);
+     walk(seconds||0,`Change to ${leg.route}`,stop.coordinate,routed?!!transfer.gaps:true,leg.color,stop.name);
     }
    }
-   ride(leg.route,leg.stops[0].name,leg.stops.at(-1)!.name,serviceTimestamp(date,legs[i].departure_time),serviceTimestamp(date,legs[i].arrival_time),leg.stops.at(-1)!.coordinate,leg.stops.map(s=>({name:s.name,coordinate:s.coordinate})));
+   ride(leg.route,leg.stops[0].name,leg.stops.at(-1)!.name,serviceTimestamp(date,legs[i].departure_time),serviceTimestamp(date,legs[i].arrival_time),leg.stops.at(-1)!.coordinate,leg.stops.map(s=>({name:s.name,coordinate:s.coordinate})),leg.color);
   });
   const exit=data.walks.find(w=>w.role==='Walk to destination');
   if(exit){
    const routed=exit.status==='routed'&&Number.isFinite(exit.seconds),seconds=routed?exit.seconds!:estimate(journey.to_stop?.distance_m);
-   walk(seconds||0,'Walk to your destination',undefined,routed?!!exit.gaps:true);
+   walk(seconds||0,'Walk to your destination',undefined,routed?!!exit.gaps:true,data.legs.at(-1)?.color);
   }
  }
  return result;

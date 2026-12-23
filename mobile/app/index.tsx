@@ -20,6 +20,7 @@ import { InlineGooglePlaces } from '../components/InlineGooglePlaces';
 import appInfo from '../app.json';
 const QUARTER = 15 * 60_000;
 const DAY = 24 * 60 * 60_000;
+const TICK = 48;
 const PLAN_MODES = [['now','Leave now'],['depart_at','Depart at'],['arrive_by','Arrive by']] as const;
 type PlanMode = typeof PLAN_MODES[number][0];
 const dayStart = (at:number) => serviceTimestamp(malaysiaClock(at).date, '00:00');
@@ -36,9 +37,9 @@ export default function JourneySearch(){
  const [preview,setPreview]=useState<JourneyPreview|null>(null),[rejectedKeys,setRejectedKeys]=useState<Set<string>>(new Set()),[expanded,setExpanded]=useState(false),[foreground,setForeground]=useState(true),[legIndex,setLegIndex]=useState(0),[legStarted,setLegStarted]=useState(0),[now,setNow]=useState(Date.now()),[guideMessage,setGuideMessage]=useState(''),[fix,setFix]=useState<Location.LocationObject|null>(null),[activeLegs,setActiveLegs]=useState<GuideLeg[]>([]);
  const alive=useRef(true),generation=useRef(0),requests=useRef(new Set<AbortController>()),writeQueue=useRef(Promise.resolve()),returnScreen=useRef<FlowScreen>('home');
  const fromInput=useRef<ComponentRef<typeof TextInput>>(null),toInput=useRef<ComponentRef<typeof TextInput>>(null),scroll=useRef<ComponentRef<typeof ScrollView>>(null),focusIntent=useRef<'from'|'to'|null>(null),selectedRef=useRef(selected),resultsRef=useRef(results),rejectedRef=useRef(rejectedKeys),lastFixTime=useRef(0),walkNear=useRef({leg:-1,count:0}),rideStop=useRef({leg:-1,index:-1});selectedRef.current=selected;resultsRef.current=results;rejectedRef.current=rejectedKeys;
- const [nativePicker,setNativePicker]=useState<'date'|'time'|null>(null),[sliderWidth,setSliderWidth]=useState(0);
+ const [nativePicker,setNativePicker]=useState<'date'|'time'|null>(null),[dialWidth,setDialWidth]=useState(0);
  const blurTarget=useRef<ComponentRef<typeof BlurTargetView>>(null);
- const timeReturn=useRef<FlowScreen>('summary');
+ const timeReturn=useRef<FlowScreen>('summary'),dial=useRef<ComponentRef<typeof ScrollView>>(null);
  const [homeFix,setHomeFix]=useState<Location.LocationObject|null>(null),[recenter,setRecenter]=useState(0),[menuView,setMenuView]=useState<'root'|'saved'|'settings'|'about'>('root'),[nearby,setNearby]=useState<{name:string;agency:string;minutes:number|null}|null>(null);
  useEffect(()=>{
   if(screen!=='home'||!foreground)return;
@@ -170,17 +171,11 @@ export default function JourneySearch(){
  const draftDay=draftPlan?dayStart(draftPlan.at):0;
  const firstTick=draftPlan?Math.min(95,Math.max(0,Math.ceil((Date.now()-draftDay)/QUARTER))):0;
  const tickCount=96-firstTick;
- const dialIndex=draftPlan?Math.min(tickCount-1,Math.max(0,Math.round((draftPlan.at-draftDay)/QUARTER)-firstTick)):0;
- const thumbPercent=tickCount>1?dialIndex/(tickCount-1)*100:0;
- function setDialIndex(index:number){
-  if(!draftPlan)return;
-  const next=Math.min(tickCount-1,Math.max(0,index));
-  setDraftPlan({...draftPlan,at:draftDay+(firstTick+next)*QUARTER});
- }
- function seekTime(x:number){
-  if(!draftPlan||sliderWidth<=1)return;
-  setDialIndex(Math.round(Math.min(1,Math.max(0,x/sliderWidth))*(tickCount-1)));
- }
+ useEffect(()=>{
+  if(screen!=='time'||!draftPlan||draftPlan.mode==='now'||!dialWidth)return;
+  const index=Math.min(tickCount-1,Math.max(0,Math.round((draftPlan.at-draftDay)/QUARTER)-firstTick));
+  dial.current?.scrollTo({x:index*TICK,animated:false});
+ },[screen,draftPlan,draftDay,firstTick,tickCount,dialWidth]);
  const glass=screen==='home'||screen==='summary'||screen==='time';
  const fullScreen=screen==='search'||screen==='menu';
  const glassFill=dark?'#151C17BD':'#FFFFFFE8';
@@ -210,6 +205,15 @@ export default function JourneySearch(){
    <Text style={[text,styles.menuLabel]}>{label}</Text>
    {!!trailing&&<Text style={[muted,styles.small]}>{trailing}</Text>}
   </Pressable>;
+ }
+ function timelineColor(value?:string){
+  if(!value)return color.border;
+  const base=routeColor(value);
+  if(!dark)return base;
+  const match=/^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(base);
+  if(!match)return base;
+  const mix=(hex:string)=>Math.round(parseInt(hex,16)+(255-parseInt(hex,16))*.28).toString(16).padStart(2,'0');
+  return `#${mix(match[1])}${mix(match[2])}${mix(match[3])}`;
  }
  function routeResultRow(journey:Journey,index:number){
   const isSelected=selected===journey;
@@ -405,22 +409,24 @@ export default function JourneySearch(){
        {button('Pick date',()=>setNativePicker('date'))}
       </View>
       <Text style={[muted,styles.small]}>{malaysiaClock(draftPlan.at).date} · Malaysia time</Text>
-      <View style={[styles.timeCard,{backgroundColor:dark?'#FFFFFF0D':'#FFFFFF66'}]}>
-       <View style={styles.timeSteppers}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Earlier by 15 minutes" onPress={()=>setDialIndex(dialIndex-1)} hitSlop={6} style={[styles.timeStepButton,{borderColor:color.border}]}><Text style={[text,styles.timeStepText]}>−</Text></Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel="Enter exact time" onPress={()=>setNativePicker('time')} style={styles.exact}><Text style={[text,styles.duration]}>{displayTime(draftPlan.at)}</Text></Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel="Later by 15 minutes" onPress={()=>setDialIndex(dialIndex+1)} hitSlop={6} style={[styles.timeStepButton,{borderColor:color.border}]}><Text style={[text,styles.timeStepText]}>+</Text></Pressable>
-       </View>
-       <View onLayout={event=>setSliderWidth(event.nativeEvent.layout.width)} onStartShouldSetResponder={()=>true} onMoveShouldSetResponder={()=>true} onResponderGrant={event=>seekTime(event.nativeEvent.locationX)} onResponderMove={event=>seekTime(event.nativeEvent.locationX)} style={styles.timeTrack}>
-        <View style={[styles.timeTrackLine,{backgroundColor:color.border}]}/>
-        <View style={[styles.timeTrackFill,{width:`${thumbPercent}%`,backgroundColor:dark?'#C8FF24':'#507218'}]}/>
-        <View style={[styles.timeThumb,{left:`${thumbPercent}%`,borderColor:dark?'#C8FF24':'#507218',backgroundColor:color.card}]}/>
-       </View>
-       <View style={[styles.row,{justifyContent:'space-between'}]}>
-        <Text style={[muted,{fontSize:9}]}>{displayTime(draftDay+firstTick*QUARTER)}</Text>
-        <Text style={[muted,{fontSize:9}]}>15 min steps</Text>
-        <Text style={[muted,{fontSize:9}]}>{displayTime(draftDay+95*QUARTER)}</Text>
-       </View>
+      <View style={[styles.ruler,{backgroundColor:dark?'#FFFFFF0D':'#FFFFFF66'}]}>
+       <Pressable accessibilityRole="button" accessibilityLabel="Enter exact time" onPress={()=>setNativePicker('time')} style={styles.exact}><Text style={[text,styles.duration]}>{displayTime(draftPlan.at)}</Text></Pressable>
+       <ScrollView ref={dial} horizontal onLayout={event=>setDialWidth(event.nativeEvent.layout.width)}
+        contentContainerStyle={{paddingHorizontal:Math.max(0,(dialWidth-TICK)/2)}} snapToInterval={TICK}
+        decelerationRate="fast" showsHorizontalScrollIndicator={false}
+        onMomentumScrollEnd={event=>{
+         const index=Math.max(0,Math.min(tickCount-1,Math.round(event.nativeEvent.contentOffset.x/TICK)));
+         const at=draftDay+(firstTick+index)*QUARTER;
+         setDraftPlan(previous=>previous?{...previous,at}:previous);
+        }}>
+        {Array.from({length:tickCount},(_,index)=>{
+         const minuteIndex=firstTick+index,at=draftDay+minuteIndex*QUARTER,active=at===draftPlan.at;
+         return <Pressable key={at} accessibilityRole="button" accessibilityLabel={displayTime(at)} accessibilityState={{selected:active}} onPress={()=>setDraftPlan({...draftPlan,at})} style={styles.tick}>
+          <View style={{width:active?3:2,height:active?22:minuteIndex%4===0?17:11,borderRadius:2,backgroundColor:active?(dark?'#C8FF24':'#507218'):color.muted}}/>
+          {minuteIndex%4===0&&<Text numberOfLines={1} style={[muted,{fontSize:9}]}>{displayTime(at)}</Text>}
+         </Pressable>;
+        })}
+       </ScrollView>
       </View>
       {nativePicker&&<DateTimePicker value={new Date(draftPlan.at)} mode={nativePicker} timeZoneName="Asia/Kuala_Lumpur" minimumDate={nativePicker==='date'?new Date(dayStart(Date.now())):undefined} onChange={(event,value)=>{
        setNativePicker(null);
@@ -456,12 +462,15 @@ export default function JourneySearch(){
      <View style={[styles.timelineCard,{backgroundColor:dark?'#FFFFFF08':'#00000005'}]}>
       <Text style={[muted,styles.small,styles.recentHeading]}>Journey steps</Text>
       <View style={styles.timeline}>
-       {legs.map((leg,i)=>{const last=i===legs.length-1,filled=leg.kind==='ride';return <View key={i} style={styles.timelineRow}>
+       {legs.map((leg,i)=>{const last=i===legs.length-1,filled=leg.kind!=='walk',tint=timelineColor(leg.color),ink=filled?routeInk(tint):tint;return <View key={i} style={styles.timelineRow}>
         <View style={styles.timelineRail}>
-         <View style={[styles.timelineDot,{backgroundColor:filled?(dark?'#C8FF24':'#507218'):color.card,borderColor:filled?(dark?'#C8FF24':'#507218'):color.muted}]}><Text style={{fontSize:9,fontWeight:'700',color:filled?(dark?'#142000':'#FFFFFF'):color.muted}}>{i+1}</Text></View>
-         {!last&&<View style={[styles.timelineLine,{backgroundColor:dark?'#6E8C2C':'#9DBD3F'}]}/>}
+         <View style={[styles.timelineDot,{backgroundColor:filled?tint:color.card,borderColor:tint}]}><Text style={{fontSize:9,fontWeight:'700',color:filled?ink:tint}}>{i+1}</Text></View>
+         {!last&&<View style={[styles.timelineLine,{backgroundColor:tint}]}/>}
         </View>
-        <View style={styles.timelineBody}><Text style={[text,styles.name]}>{leg.title}</Text><Text style={[muted,styles.small]}>{leg.detail}</Text></View>
+        <View style={styles.timelineBody}>
+         {leg.kind==='wait'&&leg.route?<View style={[styles.row,{gap:6}]}><Text style={[text,styles.name]}>Board</Text><View style={[styles.badge,{backgroundColor:tint}]}><PlaceIcon icon={leg.mode||'rail'} color={ink} size={12}/><Text style={[text,styles.small,{color:ink}]}>{leg.route}</Text></View></View>:<Text style={[text,styles.name]}>{leg.kind==='walk'&&leg.targetName?<>Walk to <Text style={{color:tint}}>{leg.targetName}</Text></>:leg.kind==='ride'&&leg.targetName?<>Get off at <Text style={{color:tint}}>{leg.targetName}</Text></>:leg.title}</Text>}
+         <Text style={[muted,styles.small]}>{leg.detail}</Text>
+        </View>
        </View>;})}
       </View>
      </View>
@@ -498,6 +507,4 @@ export default function JourneySearch(){
   {screen==='end'&&<View style={[styles.dialogBackdrop,{backgroundColor:'#0006'}]}><View style={[styles.dialog,{backgroundColor:color.card}]}><Text style={[text,styles.title]}>End this journey?</Text><Text style={[muted,styles.small]}>Your selected route and destination will stay ready.</Text>{button('Keep navigating',()=>transition('navigation'))}{button('End journey',()=>{transition('routes');setPanelExpanded(false);},true)}</View></View>}
  </View></SafeAreaView>;
 }
-const styles=StyleSheet.create({
- timeCard:{borderRadius:18,paddingVertical:12,paddingHorizontal:14,gap:10},timeSteppers:{flexDirection:'row',alignItems:'center',justifyContent:'center',gap:10},timeStepButton:{width:44,height:44,borderRadius:22,borderWidth:1,alignItems:'center',justifyContent:'center'},timeStepText:{fontSize:20,fontWeight:'700'},timeTrack:{height:36,justifyContent:'center'},timeTrackLine:{position:'absolute',left:0,right:0,height:4,borderRadius:2},timeTrackFill:{position:'absolute',left:0,height:4,borderRadius:2},timeThumb:{position:'absolute',width:22,height:22,borderRadius:11,borderWidth:3,marginLeft:-11,top:7},detailsSummary:{borderRadius:16,padding:12,gap:8},timelineCard:{borderRadius:16,padding:12,gap:8},timeline:{paddingTop:2},timelineRow:{flexDirection:'row',gap:12},timelineRail:{width:22,alignItems:'center'},timelineDot:{width:20,height:20,borderRadius:10,borderWidth:1.5,alignItems:'center',justifyContent:'center'},timelineLine:{width:2,flex:1,minHeight:16,marginVertical:2},timelineBody:{flex:1,minWidth:0,gap:2,paddingBottom:14},
-compactContent:{gap:6,paddingBottom:10},recentHeading:{fontWeight:'700',paddingTop:4},placeIcon:{width:32,height:32,borderRadius:9,alignItems:'center',justifyContent:'center'},savedChip:{flexDirection:'row',alignItems:'center',borderRadius:12},savedChipLabel:{minHeight:44,maxWidth:180,justifyContent:'center',paddingLeft:12},homeLogo:{position:'absolute',left:16,top:12,width:48,height:48,borderRadius:24,backgroundColor:'#23462D',alignItems:'center',justifyContent:'center',elevation:3,shadowOpacity:.14,shadowRadius:8},homeLogoBadge:{position:'absolute',right:-2,bottom:-2,width:22,height:22,borderRadius:11,borderWidth:1,alignItems:'center',justifyContent:'center'},endpointPair:{marginLeft:8,borderLeftWidth:1},endpoint:{marginLeft:14,minHeight:52,borderBottomWidth:1,justifyContent:'center'},endpointDot:{position:'absolute',left:-20,top:21,width:10,height:10,borderRadius:5,borderWidth:1},segments:{flexDirection:'row',padding:3,borderRadius:40},segment:{flex:1,minHeight:44,justifyContent:'center',alignItems:'center',borderRadius:40},ruler:{borderRadius:18,overflow:'hidden',paddingVertical:6},exact:{minHeight:48,alignItems:'center',justifyContent:'center'},top:{position:'absolute',top:12,left:14,right:14},searchBar:{borderRadius:24,padding:12,minHeight:56,flexDirection:'row',alignItems:'center',gap:12,elevation:3,shadowOpacity:.08,shadowRadius:8},sheet:{position:'absolute',bottom:0,left:0,right:0,borderTopLeftRadius:26,borderTopRightRadius:26,overflow:'hidden'},grip:{height:26,alignItems:'center',justifyContent:'center'},gripLine:{width:32,height:4,borderRadius:4},content:{padding:18,paddingTop:4,gap:12,paddingBottom:24},footer:{padding:14,borderTopWidth:1},row:{flexDirection:'row',alignItems:'center',flexWrap:'wrap',gap:8},title:{fontSize:20,fontWeight:'700'},subtitle:{fontSize:16,fontWeight:'600'},name:{fontSize:13,lineHeight:21,fontWeight:'500'},small:{fontSize:11,lineHeight:18},duration:{fontSize:26,fontWeight:'700'},button:{minHeight:46,borderRadius:14,borderWidth:1,paddingVertical:11,paddingHorizontal:14,justifyContent:'center',alignItems:'center'},buttonText:{fontSize:12,fontWeight:'600'},inputBox:{borderRadius:16,paddingHorizontal:12},inputRow:{flexDirection:'row',alignItems:'center',minHeight:46,gap:8},label:{fontSize:11,width:34},input:{fontSize:15,minHeight:46,flex:1,minWidth:0},iconButton:{minWidth:44,minHeight:44,alignItems:'center',justifyContent:'center'},place:{borderBottomWidth:1,flexDirection:'row',alignItems:'center'},placeMain:{flex:1,minHeight:47,flexDirection:'row',alignItems:'center',gap:10},tab:{borderBottomWidth:2,paddingVertical:8,paddingHorizontal:3},menuGuest:{borderRadius:14,borderWidth:1,paddingVertical:10,paddingHorizontal:12,gap:2},menuProfile:{alignItems:'flex-start',gap:2,paddingTop:2,paddingBottom:4},menuAvatar:{width:58,height:58,borderRadius:29,alignItems:'center',justifyContent:'center',marginBottom:8},menuName:{fontSize:17,fontWeight:'700'},menuDivider:{height:1,marginVertical:8},menuGroup:{borderRadius:14,borderWidth:1,overflow:'hidden'},menuRow:{minHeight:50,flexDirection:'row',alignItems:'center',gap:14,paddingHorizontal:10,borderRadius:14},menuLabel:{fontSize:15,fontWeight:'500',flex:1},routeBar:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',flexWrap:'wrap',gap:6},routeTabs:{flexDirection:'row',alignItems:'center',gap:10},timeChip:{marginLeft:'auto',maxWidth:'52%',minHeight:32,justifyContent:'center',borderWidth:1,borderRadius:16,paddingHorizontal:8},timeChipText:{fontSize:10,lineHeight:14,fontWeight:'600'},resultRow:{gap:5,paddingVertical:10,paddingHorizontal:10,borderWidth:1,borderRadius:14,marginBottom:6},resultHead:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8},resultHeadMain:{flex:1,minWidth:0,flexDirection:'row',alignItems:'center',flexWrap:'wrap',columnGap:8,rowGap:2},resultDurationValue:{flexDirection:'row',alignItems:'baseline',columnGap:3},resultUnit:{fontSize:11,lineHeight:15},resultMinutes:{fontSize:19,fontWeight:'700',lineHeight:23},resultArrival:{fontSize:12,fontWeight:'600',lineHeight:16},resultMeta:{fontSize:11,lineHeight:15},walkMeta:{flexDirection:'row',alignItems:'center',gap:4},resultWarning:{fontSize:11,fontWeight:'700',lineHeight:14},resultSelected:{fontSize:10,fontWeight:'700',lineHeight:15,flexShrink:0},resultBadges:{flexDirection:'row',flexWrap:'wrap',gap:5},resultLeg:{maxWidth:'100%',minWidth:0,flexDirection:'row',alignItems:'center',gap:5},resultBadge:{flexShrink:1,flexDirection:'row',alignItems:'center',gap:3,borderRadius:5,paddingHorizontal:5,paddingVertical:2},badge:{flexDirection:'row',alignItems:'center',gap:4,paddingVertical:5,paddingHorizontal:8,borderRadius:7},leg:{borderLeftWidth:2,paddingLeft:16,paddingBottom:8,gap:4},track:{height:5,borderRadius:5,overflow:'hidden',marginVertical:8},dialogBackdrop:{position:'absolute',inset:0,justifyContent:'center',padding:24},nearbyPill:{position:'absolute',left:14,right:74,flexDirection:'row',alignItems:'center',gap:10,paddingVertical:9,paddingHorizontal:12,borderWidth:1,borderRadius:18,elevation:4,shadowOpacity:.14,shadowRadius:10},nearbyIcon:{width:34,height:34,borderRadius:17,alignItems:'center',justifyContent:'center'},dialog:{padding:22,borderRadius:24,gap:16}});
+const styles=StyleSheet.create({compactContent:{gap:6,paddingBottom:10},recentHeading:{fontWeight:'700',paddingTop:4},placeIcon:{width:32,height:32,borderRadius:9,alignItems:'center',justifyContent:'center'},savedChip:{flexDirection:'row',alignItems:'center',borderRadius:12},savedChipLabel:{minHeight:44,maxWidth:180,justifyContent:'center',paddingLeft:12},homeLogo:{position:'absolute',left:16,top:12,width:48,height:48,borderRadius:24,backgroundColor:'#23462D',alignItems:'center',justifyContent:'center',elevation:3,shadowOpacity:.14,shadowRadius:8},homeLogoBadge:{position:'absolute',right:-2,bottom:-2,width:22,height:22,borderRadius:11,borderWidth:1,alignItems:'center',justifyContent:'center'},endpointPair:{marginLeft:8,borderLeftWidth:1},endpoint:{marginLeft:14,minHeight:52,borderBottomWidth:1,justifyContent:'center'},endpointDot:{position:'absolute',left:-20,top:21,width:10,height:10,borderRadius:5,borderWidth:1},segments:{flexDirection:'row',padding:3,borderRadius:40},segment:{flex:1,minHeight:44,justifyContent:'center',alignItems:'center',borderRadius:40},ruler:{borderRadius:18,overflow:'hidden',paddingVertical:6},exact:{minHeight:48,alignItems:'center',justifyContent:'center'},tick:{width:TICK,height:48,alignItems:'center',paddingTop:5,gap:3},detailsSummary:{borderRadius:16,padding:12,gap:8},timelineCard:{borderRadius:16,padding:12,gap:8},timeline:{paddingTop:2},timelineRow:{flexDirection:'row',gap:12},timelineRail:{width:22,alignItems:'center'},timelineDot:{width:20,height:20,borderRadius:10,borderWidth:1.5,alignItems:'center',justifyContent:'center'},timelineLine:{width:2,flex:1,minHeight:16,marginVertical:2},timelineBody:{flex:1,minWidth:0,gap:2,paddingBottom:14},top:{position:'absolute',top:12,left:14,right:14},searchBar:{borderRadius:24,padding:12,minHeight:56,flexDirection:'row',alignItems:'center',gap:12,elevation:3,shadowOpacity:.08,shadowRadius:8},sheet:{position:'absolute',bottom:0,left:0,right:0,borderTopLeftRadius:26,borderTopRightRadius:26,overflow:'hidden'},grip:{height:26,alignItems:'center',justifyContent:'center'},gripLine:{width:32,height:4,borderRadius:4},content:{padding:18,paddingTop:4,gap:12,paddingBottom:24},footer:{padding:14,borderTopWidth:1},row:{flexDirection:'row',alignItems:'center',flexWrap:'wrap',gap:8},title:{fontSize:20,fontWeight:'700'},subtitle:{fontSize:16,fontWeight:'600'},name:{fontSize:13,lineHeight:21,fontWeight:'500'},small:{fontSize:11,lineHeight:18},duration:{fontSize:26,fontWeight:'700'},button:{minHeight:46,borderRadius:14,borderWidth:1,paddingVertical:11,paddingHorizontal:14,justifyContent:'center',alignItems:'center'},buttonText:{fontSize:12,fontWeight:'600'},inputBox:{borderRadius:16,paddingHorizontal:12},inputRow:{flexDirection:'row',alignItems:'center',minHeight:46,gap:8},label:{fontSize:11,width:34},input:{fontSize:15,minHeight:46,flex:1,minWidth:0},iconButton:{minWidth:44,minHeight:44,alignItems:'center',justifyContent:'center'},place:{borderBottomWidth:1,flexDirection:'row',alignItems:'center'},placeMain:{flex:1,minHeight:47,flexDirection:'row',alignItems:'center',gap:10},tab:{borderBottomWidth:2,paddingVertical:8,paddingHorizontal:3},menuGuest:{borderRadius:14,borderWidth:1,paddingVertical:10,paddingHorizontal:12,gap:2},menuProfile:{alignItems:'flex-start',gap:2,paddingTop:2,paddingBottom:4},menuAvatar:{width:58,height:58,borderRadius:29,alignItems:'center',justifyContent:'center',marginBottom:8},menuName:{fontSize:17,fontWeight:'700'},menuDivider:{height:1,marginVertical:8},menuGroup:{borderRadius:14,borderWidth:1,overflow:'hidden'},menuRow:{minHeight:50,flexDirection:'row',alignItems:'center',gap:14,paddingHorizontal:10,borderRadius:14},menuLabel:{fontSize:15,fontWeight:'500',flex:1},routeBar:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',flexWrap:'wrap',gap:6},routeTabs:{flexDirection:'row',alignItems:'center',gap:10},timeChip:{marginLeft:'auto',maxWidth:'52%',minHeight:32,justifyContent:'center',borderWidth:1,borderRadius:16,paddingHorizontal:8},timeChipText:{fontSize:10,lineHeight:14,fontWeight:'600'},resultRow:{gap:5,paddingVertical:10,paddingHorizontal:10,borderWidth:1,borderRadius:14,marginBottom:6},resultHead:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8},resultHeadMain:{flex:1,minWidth:0,flexDirection:'row',alignItems:'center',flexWrap:'wrap',columnGap:8,rowGap:2},resultDurationValue:{flexDirection:'row',alignItems:'baseline',columnGap:3},resultUnit:{fontSize:11,lineHeight:15},resultMinutes:{fontSize:19,fontWeight:'700',lineHeight:23},resultArrival:{fontSize:12,fontWeight:'600',lineHeight:16},resultMeta:{fontSize:11,lineHeight:15},walkMeta:{flexDirection:'row',alignItems:'center',gap:4},resultWarning:{fontSize:11,fontWeight:'700',lineHeight:14},resultSelected:{fontSize:10,fontWeight:'700',lineHeight:15,flexShrink:0},resultBadges:{flexDirection:'row',flexWrap:'wrap',gap:5},resultLeg:{maxWidth:'100%',minWidth:0,flexDirection:'row',alignItems:'center',gap:5},resultBadge:{flexShrink:1,flexDirection:'row',alignItems:'center',gap:3,borderRadius:5,paddingHorizontal:5,paddingVertical:2},badge:{flexDirection:'row',alignItems:'center',gap:4,paddingVertical:5,paddingHorizontal:8,borderRadius:7},leg:{borderLeftWidth:2,paddingLeft:16,paddingBottom:8,gap:4},track:{height:5,borderRadius:5,overflow:'hidden',marginVertical:8},dialogBackdrop:{position:'absolute',inset:0,justifyContent:'center',padding:24},nearbyPill:{position:'absolute',left:14,right:74,flexDirection:'row',alignItems:'center',gap:10,paddingVertical:9,paddingHorizontal:12,borderWidth:1,borderRadius:18,elevation:4,shadowOpacity:.14,shadowRadius:10},nearbyIcon:{width:34,height:34,borderRadius:17,alignItems:'center',justifyContent:'center'},dialog:{padding:22,borderRadius:24,gap:16}});
