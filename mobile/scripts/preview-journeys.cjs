@@ -23,6 +23,7 @@ const ctx={exports:{},process:{env:{}},require(n){
  if(n==='../components/PlaceRowContent')return{PlaceIcon:()=>null,PlaceName:({name,style})=>React.createElement(Text,{style},name),placeIcon:()=> 'pin'};
  if(n==='../components/JourneyCanvas')return{JourneyCanvas:()=>React.createElement('div',{'data-map':true,style:{position:'absolute',inset:0,padding:'140px 24px',background:dark?'#29332a':'#E4E9E0',color:dark?'#afb7af':'#6c756b'}},'Persistent map · native adapter')};
  if(n==='../components/InlineGooglePlaces')return{InlineGooglePlaces:()=>React.createElement('div',{'data-suggestions':true,style:{padding:'12px 0'}},...['Sunway Pyramid','Sunway Square','Sunway Pyramid Hotel'].map(name=>React.createElement('div',{key:name,style:{padding:'14px 0',borderBottom:'1px solid #aaa5'}},name)))};
+ if(n==='../app.json')return{__esModule:true,default:{expo:{version:'0.1.11',android:{versionCode:12}}}};
  if(n.endsWith('.ttf'))return 1;throw Error(n);
 }};
 vm.runInNewContext(compile('app/index.tsx'),ctx);
