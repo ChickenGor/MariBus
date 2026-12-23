@@ -43,13 +43,23 @@ export function guideLegs(journey:Journey,data:SelectedMap|null,date:string):Gui
 export function transferConflict(legs:GuideLeg[]){
  return legs.filter(l=>l.kind==='wait').slice(1).find(l=>l.availableAt!+30000>l.until!)||null;
 }
+export function walkingAccessReason(data:SelectedMap):string{
+ const broken=data.walks.filter(w=>w.status!=='routed'||w.gaps);
+ if(!broken.length)return '';
+ const roles=[...new Set(broken.map(w=>(w.role||'walk').toLowerCase()))];
+ const list=roles.length>1?`${roles.slice(0,-1).join(', ')} and ${roles.at(-1)}`:roles[0];
+ return broken.some(w=>w.gaps)
+  ?`Walking access is not fully verified: the ${list} has an unverified gap. Refresh or choose another route.`
+  :`Walking access is not fully verified: the ${list} could not be routed by the walking service. Wait a minute and refresh, or choose another route.`;
+}
 export function navigationBlock(journey:Journey,preview:JourneyPreview|null,date:string,now=Date.now()):string{
  if(journey.provider!=='google'){
   if(!preview||preview.journey!==journey||preview.loading)return 'Checking walking paths…';
   if(preview.error||!preview.data)return 'Route details could not be verified. Retry or choose another route.';
   const timing=walkingTiming(journey,preview.data);
   if(timing.conflict)return 'The walking check exceeds this journey’s estimate. Choose another route.';
-  if(!timing.complete||preview.data.walks.some(w=>w.gaps)||preview.data.schematic)return 'Walking access is not fully verified. Choose another route or compare in the web planner.';
+  if(!timing.complete||preview.data.walks.some(w=>w.gaps))return walkingAccessReason(preview.data)||'Walking access is not fully verified. Choose another route or compare in the web planner.';
+  if(preview.data.schematic)return 'The route shape is approximate, so walking access is not fully verified. Choose another route or compare in the web planner.';
  }
  const legs=guideLegs(journey,preview?.data||null,date);
  if(!legs.some(s=>s.kind==='ride'))return 'This route has no usable guidance steps.';

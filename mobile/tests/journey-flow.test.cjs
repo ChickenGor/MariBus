@@ -12,6 +12,8 @@ const local={...journey,provider:undefined,walk_minutes:41};
 assert.match(f.navigationBlock(local,null,date,now),/Checking/);
 assert.match(f.navigationBlock(local,{journey:local,data:{walks:[{status:'routed',seconds:158*60}],schematic:false},loading:false,error:''},date,now),/exceeds/);
 assert.match(f.navigationBlock(local,{journey:local,data:{walks:[{status:'unavailable'}]},loading:false,error:''},date,now),/not fully verified/);
+assert.match(f.navigationBlock(local,{journey:local,data:{walks:[{status:'unavailable',role:'Transfer walk'}]},loading:false,error:''},date,now),/transfer walk could not be routed/);
+assert.match(f.navigationBlock(local,{journey:local,data:{walks:[{status:'routed',gaps:true,role:'Walk to board'}]},loading:false,error:''},date,now),/walk to board has an unverified gap/);
 assert.match(f.navigationBlock(local,{journey:local,data:{walks:[],schematic:true},loading:false,error:''},date,now),/not fully verified/);
 assert.match(f.navigationBlock(local,{journey:{},loading:false,data:{},error:''},date,now),/Checking/);
 const stops=[{name:'A',coordinate:[101.6,3.03]},{name:'B',coordinate:[101.62,3.04]},{name:'C',coordinate:[101.64,3.05]}];
