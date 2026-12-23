@@ -27,4 +27,5 @@ assert.equal(f.navigationBlock(overnight,{journey:overnight,data:overnightData,l
 assert.equal(f.guideLegs(overnight,overnightData,'2026-12-11').find(l=>l.kind==='ride').seconds,600);
 
 const transfer={...journey,googleRoute:{steps:[...journey.googleRoute.steps.slice(0,3),{mode:'WALK',seconds:300,points:[p]},{mode:'TRANSIT',seconds:300,name:'B',fromName:'Interchange',toName:'End',departure:now+1320000,arrival:now+1620000,to:p}]}};
-assert.match(f.navigationBlock(transfer,null,date,now),/transfer/);
+assert.match(f.navigationBlock(transfer,null,date,now),/Interchange/);
+assert.match(f.navigationBlock(transfer,null,date,now),/transfer walk/);

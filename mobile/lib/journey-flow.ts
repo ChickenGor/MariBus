@@ -4,7 +4,7 @@ import { distance, walkingTiming, type Coordinate, type SelectedMap } from './se
 export type FlowScreen='home'|'menu'|'search'|'summary'|'time'|'routes'|'details'|'navigation'|'end'|'complete';
 export type JourneyPreview={journey:Journey;data:SelectedMap|null;loading:boolean;error:string};
 export type GuideStop={name:string;coordinate:Coordinate};
-export type GuideLeg={kind:'walk'|'wait'|'ride';title:string;detail:string;seconds:number;confirm:string;until?:number;availableAt?:number;target?:Coordinate;stops?:GuideStop[]};
+export type GuideLeg={kind:'walk'|'wait'|'ride';title:string;detail:string;seconds:number;confirm:string;until?:number;availableAt?:number;target?:Coordinate;stops?:GuideStop[];stop?:string};
 export function backScreen(screen:FlowScreen,returnTo:FlowScreen='home'):FlowScreen|null{
  if(screen==='search')return returnTo;
  return ({home:null,menu:'home',summary:'home',time:returnTo,routes:'summary',details:'routes',navigation:'end',end:'navigation',complete:'home'} as const)[screen];
@@ -15,7 +15,7 @@ export function guideLegs(journey:Journey,data:SelectedMap|null,date:string):Gui
  const walk=(seconds:number,title:string,target?:Coordinate)=>{if(seconds>0){result.push({kind:'walk',title,detail:`${Math.ceil(seconds/60)} min walking · confirm when you arrive`,seconds,confirm:'I’m here',target});clock+=seconds*1000;}};
  const ride=(name:string,from:string,to:string,departure:number,arrival:number,target?:Coordinate,stops?:GuideStop[])=>{
   const wait=Math.max(0,(departure-clock)/1000);
-  result.push({kind:'wait',title:`Board ${name}`,detail:`${from} · scheduled ${displayTime(departure)}`,seconds:wait,until:departure,availableAt:clock,confirm:'I’ve boarded'});
+  result.push({kind:'wait',title:`Board ${name}`,detail:`${from} · scheduled ${displayTime(departure)}`,seconds:wait,until:departure,availableAt:clock,confirm:'I’ve boarded',stop:from});
   result.push({kind:'ride',title:`Get off at ${to}`,detail:`${name} · scheduled arrival ${displayTime(arrival)}`,seconds:Math.max(0,(arrival-departure)/1000),confirm:'I’ve reached my stop',target,stops});clock=arrival;
  };
  if(journey.provider==='google'){
@@ -40,6 +40,9 @@ export function guideLegs(journey:Journey,data:SelectedMap|null,date:string):Gui
  }
  return result;
 }
+export function transferConflict(legs:GuideLeg[]){
+ return legs.filter(l=>l.kind==='wait').slice(1).find(l=>l.availableAt!+30000>l.until!)||null;
+}
 export function navigationBlock(journey:Journey,preview:JourneyPreview|null,date:string,now=Date.now()):string{
  if(journey.provider!=='google'){
   if(!preview||preview.journey!==journey||preview.loading)return 'Checking walking paths…';
@@ -52,8 +55,12 @@ export function navigationBlock(journey:Journey,preview:JourneyPreview|null,date
  if(!legs.some(s=>s.kind==='ride'))return 'This route has no usable guidance steps.';
  let access=0;for(const leg of legs){if(leg.kind==='wait'||leg.kind==='ride')break;access+=leg.seconds;}
  const departure=journey.provider==='google'?journey.googleRoute?.steps.find(s=>s.mode==='TRANSIT')?.departure:serviceTimestamp(date,journey.departure_time);
- if(legs.filter(l=>l.kind==='wait').slice(1).some(l=>l.availableAt!+30000>l.until!))return 'A transfer does not allow enough walking time. Choose another route.';
- if(!Number.isFinite(departure)||departure!<now+access*1000+30000)return 'The boarding time is no longer reachable. Refresh routes.';
+ const tight=transferConflict(legs);
+ if(!Number.isFinite(departure)||departure!<now+access*1000+30000)return 'The boarding time is no longer reachable. Refresh routes for a later departure.';
+ if(tight){
+  const stop=tight.stop||'the interchange',gap=Math.max(0,Math.round((tight.until!-tight.availableAt!)/60000));
+  return gap?`The ${displayTime(tight.until!)} change at ${stop} leaves ${gap} min for the transfer walk. Choose a later trip.`:`The ${displayTime(tight.until!)} change at ${stop} leaves no time for the transfer walk. Choose a later trip.`;
+ }
  return '';
 }
 export type RideProgress={index:number;next?:GuideStop;stopsToExit:number;distanceToNext:number};

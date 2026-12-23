@@ -120,5 +120,6 @@ function select(name){const n=nodes(tree).find(n=>n.type==='InlineGooglePlaces')
  assert.match(text(tree),/Time needs review/);
  press('View selected route');
  assert.equal(nodes(tree).find(node=>node.props?.accessibilityLabel==='Start journey').props.disabled,true);
+ assert.match(text(tree),/exceeds this journey/,'the fixed footer explains why Start is disabled');
  console.log('Approved flow checks passed, including automatic fallback after a checked walking conflict');
 })().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>{for(const h of hooks)h?.cleanup?.();});
