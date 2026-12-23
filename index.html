@@ -2139,6 +2139,10 @@
         .route-selection-mode .journey-card.modern .journey-main-time { font-size:11px; font-weight:600; color:var(--text-muted); max-width:55%; }
         .route-selection-mode .journey-card.modern .journey-quick-meta .fare { color:var(--text-muted); font-weight:600; }
         .route-selection-mode .journey-steps { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+        .journey-walk { display:inline-flex; align-items:center; gap:4px; white-space:nowrap; }
+        .journey-quick-meta .journey-walk { gap:4px; }
+        .journey-walk .inline-icon { margin-right:0; flex-shrink:0; }
+        .visually-hidden { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; border:0; }
         .route-selection-mode .journey-walk { display:inline-flex; align-items:center; gap:4px; white-space:nowrap; }
         .route-selection-mode .journey-route { max-width:100%; white-space:normal; overflow-wrap:anywhere; }
         .route-selection-mode .journey-route > span { min-width:0; }
@@ -6782,7 +6786,7 @@
                             <span class="journey-rank-label">${journey.timing_source === 'frequency_estimate' ? 'MariBus frequency estimate' : 'MariBus schedule'}</span>
                             <div class="journey-option-head"><div class="journey-total">${escapeHtml(formatJourneyDuration(journey.total_minutes))}</div><div class="journey-main-time">${escapeHtml(localJourneyTimeLabel(journey))}</div></div>
                             <div class="journey-steps">${localJourneySequenceHtml(journey)}</div>
-                            <div class="journey-quick-meta"><span>${waitMinutes ? `${waitMinutes >= 25 ? 'Long wait' : 'Wait'} ${escapeHtml(formatJourneyDuration(waitMinutes))}` : `Board ${escapeHtml(formatScheduleTime(journey.departure_time))}`}</span><span>${walkMinutes} min walking</span><span>${Number(journey.transfers || 0)} transfers</span><span class="fare">${shuttle ? 'Free · Scheduled' : escapeHtml(compactFareLabel(journey.fare))}</span></div>
+                            <div class="journey-quick-meta"><span>${waitMinutes ? `${waitMinutes >= 25 ? 'Long wait' : 'Wait'} ${escapeHtml(formatJourneyDuration(waitMinutes))}` : `Board ${escapeHtml(formatScheduleTime(journey.departure_time))}`}</span><span>${journeyWalkMeta(walkMinutes)}</span><span>${Number(journey.transfers || 0)} transfers</span><span class="fare">${shuttle ? 'Free · Scheduled' : escapeHtml(compactFareLabel(journey.fare))}</span></div>
                             <div class="journey-board">${journey.wait_minutes ? `Leave now · wait about ${journey.wait_minutes} min<br>` : ''}Board at <strong>${escapeHtml(journey.from_stop.stop_name)}</strong><br>Exit at ${escapeHtml(journey.to_stop.stop_name)}</div>
                             ${peakTravelAdvisoryHtml(agency !== 'rapid-rail-kl' && agency !== 'ktmb')}
                             ${shuttle ? '' : localJourneyFareHtml(journey.fare)}
@@ -6826,7 +6830,7 @@
                         <div class="journey-option-top"><span class="journey-rank-label">Google Transit</span>
                             <div class="journey-option-head"><div class="journey-total">${escapeHtml(formatJourneyDuration(candidate.durationMinutes))}</div><div class="journey-main-time">${escapeHtml(timeRange.text || 'Scheduled times unavailable')}</div></div>
                             <div class="journey-steps">${routeSteps || escapeHtml(candidate.lines)}</div>
-                            <div class="journey-quick-meta"><span>${candidate.walkingMinutes} min walking</span><span>${candidate.transfers} transfer${candidate.transfers === 1 ? '' : 's'}</span><span class="fare">${candidate.shuttleKey ? 'Free · Scheduled' : escapeHtml(compactFareLabel(candidate.route?.fare))}</span></div>
+                            <div class="journey-quick-meta"><span>${journeyWalkMeta(candidate.walkingMinutes)}</span><span>${candidate.transfers} transfer${candidate.transfers === 1 ? '' : 's'}</span><span class="fare">${candidate.shuttleKey ? 'Free · Scheduled' : escapeHtml(compactFareLabel(candidate.route?.fare))}</span></div>
                             ${peakTravelAdvisoryHtml(googleTransitHasBus(candidate.route.legs?.[0]?.steps?.filter(step => step.travel_mode === google.maps.TravelMode.TRANSIT)))}
                             ${candidate.shuttleKey ? '' : googleTransitFareHtml(candidate.route)}
                             ${laterDepartures.length ? `<div class="journey-quick-meta"><span>Later departures · ${escapeHtml(laterDepartures.join(', '))}</span></div>` : ''}
@@ -7300,8 +7304,21 @@
             return `<strong>Walk</strong> ${Math.round(leg.distance || 0)} m to ${escapeHtml(leg.to?.name)}`;
         }
 
+        function compactWalkDuration(duration) {
+            const text = String(duration || '').trim();
+            const hours = /(\d+)\s*(?:hour|hr)/i.exec(text);
+            const mins = /(\d+)\s*min/i.exec(text);
+            if (!hours && !mins) return text;
+            const total = (hours ? Number(hours[1]) * 60 : 0) + (mins ? Number(mins[1]) : 0);
+            return total >= 60 ? `${Math.floor(total / 60)}h${total % 60 ? ` ${total % 60}` : ''}` : String(total);
+        }
         function journeyWalkLabel(duration) {
-            return `<span class="journey-walk">${iconSvg('walk', 'inline-icon')}<span>Walk ${escapeHtml(duration)}</span></span>`;
+            const spoken = String(duration || '').trim();
+            return `<span class="journey-walk" title="Walk ${escapeHtml(spoken)}">${iconSvg('walk', 'inline-icon')}<span aria-hidden="true">${escapeHtml(compactWalkDuration(spoken))}</span><span class="visually-hidden">Walk ${escapeHtml(spoken)}</span></span>`;
+        }
+        function journeyWalkMeta(minutes) {
+            const spoken = `${minutes} min walking`;
+            return `<span class="journey-walk" title="${escapeHtml(spoken)}">${iconSvg('walk', 'inline-icon')}<span aria-hidden="true">${escapeHtml(compactWalkDuration(spoken))}</span><span class="visually-hidden">${escapeHtml(spoken)}</span></span>`;
         }
 
         function googleTransitStepLabel(step) {
@@ -9185,7 +9202,7 @@
                             <span class="journey-rank-label">${escapeHtml(label)}</span>
                             <div class="journey-option-head"><div class="journey-total">${escapeHtml(leg.duration?.text || '')}</div><div class="journey-main-time">${escapeHtml(timeRange.text || 'Scheduled times unavailable')}</div></div>
                             <div class="journey-steps">${routeSteps}</div>
-                            <div class="journey-quick-meta"><span>${googleDisplayedWalkingMinutes(route)} min walking</span><span>${Math.max(0, transitSteps.length - 1)} change${transitSteps.length === 2 ? '' : 's'}</span><span class="fare">${escapeHtml(compactFareLabel(route.fare))}</span></div>
+                            <div class="journey-quick-meta"><span>${journeyWalkMeta(googleDisplayedWalkingMinutes(route))}</span><span>${Math.max(0, transitSteps.length - 1)} change${transitSteps.length === 2 ? '' : 's'}</span><span class="fare">${escapeHtml(compactFareLabel(route.fare))}</span></div>
                             ${peakTravelAdvisoryHtml(googleTransitHasBus(transitSteps))}
                             ${comparisons.length ? `<div class="journey-comparison">${escapeHtml(comparisons.join(' · '))}</div>` : ''}
                         </div>

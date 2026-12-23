@@ -4,7 +4,7 @@ import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import type { Place } from '../lib/journeys';
 import rail from '../assets/home-rail.json';
 
-type Icon = 'rail' | 'bus' | 'mall' | 'pin' | 'bookmark';
+type Icon = 'rail' | 'bus' | 'mall' | 'pin' | 'bookmark' | 'walk';
 const stationNames = new Set(rail.flatMap(line => line.stations.map(([name]) => normalize(String(name)))));
 
 function normalize(name: string) {
@@ -18,8 +18,9 @@ export function placeIcon(place: Place): Icon {
   return 'pin';
 }
 
-export function PlaceIcon({ icon, color, filled = false }: { icon: Icon; color: string; filled?: boolean }) {
-  return <Svg width={21} height={21} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+export function PlaceIcon({ icon, color, filled = false, size = 21 }: { icon: Icon; color: string; filled?: boolean; size?: number }) {
+  return <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+    {icon === 'walk' && <><Circle cx={12} cy={4} r={2} strokeWidth={2.2}/><Path d="m10 22 1-7-3-3 2-5 4 3 3 1M14 22l-2-7M8 12l-3 4" strokeWidth={2.2}/></>}
     {icon === 'rail' && <><Rect x={4} y={3} width={16} height={15} rx={5}/><Path d="M8 7h8M8 12h.01M16 12h.01M6 21h12M8 18l-2 3M16 18l2 3"/></>}
     {icon === 'bus' && <><Rect x={5} y={3} width={14} height={16} rx={3}/><Path d="M5 12h14M8 16h.01M16 16h.01M7 19v2M17 19v2"/></>}
     {icon === 'mall' && <Path d="M5 8h14l1 13H4L5 8ZM9 10V6a3 3 0 0 1 6 0v4"/>}
