@@ -28,10 +28,11 @@ function homeRailColor(color:string,dark:boolean){
   const mix=(hex:string)=>Math.round(parseInt(hex,16)+(255-parseInt(hex,16))*.28).toString(16).padStart(2,'0');
   return `#${mix(match[1])}${mix(match[2])}${mix(match[3])}`;
 }
-export type JourneyCanvasProps={journey:Journey|null;from:Place|null;to:Place|null;bottom:number;active:boolean;fix?:{latitude:number;longitude:number}|null;onPreview:(p:JourneyPreview)=>void;home?:boolean;darkMode?:boolean;onLocate?:()=>void;recenter?:number;locating?:boolean;creditsTop?:number};
-export function JourneyCanvas({journey,from,to,bottom,active,fix,onPreview,home=false,darkMode,onLocate,recenter=0,locating=false,creditsTop=12}:JourneyCanvasProps){
+export type JourneyCanvasProps={journey:Journey|null;from:Place|null;to:Place|null;bottom:number;active:boolean;fix?:{latitude:number;longitude:number}|null;onPreview:(p:JourneyPreview)=>void;home?:boolean;darkMode?:boolean;onLocate?:()=>void;recenter?:number;locating?:boolean;creditsTop?:number;navigation?:boolean;navigationZoom?:number};
+export function JourneyCanvas({journey,from,to,bottom,active,fix,onPreview,home=false,darkMode,onLocate,recenter=0,locating=false,creditsTop=12,navigation=false,navigationZoom=16.5}:JourneyCanvasProps){
  const system=useColorScheme(),dark=darkMode??system==='dark',map=useRef<MapView>(null);
- const centered=useRef(0);
+ const centered=useRef(0),lastFollow=useRef<{latitude:number;longitude:number;at:number}|null>(null);
+ const [following,setFollowing]=useState(true);
  const [creditsOpen,setCreditsOpen]=useState(false);
  useEffect(()=>{setCreditsOpen(false);},[home,journey]);
  const [region,setRegion]=useState(PUCHONG);
@@ -59,6 +60,14 @@ export function JourneyCanvas({journey,from,to,bottom,active,fix,onPreview,home=
  const points=useMemo(()=>lines.length?lines.flatMap(l=>l.points):[from,to].flatMap(p=>p?[{latitude:p.lat,longitude:p.lng}]:[]),[lines,from,to]);
  const overview=useCallback(()=>{if(!home&&ready&&points.length&&mapHeight-bottom>150)map.current?.fitToCoordinates(points,{edgePadding:{top:85,left:35,right:35,bottom:30},animated:true});},[home,ready,points,bottom,mapHeight]);
  useEffect(()=>{overview();},[overview]);
+ useEffect(()=>{if(navigation){lastFollow.current=null;setFollowing(true);}},[navigation]);
+ useEffect(()=>{
+  if(!navigation||!following||!fix)return;
+  const last=lastFollow.current,moved=last?Math.hypot((fix.latitude-last.latitude)*111320,(fix.longitude-last.longitude)*111320):Infinity;
+  if(moved<12&&last&&Date.now()-last.at<8000)return;
+  lastFollow.current={latitude:fix.latitude,longitude:fix.longitude,at:Date.now()};
+  map.current?.animateCamera({center:fix,zoom:navigationZoom},{duration:600});
+ },[navigation,following,fix,navigationZoom]);
  useEffect(()=>{
   if(!home||!ready||!fix||!recenter||centered.current===recenter)return;
   centered.current=recenter;
@@ -84,7 +93,7 @@ export function JourneyCanvas({journey,from,to,bottom,active,fix,onPreview,home=
     {ors&&<Pressable accessibilityRole="link" onPress={()=>{void Linking.openURL('https://openrouteservice.org/').catch(()=>{});}} style={{minHeight:44,justifyContent:'center'}}><Text style={{fontSize:11,color:dark?'#fff':'#172017'}}>© openrouteservice by HeiGIT</Text></Pressable>}
    </View>}
   </View>}
-  <Pressable accessibilityRole="button" accessibilityLabel={home?'Recenter on current location':'Overview'} accessibilityState={{busy:locating}} disabled={home&&locating} onPress={home?onLocate:overview} style={{position:'absolute',right:16,bottom:bottom+16,minWidth:44,minHeight:44,borderRadius:22,alignItems:'center',justifyContent:'center',backgroundColor:dark?'#202620':'#fff'}}>
+  <Pressable accessibilityRole="button" accessibilityLabel={home?'Recenter on current location':navigation?(following?'Show route overview':'Follow my location'):'Overview'} accessibilityState={{busy:locating}} disabled={home&&locating} onPress={home?onLocate:navigation?(following?()=>{setFollowing(false);overview();}:()=>{lastFollow.current=null;setFollowing(true);}):overview} style={{position:'absolute',right:16,bottom:bottom+16,minWidth:44,minHeight:44,borderRadius:22,alignItems:'center',justifyContent:'center',backgroundColor:dark?'#202620':'#fff'}}>
    {home&&!locating?<Crosshair color={dark?'#fff':'#172017'}/>:<Text style={{fontSize:23,color:dark?'#fff':'#172017'}}>{home?'…':'◎'}</Text>}
   </Pressable>
   {failed&&<View style={{position:'absolute',top:115,left:16,right:16,padding:12,borderRadius:12,backgroundColor:dark?'#202620':'#fff'}}><Text style={{color:dark?'#fff':'#172017',fontFamily:'JetBrainsMono'}}>Map could not load. Route information is still available.</Text><Pressable accessibilityRole="button" onPress={()=>{setFailed(false);setReady(false);setAttempt(n=>n+1);map.current?.animateToRegion({latitude:from?.lat||3.04,longitude:from?.lng||101.615,latitudeDelta:.07,longitudeDelta:.07});}}><Text style={{paddingVertical:12,color:dark?'#fff':'#172017'}}>Retry</Text></Pressable></View>}

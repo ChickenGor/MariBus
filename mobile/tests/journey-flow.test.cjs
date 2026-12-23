@@ -14,6 +14,11 @@ assert.match(f.navigationBlock(local,{journey:local,data:{walks:[{status:'routed
 assert.match(f.navigationBlock(local,{journey:local,data:{walks:[{status:'unavailable'}]},loading:false,error:''},date,now),/not fully verified/);
 assert.match(f.navigationBlock(local,{journey:local,data:{walks:[],schematic:true},loading:false,error:''},date,now),/not fully verified/);
 assert.match(f.navigationBlock(local,{journey:{},loading:false,data:{},error:''},date,now),/Checking/);
+const stops=[{name:'A',coordinate:[101.6,3.03]},{name:'B',coordinate:[101.62,3.04]},{name:'C',coordinate:[101.64,3.05]}];
+assert.equal(f.rideProgress(stops,[101.619,3.039]).next.name,'C');
+assert.equal(f.rideProgress(stops,[101.619,3.039]).stopsToExit,1);
+assert.equal(f.rideProgress(stops,[101.64,3.05]).stopsToExit,0,'last stop ends the ride');
+assert.equal(f.rideProgress(undefined,null),null);
 console.log('Journey flow rules passed: Back, real provider legs, midnight-safe timing, catchability, blocked walking, countdown and stale preview ownership');
 
 const overnight={provider:undefined,destinationTime:Date.parse('2026-12-12T01:20:00+08:00'),total_minutes:30,walk_minutes:0,transfers:0,departure_time:'25:10:00',arrival_time:'25:20:00'};

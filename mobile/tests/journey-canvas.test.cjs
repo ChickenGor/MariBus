@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),ts=require('typescript');
-const hooks=[],effects=[],calls=[],updates=[],timers=[];let index=0,tree;
+const hooks=[],effects=[],calls=[],updates=[],timers=[],moves=[];let index=0,tree;
 const same=(a,b)=>a&&b&&a.length===b.length&&a.every((v,i)=>v===b[i]);
 const react={useState(v){const i=index++;hooks[i]??={value:v};return[hooks[i].value,x=>hooks[i].value=typeof x==='function'?x(hooks[i].value):x];},useRef(v){const i=index++;return hooks[i]??={current:v};},useCallback(fn,deps){const i=index++;if(!hooks[i]||!same(hooks[i].deps,deps))hooks[i]={fn,deps};return hooks[i].fn;},useMemo(fn,deps){const i=index++;if(!hooks[i]||!same(hooks[i].deps,deps))hooks[i]={value:fn(),deps};return hooks[i].value;},useEffect(fn,deps){const i=index++;if(!hooks[i]||!same(hooks[i].deps,deps)){const old=hooks[i];hooks[i]={deps};effects.push(()=>{old?.cleanup?.();hooks[i].cleanup=fn();});}}};
 const jsx=(type,props,key)=>({type,props:{...props,key}});
@@ -9,12 +9,16 @@ vm.runInNewContext(ts.transpileModule(fs.readFileSync('lib/map-display.ts','utf8
 vm.runInNewContext(ts.transpileModule(fs.readFileSync('components/JourneyCanvas.tsx','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText,ctx);
 const props={journey:{agency:'rail'},from:{lat:3,lng:101},to:{lat:3.1,lng:101.1},bottom:300,active:true,onPreview:p=>updates.push(p)};
 const nodes=n=>Array.isArray(n)?n.flatMap(nodes):n&&typeof n==='object'?[n,...nodes(n.props?.children)]:[];
-function render(next={}){Object.assign(props,next);index=0;tree=ctx.exports.JourneyCanvas(props);for(const n of nodes(tree))if(n.props?.ref)n.props.ref.current={fitToCoordinates(){}};while(effects.length)effects.shift()();}
+function render(next={}){Object.assign(props,next);index=0;tree=ctx.exports.JourneyCanvas(props);for(const n of nodes(tree))if(n.props?.ref)n.props.ref.current={fitToCoordinates(){},animateCamera(camera,options){moves.push({camera,options});}};while(effects.length)effects.shift()();}
 const data={collection:{features:[{properties:{kind:'ride',color:'#76232F'},geometry:{type:'LineString',coordinates:[[101,3],[101.05,3],[101.1,3.1]]}},{properties:{kind:'walk'},geometry:{type:'LineString',coordinates:[[101,3],[101.01,3.01]]}}]},legs:[],walks:[{status:'routed',provider:'openrouteservice'}]};
 (async()=>{
  render();const original=nodes(tree).find(n=>n.type==='Map');assert.equal(original.props.key,0);render({bottom:450});assert.equal(calls.length,1,'sheet resize must not reload route');assert.equal(nodes(tree).find(n=>n.type==='Map').props.key,original.props.key);
  const old=calls[0];render({journey:{agency:'bus'}});assert.ok(old.signal.aborted);const count=updates.length;old.progress(data);old.resolve(data);for(let i=0;i<5;i++)await Promise.resolve();assert.equal(updates.length,count,'late route cannot overwrite selected geometry');
  const current=calls[1];current.progress(data);render();assert.equal(nodes(tree).filter(n=>n.type==='Polyline').length,2);assert.ok(nodes(tree).some(n=>n.props?.strokeWidth===10&&n.props.coordinates.length>3));assert.ok(nodes(tree).some(n=>n.props?.lineDashPattern));render({active:false});assert.ok(current.signal.aborted,'background aborts route checks');
  render({home:true,fix:{latitude:3.03,longitude:101.61}});assert.equal(nodes(tree).filter(n=>n.type==='Polyline').length,11);assert.ok(nodes(tree).some(n=>n.props?.title==='Your current position'));assert.ok(!nodes(tree).some(n=>/IOI PUCHONG JAYA/i.test(n.props?.title||'')),'home overview hides station dots until zoomed in');const homeMap=nodes(tree).find(n=>n.type==='Map');homeMap.props.onRegionChangeComplete({latitude:3.04,longitude:101.616,latitudeDelta:.028,longitudeDelta:.03});render({home:true});assert.ok(nodes(tree).some(n=>/IOI PUCHONG JAYA/i.test(n.props?.title||'')));assert.ok(nodes(tree).some(n=>n.props?.accessibilityLabel==='Recenter on current location'));assert.ok(nodes(tree).some(n=>n.props?.accessibilityLabel==='Map data credits'));assert.ok(nodes(tree).filter(n=>n.type==='Polyline').every(n=>n.props?.strokeWidth===3),'home rail lines share one thin width');assert.ok(nodes(tree).every(n=>n.props?.lineDashPattern===undefined),'home must hide previous route and walking layers');
+ render({home:false,navigation:true,fix:{latitude:3.05,longitude:101.05},navigationZoom:17});
+ assert.ok(moves.length,'navigation camera follows the rider');
+ assert.equal(moves.at(-1).camera.zoom,17,'walking guidance zooms in');
+ assert.ok(nodes(tree).some(n=>n.props?.accessibilityLabel==='Show route overview'),'navigation offers a route overview toggle');
  for(const h of hooks)h?.cleanup?.();assert.ok(timers.every(t=>t.cleared),'canvas timers cleaned up');console.log('Persistent canvas checks passed: stable map across sheet changes, selected route ownership, cancellation and cleanup');
 })().catch(e=>{console.error(e);process.exitCode=1;});

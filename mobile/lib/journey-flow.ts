@@ -1,9 +1,10 @@
 import { displayTime, serviceTimestamp, type Journey } from './journeys';
-import { walkingTiming, type Coordinate, type SelectedMap } from './selected-map';
+import { distance, walkingTiming, type Coordinate, type SelectedMap } from './selected-map';
 
 export type FlowScreen='home'|'menu'|'search'|'summary'|'time'|'routes'|'details'|'navigation'|'end'|'complete';
 export type JourneyPreview={journey:Journey;data:SelectedMap|null;loading:boolean;error:string};
-export type GuideLeg={kind:'walk'|'wait'|'ride';title:string;detail:string;seconds:number;confirm:string;until?:number;availableAt?:number;target?:Coordinate};
+export type GuideStop={name:string;coordinate:Coordinate};
+export type GuideLeg={kind:'walk'|'wait'|'ride';title:string;detail:string;seconds:number;confirm:string;until?:number;availableAt?:number;target?:Coordinate;stops?:GuideStop[]};
 export function backScreen(screen:FlowScreen,returnTo:FlowScreen='home'):FlowScreen|null{
  if(screen==='search')return returnTo;
  return ({home:null,menu:'home',summary:'home',time:returnTo,routes:'summary',details:'routes',navigation:'end',end:'navigation',complete:'home'} as const)[screen];
@@ -12,10 +13,10 @@ export function guideLegs(journey:Journey,data:SelectedMap|null,date:string):Gui
  const result:GuideLeg[]=[];
  let clock=journey.destinationTime-journey.total_minutes*60000;
  const walk=(seconds:number,title:string,target?:Coordinate)=>{if(seconds>0){result.push({kind:'walk',title,detail:`${Math.ceil(seconds/60)} min walking · confirm when you arrive`,seconds,confirm:'I’m here',target});clock+=seconds*1000;}};
- const ride=(name:string,from:string,to:string,departure:number,arrival:number,target?:Coordinate)=>{
+ const ride=(name:string,from:string,to:string,departure:number,arrival:number,target?:Coordinate,stops?:GuideStop[])=>{
   const wait=Math.max(0,(departure-clock)/1000);
   result.push({kind:'wait',title:`Board ${name}`,detail:`${from} · scheduled ${displayTime(departure)}`,seconds:wait,until:departure,availableAt:clock,confirm:'I’ve boarded'});
-  result.push({kind:'ride',title:`Get off at ${to}`,detail:`${name} · scheduled arrival ${displayTime(arrival)}`,seconds:Math.max(0,(arrival-departure)/1000),confirm:'I’ve reached my stop',target});clock=arrival;
+  result.push({kind:'ride',title:`Get off at ${to}`,detail:`${name} · scheduled arrival ${displayTime(arrival)}`,seconds:Math.max(0,(arrival-departure)/1000),confirm:'I’ve reached my stop',target,stops});clock=arrival;
  };
  if(journey.provider==='google'){
   const steps=journey.googleRoute?.steps||[];
@@ -33,7 +34,7 @@ export function guideLegs(journey:Journey,data:SelectedMap|null,date:string):Gui
   if(access?.status==='routed')walk(access.seconds!,`Walk to ${data.legs[0].stops[0].name}`,data.legs[0].stops[0].coordinate);
   data.legs.forEach((leg,i)=>{
    if(i){const transfer=data.walks.find(w=>w.role==='Transfer walk');if(transfer?.status==='routed')walk(transfer.seconds!,`Change to ${leg.route}`,leg.stops[0].coordinate);}
-   ride(leg.route,leg.stops[0].name,leg.stops.at(-1)!.name,serviceTimestamp(date,legs[i].departure_time),serviceTimestamp(date,legs[i].arrival_time),leg.stops.at(-1)!.coordinate);
+   ride(leg.route,leg.stops[0].name,leg.stops.at(-1)!.name,serviceTimestamp(date,legs[i].departure_time),serviceTimestamp(date,legs[i].arrival_time),leg.stops.at(-1)!.coordinate,leg.stops.map(s=>({name:s.name,coordinate:s.coordinate})));
   });
   const exit=data.walks.find(w=>w.role==='Walk to destination');if(exit?.status==='routed')walk(exit.seconds!,'Walk to your destination');
  }
@@ -54,6 +55,17 @@ export function navigationBlock(journey:Journey,preview:JourneyPreview|null,date
  if(legs.filter(l=>l.kind==='wait').slice(1).some(l=>l.availableAt!+30000>l.until!))return 'A transfer does not allow enough walking time. Choose another route.';
  if(!Number.isFinite(departure)||departure!<now+access*1000+30000)return 'The boarding time is no longer reachable. Refresh routes.';
  return '';
+}
+export type RideProgress={index:number;next?:GuideStop;stopsToExit:number;distanceToNext:number};
+export function rideProgress(stops:GuideStop[]|undefined,fix:Coordinate|null|undefined,previous=-1):RideProgress|null{
+ if(!stops?.length)return null;
+ const last=stops.length-1;
+ if(!fix)return previous>=0?{index:previous,next:stops[previous+1],stopsToExit:last-previous,distanceToNext:0}:null;
+ let index=0,best=Infinity;
+ stops.forEach((stop,i)=>{const metres=distance(stop.coordinate,fix);if(metres<best){best=metres;index=i;}});
+ if(best>250&&previous>=0&&previous<=last)index=previous;
+ const next=stops[index+1];
+ return {index,next,stopsToExit:last-index,distanceToNext:next?distance(next.coordinate,fix):0};
 }
 export function remainingMinutes(legs:GuideLeg[],index:number,started:number,now:number){
  const current=legs[index],seconds=current?.kind==='wait'&&Number.isFinite(current.until)?Math.max(0,(current.until!-now)/1000):Math.max(0,(current?.seconds||0)-Math.max(0,(now-started)/1000));
