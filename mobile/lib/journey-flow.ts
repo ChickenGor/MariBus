@@ -12,7 +12,8 @@ export function backScreen(screen:FlowScreen,returnTo:FlowScreen='home'):FlowScr
 export function guideLegs(journey:Journey,data:SelectedMap|null,date:string):GuideLeg[]{
  const result:GuideLeg[]=[];
  let clock=journey.destinationTime-journey.total_minutes*60000;
- const walk=(seconds:number,title:string,target?:Coordinate)=>{if(seconds>0){result.push({kind:'walk',title,detail:`${Math.ceil(seconds/60)} min walking · confirm when you arrive`,seconds,confirm:'I’m here',target});clock+=seconds*1000;}};
+ const walk=(seconds:number,title:string,target?:Coordinate,approximate=false)=>{if(seconds>0){result.push({kind:'walk',title,detail:approximate?`${Math.ceil(seconds/60)} min approximate walking · not verified · confirm when you arrive`:`${Math.ceil(seconds/60)} min walking · confirm when you arrive`,seconds,confirm:'I’m here',target});clock+=seconds*1000;}};
+ const estimate=(metres:number|undefined)=>Number.isFinite(metres)&&metres!>0?Math.ceil(metres!/1.3):0;
  const ride=(name:string,from:string,to:string,departure:number,arrival:number,target?:Coordinate,stops?:GuideStop[])=>{
   const wait=Math.max(0,(departure-clock)/1000);
   result.push({kind:'wait',title:`Board ${name}`,detail:`${from} · scheduled ${displayTime(departure)}`,seconds:wait,until:departure,availableAt:clock,confirm:'I’ve boarded',stop:from});
@@ -30,13 +31,26 @@ export function guideLegs(journey:Journey,data:SelectedMap|null,date:string):Gui
   }
  }else if(data){
   const legs=journey.legs?.length?journey.legs:[journey];
-  const access=data.walks.find(w=>w.role==='Walk to board');
-  if(access?.status==='routed')walk(access.seconds!,`Walk to ${data.legs[0].stops[0].name}`,data.legs[0].stops[0].coordinate);
+  const access=data.walks.find(w=>w.role==='Walk to board'),board=data.legs[0]?.stops[0];
+  if(access&&board){
+   const routed=access.status==='routed'&&Number.isFinite(access.seconds),seconds=routed?access.seconds!:estimate(journey.from_stop?.distance_m);
+   walk(seconds||0,`Walk to ${board.name}`,board.coordinate,routed?!!access.gaps:true);
+  }
   data.legs.forEach((leg,i)=>{
-   if(i){const transfer=data.walks.find(w=>w.role==='Transfer walk');if(transfer?.status==='routed')walk(transfer.seconds!,`Change to ${leg.route}`,leg.stops[0].coordinate);}
+   if(i){
+    const transfer=data.walks.find(w=>w.role==='Transfer walk'),stop=leg.stops[0];
+    if(transfer){
+     const routed=transfer.status==='routed'&&Number.isFinite(transfer.seconds),seconds=routed?transfer.seconds!:estimate(journey.transfer_stop?.to_stop?.distance_m);
+     walk(seconds||0,`Change to ${leg.route}`,stop.coordinate,routed?!!transfer.gaps:true);
+    }
+   }
    ride(leg.route,leg.stops[0].name,leg.stops.at(-1)!.name,serviceTimestamp(date,legs[i].departure_time),serviceTimestamp(date,legs[i].arrival_time),leg.stops.at(-1)!.coordinate,leg.stops.map(s=>({name:s.name,coordinate:s.coordinate})));
   });
-  const exit=data.walks.find(w=>w.role==='Walk to destination');if(exit?.status==='routed')walk(exit.seconds!,'Walk to your destination');
+  const exit=data.walks.find(w=>w.role==='Walk to destination');
+  if(exit){
+   const routed=exit.status==='routed'&&Number.isFinite(exit.seconds),seconds=routed?exit.seconds!:estimate(journey.to_stop?.distance_m);
+   walk(seconds||0,'Walk to your destination',undefined,routed?!!exit.gaps:true);
+  }
  }
  return result;
 }
@@ -52,13 +66,13 @@ export function walkingAccessReason(data:SelectedMap):string{
   ?`Walking access is not fully verified: the ${list} has an unverified gap. Refresh or choose another route.`
   :`Walking access is not fully verified: the ${list} could not be routed by the walking service. Wait a minute and refresh, or choose another route.`;
 }
-export function navigationBlock(journey:Journey,preview:JourneyPreview|null,date:string,now=Date.now()):string{
+export function navigationBlock(journey:Journey,preview:JourneyPreview|null,date:string,now=Date.now(),allowApproximate=false):string{
  if(journey.provider!=='google'){
   if(!preview||preview.journey!==journey||preview.loading)return 'Checking walking paths…';
   if(preview.error||!preview.data)return 'Route details could not be verified. Retry or choose another route.';
   const timing=walkingTiming(journey,preview.data);
   if(timing.conflict)return 'The walking check exceeds this journey’s estimate. Choose another route.';
-  if(!timing.complete||preview.data.walks.some(w=>w.gaps))return walkingAccessReason(preview.data)||'Walking access is not fully verified. Choose another route or compare in the web planner.';
+  if((!timing.complete||preview.data.walks.some(w=>w.gaps))&&!allowApproximate)return walkingAccessReason(preview.data)||'Walking access is not fully verified. Choose another route or compare in the web planner.';
   if(preview.data.schematic)return 'The route shape is approximate, so walking access is not fully verified. Choose another route or compare in the web planner.';
  }
  const legs=guideLegs(journey,preview?.data||null,date);

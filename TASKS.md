@@ -2,6 +2,8 @@
 
 ## Implemented locally
 
+- Native approximate walking (23 Dec 2026): when the pedestrian service cannot verify an access, transfer or exit walk, the details footer names the leg and Start stays available with a labelled approximate walk instead of dead-ending. Walking-time conflicts, schematic route shapes and unreachable boarding still block. Journey, flow, canvas and selected-map checks plus TypeScript pass. New APK pending.
+
 - Native Start-journey reason (23 Dec 2026): the details footer now pins the blocking reason above the disabled Start button, names the tight transfer stop and departure time, and offers Refresh. The reason previously sat below the leg list inside the scrolling sheet and was easy to miss. Journey, flow and canvas checks plus TypeScript pass. The preview APK predates this change.
 
 - Native live guidance (23 Dec 2026): during navigation the map follows the foreground GPS at walking or riding zoom, the route-overview control pauses follow, ride steps show the next stop and stops remaining from the route stop list, and a walking step advances after two accurate fixes within 25 m of its target. Native journey, flow, canvas and selected-map checks plus TypeScript pass. Standalone arm64 APK rebuilt (`mobile/dist/maribus-preview-arm64.apk`, 46.7 MB, version 0.1.11 (12), release-mode, internal debug certificate, embedded bundle from this commit); phone verification and the heading-up camera view remain pending.

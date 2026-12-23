@@ -27,6 +27,15 @@ const overnight={provider:undefined,destinationTime:Date.parse('2026-12-12T01:20
 const overnightData={walks:[],schematic:false,legs:[{route:'SPL',stops:[{name:'A',coordinate:[101,3]},{name:'B',coordinate:[101.1,3.1]}]}]};
 assert.equal(f.navigationBlock(overnight,{journey:overnight,data:overnightData,loading:false,error:''},'2026-12-11',Date.parse('2026-12-12T00:50:00+08:00')),'');
 assert.equal(f.guideLegs(overnight,overnightData,'2026-12-11').find(l=>l.kind==='ride').seconds,600);
+const approx={...overnight,from_stop:{distance_m:260},to_stop:{distance_m:130}};
+const approxData={...overnightData,walks:[{role:'Walk to board',status:'unavailable'},{role:'Walk to destination',status:'unavailable'}]};
+const approxDate='2026-12-11',approxNow=Date.parse('2026-12-12T00:50:00+08:00');
+const approxLegs=f.guideLegs(approx,approxData,approxDate);
+assert.equal(approxLegs[0].seconds,200,'access estimate uses the planner distance');
+assert.match(approxLegs[0].detail,/approximate/);
+assert.equal(approxLegs.at(-1).seconds,100,'exit estimate');
+assert.match(f.navigationBlock(approx,{journey:approx,data:approxData,loading:false,error:''},approxDate,approxNow),/could not be routed/);
+assert.equal(f.navigationBlock(approx,{journey:approx,data:approxData,loading:false,error:''},approxDate,approxNow,true),'','approximate walking can start when allowed');
 
 const transfer={...journey,googleRoute:{steps:[...journey.googleRoute.steps.slice(0,3),{mode:'WALK',seconds:300,points:[p]},{mode:'TRANSIT',seconds:300,name:'B',fromName:'Interchange',toName:'End',departure:now+1320000,arrival:now+1620000,to:p}]}};
 assert.match(f.navigationBlock(transfer,null,date,now),/Interchange/);
