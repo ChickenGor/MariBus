@@ -369,6 +369,35 @@
             box-shadow:0 4px 15px var(--shadow-color);
             backdrop-filter:blur(12px);
         }
+        /* The line legend follows the native rail chip: one swatch per line and a
+           mono code so the map reads the same on both clients. */
+        .rail-legend {
+            position:absolute;
+            right:calc(100% + 8px);
+            bottom:0;
+            width:min(236px, calc(100vw - 104px));
+            max-height:264px;
+            display:flex;
+            flex-direction:column;
+            gap:2px;
+            overflow-y:auto;
+            padding:6px 8px;
+            border:1px solid var(--border-color);
+            border-radius:12px;
+            background:color-mix(in srgb, var(--sheet-bg) 96%, transparent);
+            box-shadow:0 6px 18px var(--shadow-color);
+        }
+        .rail-legend-item {
+            display:flex;
+            align-items:center;
+            gap:7px;
+            min-height:21px;
+            color:var(--text-main);
+            font:500 11px/1.25 var(--app-font);
+        }
+        .rail-legend-swatch { flex:0 0 auto; width:14px; height:4px; border-radius:2px; }
+        .rail-legend-code { flex:0 0 auto; font:600 11px/1.25 var(--data-font); letter-spacing:.02em; }
+        .rail-legend-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--muted-color); }
         .map-view-button {
             width:44px;
             height:38px;
@@ -2309,6 +2338,9 @@
         <button id="map-live-vehicles" class="map-tool-button" type="button" onclick="toggleLiveVehicles()" title="Show live vehicles" aria-label="Show live vehicles" aria-pressed="false">
             <svg class="ui-icon" viewBox="0 0 24 24"><path d="M5 16V6c0-2 2-3 7-3s7 1 7 3v10M5 11h14M8 19h8M7 16h.01M17 16h.01M7 19v2M17 19v2"></path></svg>
         </button>
+        <button id="map-rail-legend" class="map-tool-button" type="button" onclick="toggleRailLegend()" title="Rail lines" aria-label="Rail lines" aria-expanded="false" aria-controls="map-rail-legend-panel" hidden>
+            <svg class="ui-icon" viewBox="0 0 24 24"><path d="M4 18 8 7l5 9 7-5"></path><path d="M4 18h.01M8 7h.01M13 16h.01M20 11h.01"></path></svg>
+        </button>
         <span class="map-tool-divider" aria-hidden="true"></span>
         <a id="map-save-route" class="map-tool-button" href="/saved-routes" title="Saved routes" aria-label="Open saved routes">
             <svg class="ui-icon" viewBox="0 0 24 24"><path d="M6 4h12v17l-6-4-6 4z"></path></svg>
@@ -2316,6 +2348,7 @@
         <button id="map-current-location" class="map-tool-button" type="button" onclick="recenterMapPosition()" title="Current location" aria-label="Show current location">
             <svg class="ui-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"></circle><path d="M12 2v3M12 19v3M2 12h3M19 12h3"></path><circle cx="12" cy="12" r="7"></circle></svg>
         </button>
+        <div id="map-rail-legend-panel" class="rail-legend" role="group" aria-label="Rail line legend" hidden></div>
     </div>
     <aside id="inline-curator" hidden aria-label="Contribute walking path">
         <h2>Contribute walking path</h2>
@@ -2556,7 +2589,7 @@
         // already serves instead, then keep it out of the way during a journey.
         const homeRailLayer = L.layerGroup().addTo(map);
         const homeRailStationLayer = L.layerGroup().addTo(map);
-        const HOME_RAIL_CACHE_KEY = 'maribus-home-rail-lines-v3';
+        const HOME_RAIL_CACHE_KEY = 'maribus-home-rail-lines-v4';
         const HOME_RAIL_ROUTE_CODES = ['KJL', 'AGL', 'SPL', 'PYL', 'KGL', 'MRL', 'SAL', 'BRT'];
         // Rider-facing line colours follow the operator's published identity even
         // when the GTFS feed or a provider supplies a different value.
@@ -2607,6 +2640,7 @@
         const renderHomeRailLines = () => {
             homeRailLayer.clearLayers();
             renderHomeRailStations();
+            renderRailLegend();
             if (showGoogleHomeTransit() || !homeRailVisible()) return;
             homeRailLines.forEach(line => {
                 if (!Array.isArray(line.points) || line.points.length < 2) return;
@@ -2615,6 +2649,54 @@
                 L.polyline(line.points, { color, weight:2.25, opacity:.68 }).addTo(homeRailLayer);
             });
         };
+        // Rider-facing line labels mirror the native rail asset so both clients
+        // name the same line the same way.
+        const RAIL_LINE_LABELS = { KJL:'Kelana Jaya', AGL:'Ampang', SPL:'Sri Petaling', PYL:'Putrajaya', KGL:'Kajang', MRL:'Monorail', SAL:'Shah Alam', BRT:'BRT Sunway' };
+        const railLegendName = line => {
+            const supplied = String(line.name || '').trim().replace(/^(?:LRT|MRT|BRT|Monorail)\s+/i, '');
+            return supplied || RAIL_LINE_LABELS[String(line.code || '').toUpperCase()] || '';
+        };
+        const setRailLegendOpen = open => {
+            const button = document.getElementById('map-rail-legend');
+            const panel = document.getElementById('map-rail-legend-panel');
+            if (!button || !panel) return;
+            panel.hidden = !open;
+            button.setAttribute('aria-expanded', String(open));
+            button.classList.toggle('active', open);
+        };
+        function toggleRailLegend() {
+            setRailLegendOpen(document.getElementById('map-rail-legend-panel')?.hidden !== false);
+        }
+        document.addEventListener('keydown', event => {
+            if (event.key !== 'Escape') return;
+            if (document.getElementById('map-rail-legend-panel')?.hidden === false) setRailLegendOpen(false);
+        });
+        function renderRailLegend() {
+            const button = document.getElementById('map-rail-legend');
+            const panel = document.getElementById('map-rail-legend-panel');
+            if (!button || !panel) return;
+            const lines = [...new Map(homeRailLines
+                .filter(line => line?.code && Array.isArray(line.points) && line.points.length > 1)
+                .map(line => [String(line.code).toUpperCase(), line])).values()];
+            button.hidden = !lines.length || !homeRailVisible();
+            if (button.hidden) { setRailLegendOpen(false); return; }
+            panel.replaceChildren(...lines.map(line => {
+                const item = document.createElement('div');
+                item.className = 'rail-legend-item';
+                const swatch = document.createElement('span');
+                swatch.className = 'rail-legend-swatch';
+                swatch.style.background = safeRouteColor(line.color, 'rapid-rail-kl', line.code);
+                const code = document.createElement('strong');
+                code.className = 'rail-legend-code';
+                code.textContent = String(line.code).toUpperCase();
+                const name = document.createElement('span');
+                name.className = 'rail-legend-name';
+                name.textContent = railLegendName(line);
+                item.append(swatch, code);
+                if (name.textContent) item.append(name);
+                return item;
+            }));
+        }
         const restoreCachedHomeRailLines = () => {
             try {
                 const cached = JSON.parse(sessionStorage.getItem(HOME_RAIL_CACHE_KEY) || 'null');
@@ -2644,7 +2726,7 @@
                         const data = result.success ? result.data : null;
                         const points = (data?.shape?.length ? data.shape.map(point => [Number(point.lat), Number(point.lon)]) : data?.stops?.map(stop => [Number(stop.stop_lat), Number(stop.stop_lon)])) || [];
                         const stations = (data?.stops || []).filter(stop => /^(?:SP|AG|KJ|KG|PY|MR|SA)\d/i.test(stop.stop_id));
-                        return points.length > 1 ? { points, stations, color:data.route?.route_color || item.route_color || '', code:data.route?.route_short_name || item.route_short_name || '' } : null;
+                        return points.length > 1 ? { points, stations, color:data.route?.route_color || item.route_color || '', code:data.route?.route_short_name || item.route_short_name || '', name:data.route?.route_long_name || item.route_long_name || '' } : null;
                     }));
                     homeRailLines = fetched.filter(Boolean);
                     try { sessionStorage.setItem(HOME_RAIL_CACHE_KEY, JSON.stringify({ lines:homeRailLines })); } catch (_) {}

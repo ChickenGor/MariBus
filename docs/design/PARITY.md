@@ -32,7 +32,7 @@ the token file; not every legacy rule consumes them yet.
 
 | Area | Web | Native | Status |
 | --- | --- | --- | --- |
-| Home map | Leaflet + Google controls; rail overlay | Google Maps + bundled rail overlay | **Diverged** — legend is native only; station-dot and line treatment differ |
+| Home map | Leaflet + Google controls; rail overlay + legend | Google Maps + bundled rail overlay + legend | **Diverged** — station-dot and line treatment differ; both clients now carry a rail legend |
 | Home sheet | Sidebar/header search | frosted bottom sheet | **Diverged** — different composition |
 | Route cards | `.journey-card` compact list | card rows | **Aligned type**, **diverged layout** |
 | Details | panel + itinerary | tinted timeline card | **Diverged** — native uses route-coloured step rail |
@@ -64,10 +64,20 @@ the token file; not every legacy rule consumes them yet.
 Do not treat an HTML mockup or a fixture render as phone verification. Record the target
 next to every capture.
 
+The 320 px route list was re-read on 30 Dec 2026: the Fastest/Less walking/Fewer
+transfers tabs and the selected 22 min card fit on one line, so the suspected wrap
+defect was not real.
+
+The web rail legend was checked the same day by rendering the real `index.html` styles
+against sample lines at 390 and 1024 px in both themes. That covers the component only;
+the live-map path (agency switch, cache restore, empty state) stays unverified until the
+owner deploys.
+
 ## Next parity actions
 
 1. Review the repaired native fixture captures, then repeat the same states on a phone.
-2. Add the web rail legend so Home tells the same story on both clients.
+2. Check the new web rail legend on the deployed map: 390 and desktop, both themes,
+   with a slow network so it is seen before and after the rail lines load.
 3. Migrate route cards and details to the shared radius/space/type roles rather than
    one-off literals.
 4. Decide whether the web sidebar and native menu should share a component model or
