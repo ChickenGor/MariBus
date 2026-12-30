@@ -56,7 +56,7 @@ the token file; not every legacy rule consumes them yet.
 
 | Surface | State | Status |
 | --- | --- | --- |
-| Native layouts | home/routes/details/navigation at 320/390/430, light/dark | **Not captured at HEAD** — `mobile/scripts/preview-journeys.cjs` still needs a current-seed/stub repair |
+| Native layouts | home/routes/details/menu at 320/390/1024, light/dark | **Captured as a fixture** on 30 Dec 2026 (30 cases; `mobile/dist/journey-<screen>-<width>-<theme>.png`). JourneyCanvas, icons and glass are stubbed, so the home sheet/legend and menu icons are not trustworthy; this is not phone verification |
 | Web home and cards | light/dark, narrow/desktop | **Not captured** — requires local Maps configuration |
 | Phone / Android | installed APK | **Unknown** — no device capture in this checkout |
 | Web deployed | production | **Unknown** — owner deploys manually |
@@ -66,8 +66,7 @@ next to every capture.
 
 ## Next parity actions
 
-1. Repair the native preview harness, then capture the four core screens at all widths
-   and both themes.
+1. Review the repaired native fixture captures, then repeat the same states on a phone.
 2. Add the web rail legend so Home tells the same story on both clients.
 3. Migrate route cards and details to the shared radius/space/type roles rather than
    one-off literals.
