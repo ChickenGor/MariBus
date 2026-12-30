@@ -18,6 +18,7 @@ import { PlaceIcon, PlaceName, placeIcon } from '../components/PlaceRowContent';
 import { TransitStopSuggestions } from '../components/TransitStopSuggestions';
 import { InlineGooglePlaces } from '../components/InlineGooglePlaces';
 import appInfo from '../app.json';
+import { designTokens } from '../lib/design-tokens';
 const QUARTER = 15 * 60_000;
 const DAY = 24 * 60 * 60_000;
 const PLAN_MODES = [['now','Leave now'],['depart_at','Depart at'],['arrive_by','Arrive by']] as const;
@@ -49,9 +50,10 @@ const RECENT='maribus.native.recent.v1',SAVED='maribus.native.saved.v1',APPEARAN
 export default function JourneySearch(){
  const system=useColorScheme(),[appearance,setAppearance]=useState<'system'|'light'|'dark'>('system');
  const dark=appearance==='dark'||appearance==='system'&&system==='dark',[fonts]=useFonts({JetBrainsMono:require('../assets/JetBrainsMono.ttf'),Inter:require('../assets/Inter-Regular.ttf'),InterMedium:require('../assets/Inter-Medium.ttf'),InterSemiBold:require('../assets/Inter-SemiBold.ttf'),InterBold:require('../assets/Inter-Bold.ttf')}),{height}=useWindowDimensions(),insets=useSafeAreaInsets();
- const color={bg:dark?'#141814':'#F4F5F0',card:dark?'#202620':'#FFFFFF',ink:dark?'#F3F6ED':'#172018',muted:dark?'#AFBAAF':'#626C63',border:dark?'#3C473D':'#DCE1D8'};
- const text={fontFamily:fonts?'Inter':'sans-serif',color:color.ink},muted={...text,color:color.muted},data={fontFamily:fonts?'JetBrainsMono':'monospace',fontWeight:'400' as const};
- const ui={fontFamily:fonts?'Inter':'sans-serif',fontWeight:'400' as const},uiMedium={fontFamily:fonts?'InterMedium':'sans-serif',fontWeight:'400' as const},uiSemi={fontFamily:fonts?'InterSemiBold':'sans-serif',fontWeight:'400' as const},uiBold={fontFamily:fonts?'InterBold':'sans-serif',fontWeight:'400' as const};
+ const tone=dark?designTokens.color.dark:designTokens.color.light;
+ const color={bg:tone.canvas,card:tone.surface,ink:tone.ink,muted:tone.muted,border:tone.border};
+ const text={fontFamily:fonts?designTokens.type.native.ui:'sans-serif',color:color.ink},muted={...text,color:color.muted},data={fontFamily:fonts?designTokens.type.native.data:'monospace',fontWeight:'400' as const};
+ const ui={fontFamily:fonts?designTokens.type.native.ui:'sans-serif',fontWeight:'400' as const},uiMedium={fontFamily:fonts?designTokens.type.native.uiMedium:'sans-serif',fontWeight:'400' as const},uiSemi={fontFamily:fonts?designTokens.type.native.uiSemi:'sans-serif',fontWeight:'400' as const},uiBold={fontFamily:fonts?designTokens.type.native.uiBold:'sans-serif',fontWeight:'400' as const};
  const [screen,setScreen]=useState<FlowScreen>('home'),[from,setFrom]=useState<Place|null>(null),[to,setTo]=useState<Place|null>(null),[field,setField]=useState<'from'|'to'>('to');
  const [fromText,setFromText]=useState(''),[toText,setToText]=useState(''),[recent,setRecent]=useState<Place[]>([]),[saved,setSaved]=useState<Place[]>([]),[hydrated,setHydrated]=useState(false);
  const [busy,setBusy]=useState(false),[locating,setLocating]=useState(false),[message,setMessage]=useState(''),[results,setResults]=useState<Journey[]>([]),[selected,setSelected]=useState<Journey|null>(null),[mode,setMode]=useState<'fastest'|'walking'|'transfers'>('fastest'),[date,setDate]=useState(''),[timeMode,setTimeMode]=useState<'now'|'depart_at'|'arrive_by'>('now'),[plannedAt,setPlannedAt]=useState<Date|null>(null),[draftPlan,setDraftPlan]=useState<{mode:PlanMode;at:number}|null>(null);
@@ -273,9 +275,9 @@ export default function JourneySearch(){
   const walking=`total ${journey.walk_minutes} min walk · ${transfers}`;
   const warning=`Checked walk: ${checked?.minutes} min · ETA invalid`;
   const label=`Select ${legs.map(leg=>leg.route_short_name).join(', ')}, ${needsReview?`time needs review, ${warning}`:`about ${durationLabel}, arrive ${arrival}, ${parts.map(part=>part.label).join(', ')}, ${walking}`}, ${source}`;
-  const accent=dark?'#C8FF24':'#507218';
+  const accent=tone.accent;
   return <Pressable key={`${journeyKey(journey)}:${index}`} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{selected:isSelected}}
-   onPress={()=>selectRoute(journey)} style={[styles.resultRow,{borderColor:isSelected?(dark?'#6E8C2C':'#9DBD3F'):'transparent',backgroundColor:isSelected?(dark?'#1C2417':'#F3F7EA'):'transparent'}]}>
+   onPress={()=>selectRoute(journey)} style={[styles.resultRow,{borderColor:isSelected?tone.selectedBorder:'transparent',backgroundColor:isSelected?tone.selected:'transparent'}]}>
    <View style={styles.resultHead}>
     <View style={styles.resultHeadMain}>
      {needsReview?<Text style={[text,styles.resultWarning,uiMedium]}>Time needs review</Text>:<>
@@ -494,7 +496,7 @@ export default function JourneySearch(){
      <View style={[styles.detailsSummary,{backgroundColor:dark?'#FFFFFF08':'#F6F8F1'}]}>
       <View style={[styles.row,{justifyContent:'space-between'}]}><Text style={[text,styles.duration]}>{conflict?'Time needs review':<>≈ <Text style={data}>{selected.total_minutes}</Text> min</>}</Text>{!conflict&&<Text style={[muted,styles.small,ui]}>Arrive <Text style={data}>{displayTime(selected.destinationTime)}</Text></Text>}</View>
       {badge(selected)}
-      <Text style={[conflict?text:muted,styles.small,conflict&&{color:dark?'#FFC27A':'#8A4A12'}]}>{conflict?`Checked walking: ${walkingTiming(selected,currentPreview?.data||null).minutes} min — timetable ETA is not valid`:`${selected.walk_minutes} min ${selected.provider==='google'?'':'approximate '}walking · ${selected.transfers} transfers · estimates, not live arrivals`}</Text>
+      <Text style={[conflict?text:muted,styles.small,conflict&&{color:tone.warning}]}>{conflict?`Checked walking: ${walkingTiming(selected,currentPreview?.data||null).minutes} min — timetable ETA is not valid`:`${selected.walk_minutes} min ${selected.provider==='google'?'':'approximate '}walking · ${selected.transfers} transfers · estimates, not live arrivals`}</Text>
      </View>
      {currentPreview?.loading&&<View style={styles.row}><ActivityIndicator color={color.ink}/><Text style={[muted,styles.small]}>Checking walking paths…</Text></View>}
      <View style={[styles.timelineCard,{backgroundColor:dark?'#FFFFFF08':'#00000005'}]}>

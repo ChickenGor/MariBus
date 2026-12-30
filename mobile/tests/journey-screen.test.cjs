@@ -23,6 +23,7 @@ const ctx={exports:{},process:{env:{}},AbortController,setTimeout,clearTimeout,s
  if(n==='../components/TransitStopSuggestions')return{TransitStopSuggestions:'TransitStopSuggestions'};
  if(n==='../components/PlaceRowContent')return{PlaceIcon:'PlaceIcon',PlaceName:'PlaceName',placeIcon:()=> 'pin'};
  if(n==='../app.json')return{__esModule:true,default:{expo:{version:'0.1.11',android:{versionCode:12}}}};
+ if(n==='../lib/design-tokens')return{designTokens:{color:{light:{canvas:'#F4F5F0',surface:'#FFFFFF',ink:'#172018',muted:'#626C63',border:'#DCE1D8',accent:'#507218',accentInk:'#FFFFFF',selected:'#F3F7EA',selectedBorder:'#9DBD3F',warning:'#8A4A12',live:'#D81B76'},dark:{canvas:'#141814',surface:'#202620',ink:'#F3F6ED',muted:'#AFBAAF',border:'#3C473D',accent:'#C8FF24',accentInk:'#142000',selected:'#1C2417',selectedBorder:'#6E8C2C',warning:'#FFC27A',live:'#D81B76'}},type:{ui:'Inter',uiMedium:'InterMedium',uiSemi:'InterSemiBold',uiBold:'InterBold',data:'JetBrains Mono',native:{ui:'Inter',uiMedium:'InterMedium',uiSemi:'InterSemiBold',uiBold:'InterBold',data:'JetBrainsMono'},size:{caption:11,label:12,body:14,title:20,metric:26},line:{caption:15,label:16,body:21,title:26}}}};
  if(n==='../lib/map-trial')return mapTrial.exports;if(n==='../components/JourneyCanvas')return{JourneyCanvas:'JourneyCanvas'};if(n==='../components/InlineGooglePlaces')return{InlineGooglePlaces:'InlineGooglePlaces'};if(n.endsWith('.ttf'))return 1;throw Error(n);
 }};
 vm.runInNewContext(compile('app/index.tsx'),ctx);

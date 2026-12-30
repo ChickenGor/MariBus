@@ -1,0 +1,46 @@
+/* Generated from design/tokens.json by npm run design:tokens. */
+:root {
+  --ds-canvas: #F4F5F0;
+  --ds-surface: #FFFFFF;
+  --ds-ink: #172018;
+  --ds-muted: #626C63;
+  --ds-border: #DCE1D8;
+  --ds-input: #F0F2EF;
+  --ds-accent: #507218;
+  --ds-accentInk: #FFFFFF;
+  --ds-selected: #F3F7EA;
+  --ds-selectedBorder: #9DBD3F;
+  --ds-warning: #8A4A12;
+  --ds-live: #D81B76;
+  --ds-radius-sm: 10px;
+  --ds-radius-md: 14px;
+  --ds-radius-lg: 18px;
+  --ds-radius-xl: 22px;
+  --ds-radius-pill: 999px;
+  --ds-space-xs: 4px;
+  --ds-space-sm: 8px;
+  --ds-space-md: 12px;
+  --ds-space-lg: 16px;
+  --ds-space-xl: 24px;
+  --ds-font-ui: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --ds-font-data: "JetBrains Mono", ui-monospace, Consolas, monospace;
+  --ds-size-caption: 11px;
+  --ds-size-label: 12px;
+  --ds-size-body: 14px;
+  --ds-size-title: 20px;
+  --ds-size-metric: 26px;
+}
+body.dark-mode {
+  --ds-canvas: #141814;
+  --ds-surface: #202620;
+  --ds-ink: #F3F6ED;
+  --ds-muted: #AFBAAF;
+  --ds-border: #3C473D;
+  --ds-input: #303930;
+  --ds-accent: #C8FF24;
+  --ds-accentInk: #142000;
+  --ds-selected: #1C2417;
+  --ds-selectedBorder: #6E8C2C;
+  --ds-warning: #FFC27A;
+  --ds-live: #D81B76;
+}

@@ -8,6 +8,7 @@
     "android:open": "cap open android",
     "test:transit": "node tests/transit-services.test.js",
     "test:journey-regression": "node tests/journey-regression.test.js",
+    "design:tokens": "node scripts/sync-design-tokens.cjs",
     "test:smoke": "playwright test"
   },
   "dependencies": {
