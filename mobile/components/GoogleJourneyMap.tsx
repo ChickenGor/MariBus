@@ -6,7 +6,7 @@ import { googleMapStyle } from '../lib/google-map-style';
 import { GoogleTimetableMap } from './GoogleTimetableMap';
 import type { JourneyMapProps } from '../lib/selected-map';
 import { displayTime, googleRouteParts } from '../lib/journeys';
-function Text(props:React.ComponentProps<typeof NativeText>){const dark=useColorScheme()==='dark';return <NativeText {...props} style={[{fontFamily:'JetBrainsMono',color:dark?'#F4F7F1':'#182018'},props.style]}/>;}
+function Text(props:React.ComponentProps<typeof NativeText>){const dark=useColorScheme()==='dark';return <NativeText {...props} style={[{fontFamily:'Inter',color:dark?'#F4F7F1':'#182018'},props.style]}/>;}
 export function GoogleJourneyMap(props:JourneyMapProps){return props.journey.provider==='google'?<GoogleRouteMap {...props}/>:<GoogleTimetableMap {...props}/>;}
 export function GoogleRouteMap({journey,onClose}:JourneyMapProps){
  const dark=useColorScheme()==='dark';

@@ -1,4 +1,32 @@
-/* JetBrains Mono, bundled under the SIL Open Font License in fonts/. */
+/* Inter for interface text; JetBrains Mono for data (times, codes). */
+@font-face {
+    font-family: "Inter";
+    src: url("fonts/Inter-Regular.ttf") format("truetype");
+    font-style: normal;
+    font-weight: 400;
+    font-display: swap;
+}
+@font-face {
+    font-family: "Inter";
+    src: url("fonts/Inter-Medium.ttf") format("truetype");
+    font-style: normal;
+    font-weight: 500;
+    font-display: swap;
+}
+@font-face {
+    font-family: "Inter";
+    src: url("fonts/Inter-SemiBold.ttf") format("truetype");
+    font-style: normal;
+    font-weight: 600;
+    font-display: swap;
+}
+@font-face {
+    font-family: "Inter";
+    src: url("fonts/Inter-Bold.ttf") format("truetype");
+    font-style: normal;
+    font-weight: 700;
+    font-display: swap;
+}
 @font-face {
     font-family: "JetBrains Mono";
     src: url("fonts/JetBrainsMono-Variable.ttf") format("truetype");
@@ -6,7 +34,10 @@
     font-weight: 100 800;
     font-display: swap;
 }
-:root { --app-font: "JetBrains Mono", ui-monospace, Consolas, monospace; }
+:root {
+    --app-font: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --data-font: "JetBrains Mono", ui-monospace, Consolas, monospace;
+}
 body, button, input, select, textarea {
     font-family: var(--app-font);
     font-variant-ligatures: none;

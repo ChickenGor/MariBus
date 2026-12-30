@@ -48,9 +48,9 @@ export function TransitStopSuggestions({query,dark,onSelect}:{query:string;dark:
 }
 
 const styles=StyleSheet.create({
- heading:{fontFamily:'JetBrainsMono',fontSize:11,fontWeight:'700',paddingVertical:4},
+ heading:{fontFamily:'InterSemiBold',fontSize:11,paddingVertical:4},
  row:{minHeight:52,paddingVertical:6,paddingHorizontal:8,borderBottomWidth:1,flexDirection:'row',gap:10,alignItems:'center'},
  icon:{width:32,height:32,borderRadius:9,alignItems:'center',justifyContent:'center'},
- title:{fontFamily:'JetBrainsMono',fontSize:14,fontWeight:'600'},
- detail:{fontFamily:'JetBrainsMono',fontSize:12},
+ title:{fontFamily:'InterMedium',fontSize:14},
+ detail:{fontFamily:'Inter',fontSize:12},
 });

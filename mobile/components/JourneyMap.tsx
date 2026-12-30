@@ -10,9 +10,9 @@ import { walkingTiming, loadSelectedMap, type JourneyMapProps, type SelectedMap 
 
 export function JourneyMap({ journey, from, to, onClose }: JourneyMapProps) {
   const dark=useColorScheme()==='dark';
-  const [fonts]=useFonts({JetBrainsMono:require('../assets/JetBrainsMono.ttf')});
+  const [fonts]=useFonts({JetBrainsMono:require('../assets/JetBrainsMono.ttf'),Inter:require('../assets/Inter-Regular.ttf'),InterMedium:require('../assets/Inter-Medium.ttf'),InterSemiBold:require('../assets/Inter-SemiBold.ttf')});
   const surface={backgroundColor:dark?'#171D17':'#FFFFFF'};
-  const text={color:dark?'#F4F7F1':'#172017',fontFamily:fonts?'JetBrainsMono':undefined};
+  const text={color:dark?'#F4F7F1':'#172017',fontFamily:fonts?'Inter':undefined};
   const [data,setData]=useState<SelectedMap|null>(null),[loading,setLoading]=useState(true),[error,setError]=useState('');
   const [attempt,setAttempt]=useState(0),[mapKey,setMapKey]=useState(0),[ready,setReady]=useState(false),[mapError,setMapError]=useState(false);
   const camera=useRef<CameraRef>(null);

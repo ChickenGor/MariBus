@@ -50,7 +50,7 @@ export default function JourneySearch(){
  const system=useColorScheme(),[appearance,setAppearance]=useState<'system'|'light'|'dark'>('system');
  const dark=appearance==='dark'||appearance==='system'&&system==='dark',[fonts]=useFonts({JetBrainsMono:require('../assets/JetBrainsMono.ttf'),Inter:require('../assets/Inter-Regular.ttf'),InterMedium:require('../assets/Inter-Medium.ttf'),InterSemiBold:require('../assets/Inter-SemiBold.ttf'),InterBold:require('../assets/Inter-Bold.ttf')}),{height}=useWindowDimensions(),insets=useSafeAreaInsets();
  const color={bg:dark?'#141814':'#F4F5F0',card:dark?'#202620':'#FFFFFF',ink:dark?'#F3F6ED':'#172018',muted:dark?'#AFBAAF':'#626C63',border:dark?'#3C473D':'#DCE1D8'};
- const text={fontFamily:fonts?'JetBrainsMono':undefined,color:color.ink},muted={...text,color:color.muted};
+ const text={fontFamily:fonts?'Inter':'sans-serif',color:color.ink},muted={...text,color:color.muted},data={fontFamily:fonts?'JetBrainsMono':'monospace',fontWeight:'400' as const};
  const ui={fontFamily:fonts?'Inter':'sans-serif',fontWeight:'400' as const},uiMedium={fontFamily:fonts?'InterMedium':'sans-serif',fontWeight:'400' as const},uiSemi={fontFamily:fonts?'InterSemiBold':'sans-serif',fontWeight:'400' as const},uiBold={fontFamily:fonts?'InterBold':'sans-serif',fontWeight:'400' as const};
  const [screen,setScreen]=useState<FlowScreen>('home'),[from,setFrom]=useState<Place|null>(null),[to,setTo]=useState<Place|null>(null),[field,setField]=useState<'from'|'to'>('to');
  const [fromText,setFromText]=useState(''),[toText,setToText]=useState(''),[recent,setRecent]=useState<Place[]>([]),[saved,setSaved]=useState<Place[]>([]),[hydrated,setHydrated]=useState(false);
@@ -280,10 +280,10 @@ export default function JourneySearch(){
     <View style={styles.resultHeadMain}>
      {needsReview?<Text style={[text,styles.resultWarning,uiMedium]}>Time needs review</Text>:<>
       <View style={styles.resultDurationValue}>
-       <Text style={[text,styles.resultMinutes]}>{hours?`${hours} hr`:minutes}</Text>
+       <Text style={[text,styles.resultMinutes,data]}>{hours?`${hours} hr`:minutes}</Text>
        {(!hours||minutes>0)&&<Text style={[muted,styles.resultUnit,ui]}>{hours?`${minutes} min`:'min'}</Text>}
       </View>
-      <Text style={[text,styles.resultArrival,uiSemi]}>Arrive {arrival}</Text>
+      <Text style={[text,styles.resultArrival,uiSemi]}>Arrive <Text style={data}>{arrival}</Text></Text>
      </>}
      <Text style={[muted,styles.resultMeta,ui]}>{source}</Text>
     </View>
@@ -292,17 +292,17 @@ export default function JourneySearch(){
    <View style={styles.resultBadges}>
     {parts.map((part,i)=><View key={i} style={styles.resultLeg}>
      {i>0&&<Text style={[muted,styles.resultMeta]}>→</Text>}
-     {part.walk?<View style={styles.walkMeta}><PlaceIcon icon="walk" color={color.muted} size={13}/><Text style={[muted,styles.resultMeta]}>{part.walk.minutes}</Text></View>
+     {part.walk?<View style={styles.walkMeta}><PlaceIcon icon="walk" color={color.muted} size={13}/><Text style={[muted,styles.resultMeta,data]}>{part.walk.minutes}</Text></View>
       :part.color?<View style={[styles.resultBadge,{backgroundColor:routeColor(part.color)}]}>
       {part.mode&&<PlaceIcon icon={part.mode} color={routeInk(part.color)} size={12}/>}
-      <Text style={[text,styles.resultMeta,{color:routeInk(part.color)}]}>{part.label}</Text>
+      <Text style={[text,styles.resultMeta,{color:routeInk(part.color)},data]}>{part.label}</Text>
      </View>:<Text style={[muted,styles.resultMeta]}>{part.label}</Text>}
     </View>)}
    </View>
    {needsReview?<Text style={[text,styles.resultMeta,uiMedium]}>{warning}</Text>:<Text style={[muted,styles.resultMeta,ui]}>Total: {journey.walk_minutes} min walk · {transfers}</Text>}
   </Pressable>;
  }
- function badge(journey:Journey){return <View style={styles.row}>{(journey.legs?.length?journey.legs:[journey]).map((leg,i)=><View key={i} style={[styles.badge,{backgroundColor:routeColor(leg.route_color)}]}><PlaceIcon icon={vehicleMode(leg.route_short_name||leg.route_id,journey.agency)} color={routeInk(leg.route_color)} size={13}/><Text style={[text,styles.small,{color:routeInk(leg.route_color)}]}>{leg.route_short_name}</Text></View>)}</View>;}
+ function badge(journey:Journey){return <View style={styles.row}>{(journey.legs?.length?journey.legs:[journey]).map((leg,i)=><View key={i} style={[styles.badge,{backgroundColor:routeColor(leg.route_color)}]}><PlaceIcon icon={vehicleMode(leg.route_short_name||leg.route_id,journey.agency)} color={routeInk(leg.route_color)} size={13}/><Text style={[text,styles.small,{color:routeInk(leg.route_color)},data]}>{leg.route_short_name}</Text></View>)}</View>;}
  function placeRow(place:Place,which:'from'|'to'=field){
   const isSaved=saved.some(item=>item.id===place.id);
   return <View key={place.id} style={[styles.place,{borderColor:color.border}]}>
@@ -447,7 +447,7 @@ export default function JourneySearch(){
        {button('Pick date',()=>setNativePicker('date'))}
       </View>
       <View style={[styles.row,{justifyContent:'space-between'}]}>
-       <Text style={[muted,styles.small]}>{malaysiaClock(draftPlan.at).date} · Malaysia time</Text>
+       <Text style={[muted,styles.small,ui]}><Text style={[data]}>{malaysiaClock(draftPlan.at).date}</Text> · Malaysia time</Text>
        <Pressable accessibilityRole="button" accessibilityLabel="Enter exact time" onPress={()=>setNativePicker('time')} hitSlop={6}><Text style={[muted,styles.small]}>Exact time</Text></Pressable>
       </View>
       <View style={[styles.wheelCard,{backgroundColor:dark?'#FFFFFF0D':'#FFFFFF66'}]}>
@@ -493,7 +493,7 @@ export default function JourneySearch(){
     </>}
     {screen==='details'&&selected&&<>
      <View style={[styles.detailsSummary,{backgroundColor:dark?'#FFFFFF08':'#F6F8F1'}]}>
-      <View style={[styles.row,{justifyContent:'space-between'}]}><Text style={[text,styles.duration]}>{conflict?'Time needs review':`≈ ${selected.total_minutes} min`}</Text>{!conflict&&<Text style={[muted,styles.small]}>Arrive {displayTime(selected.destinationTime)}</Text>}</View>
+      <View style={[styles.row,{justifyContent:'space-between'}]}><Text style={[text,styles.duration]}>{conflict?'Time needs review':<>≈ <Text style={data}>{selected.total_minutes}</Text> min</>}</Text>{!conflict&&<Text style={[muted,styles.small,ui]}>Arrive <Text style={data}>{displayTime(selected.destinationTime)}</Text></Text>}</View>
       {badge(selected)}
       <Text style={[conflict?text:muted,styles.small,conflict&&{color:dark?'#FFC27A':'#8A4A12'}]}>{conflict?`Checked walking: ${walkingTiming(selected,currentPreview?.data||null).minutes} min — timetable ETA is not valid`:`${selected.walk_minutes} min ${selected.provider==='google'?'':'approximate '}walking · ${selected.transfers} transfers · estimates, not live arrivals`}</Text>
      </View>
@@ -503,11 +503,11 @@ export default function JourneySearch(){
       <View style={styles.timeline}>
        {legs.map((leg,i)=>{const last=i===legs.length-1,filled=leg.kind!=='walk',tint=timelineColor(leg.color),ink=filled?routeInk(tint):tint;return <View key={i} style={styles.timelineRow}>
         <View style={styles.timelineRail}>
-         <View style={[styles.timelineDot,{backgroundColor:filled?tint:color.card,borderColor:tint}]}><Text style={{fontSize:9,fontWeight:'700',color:filled?ink:tint}}>{i+1}</Text></View>
+         <View style={[styles.timelineDot,{backgroundColor:filled?tint:color.card,borderColor:tint}]}><Text style={{...data,fontSize:9,fontWeight:'700',color:filled?ink:tint}}>{i+1}</Text></View>
          {!last&&<View style={[styles.timelineLine,{backgroundColor:tint}]}/>}
         </View>
         <View style={styles.timelineBody}>
-         {leg.kind==='wait'&&leg.route?<View style={[styles.row,{gap:6}]}><Text style={[text,styles.name]}>Board</Text><View style={[styles.badge,{backgroundColor:tint}]}><PlaceIcon icon={leg.mode||'rail'} color={ink} size={12}/><Text style={[text,styles.small,{color:ink}]}>{leg.route}</Text></View></View>:<Text style={[text,styles.name]}>{leg.kind==='walk'&&leg.targetName?<>Walk to <Text style={{color:tint}}>{leg.targetName}</Text></>:leg.kind==='ride'&&leg.targetName?<>Get off at <Text style={{color:tint}}>{leg.targetName}</Text></>:leg.title}</Text>}
+         {leg.kind==='wait'&&leg.route?<View style={[styles.row,{gap:6}]}><Text style={[text,styles.name]}>Board</Text><View style={[styles.badge,{backgroundColor:tint}]}><PlaceIcon icon={leg.mode||'rail'} color={ink} size={12}/><Text style={[text,styles.small,{color:ink},data]}>{leg.route}</Text></View></View>:<Text style={[text,styles.name]}>{leg.kind==='walk'&&leg.targetName?<>Walk to <Text style={{color:tint}}>{leg.targetName}</Text></>:leg.kind==='ride'&&leg.targetName?<>Get off at <Text style={{color:tint}}>{leg.targetName}</Text></>:leg.title}</Text>}
          <Text style={[muted,styles.small]}>{leg.detail}</Text>
         </View>
        </View>;})}

@@ -48,7 +48,7 @@
         html {
             margin: 0;
             padding: 0;
-            font-family: "JetBrains Mono", monospace;
+            font-family: var(--app-font);
             height: 100%;
             overflow: hidden;
             background-color: var(--bg-color);
@@ -73,7 +73,7 @@
 
         /* --- MAP APPEARANCE --- */
         body.dark-mode #map {
-            background-color: #000000; 
+            background-color: #000000;
         }
 
         /* Never darken Google Maps with a CSS filter. Google draws map tiles,
@@ -98,20 +98,20 @@
         #journey-menu-button:hover { background:var(--input-bg); }
 
         .logo-icon { font-size: 24px; }
-        .logo-text { 
-            font-size: 20px; 
-            font-weight: 800; 
-            color: #000000; 
-            letter-spacing: -0.5px; 
-            transition: color 0.3s; 
+        .logo-text {
+            font-size: 20px;
+            font-weight: 800;
+            color: #000000;
+            letter-spacing: -0.5px;
+            transition: color 0.3s;
         }
         body.dark-mode .logo-text { color: #ffffff; }
         .desktop-brand { display:none; color:var(--text-main); }
-        
+
         /* 2. Pushes the theme toggle to the far right since the bar no longer uses space-between */
         #theme-toggle-header {
             background: none; border: none; font-size: 20px; cursor: pointer; padding: 5px;
-            margin-left: auto; 
+            margin-left: auto;
         }
         body.dark-mode #theme-toggle-header { color:#ffffff; }
         .ui-icon { width:20px; height:20px; display:block; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
@@ -176,7 +176,7 @@
         #header-journey-search.expanded #journey-swap-button { display:block; }
         .journey-search-submit { display:none; width:100%; min-height:42px; margin:7px 0 4px; border:0; border-radius:12px; background:#16181b; color:#fff; font:inherit; font-size:14px; font-weight:850; cursor:pointer; }
         .journey-planner-header { display:none; align-items:center; justify-content:space-between; gap:10px; }
-        .journey-timing-mode { min-height:34px; max-width:144px; border:1px solid var(--border-color); border-radius:999px; padding:0 30px 0 12px; background:var(--input-bg); color:var(--text-main); font:800 11px "JetBrains Mono",monospace; cursor:pointer; }
+        .journey-timing-mode { min-height:34px; max-width:144px; border:1px solid var(--border-color); border-radius:999px; padding:0 30px 0 12px; background:var(--input-bg); color:var(--text-main); font:800 11px var(--app-font); cursor:pointer; }
         .journey-time-controls { display:none; width:100%; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px; padding:8px 0 1px; }
         #header-journey-search.expanded .journey-time-controls { display:grid; }
         .journey-time-controls select,.journey-time-controls input { min-width:0; width:100%; height:38px; box-sizing:border-box; border:1px solid var(--border-color); border-radius:10px; padding:0 9px; background:var(--input-bg); color:var(--text-main); font:inherit; font-size:13px; font-weight:700; line-height:38px; }
@@ -379,7 +379,7 @@
             border-radius:12px;
             color:var(--muted-color);
             background:transparent;
-            font:800 12px/1 "JetBrains Mono", monospace;
+            font:800 12px/1 var(--app-font);
             cursor:pointer;
         }
         .map-view-button .ui-icon { width:19px; height:19px; }
@@ -391,7 +391,7 @@
         .user-location-pin { position:relative; width:38px; height:38px; display:grid; place-items:center; }
         .user-location-pulse { position:absolute; inset:3px; border-radius:50%; background:rgba(37,99,235,.20); box-shadow:0 0 0 7px rgba(37,99,235,.10); animation:user-location-pulse 2.4s ease-out infinite; }
         .user-location-dot { position:relative; width:15px; height:15px; border:3px solid #fff; border-radius:50%; background:#2563eb; box-shadow:0 0 0 4px rgba(37,99,235,.18),0 3px 10px rgba(0,0,0,.25); }
-        .user-location-label { position:absolute; top:50%; left:42px; transform:translateY(-50%); width:max-content; max-width:150px; padding:7px 10px; border:1px solid rgba(255,255,255,.1); border-radius:9px; background:rgba(19,20,43,.96); box-shadow:0 6px 18px rgba(0,0,0,.3); color:#fff; font:800 13px/1 "JetBrains Mono",monospace; letter-spacing:.01em; white-space:nowrap; }
+        .user-location-label { position:absolute; top:50%; left:42px; transform:translateY(-50%); width:max-content; max-width:150px; padding:7px 10px; border:1px solid rgba(255,255,255,.1); border-radius:9px; background:rgba(19,20,43,.96); box-shadow:0 6px 18px rgba(0,0,0,.3); color:#fff; font:800 13px/1 var(--app-font); letter-spacing:.01em; white-space:nowrap; }
         .user-location-label::before { content:""; position:absolute; top:50%; right:100%; width:8px; height:8px; background:rgba(19,20,43,.96); transform:translate(4px,-50%) rotate(45deg); }
         @keyframes user-location-pulse { 0% { transform:scale(.58); opacity:.95; } 72%,100% { transform:scale(1.35); opacity:0; } }
         .map-tool-button {
@@ -425,7 +425,7 @@
         .inline-curator-attributes { display:flex; flex-wrap:wrap; gap:8px; margin:6px 0; }
         #inline-curator.drawing :is(.inline-curator-kind,.inline-curator-details) { display:none; }
         .inline-curator-actions { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
-        .inline-curator-actions button { min-height:38px; border:0; border-radius:10px; padding:8px; font:700 13px/1 "JetBrains Mono",monospace; cursor:pointer; }
+        .inline-curator-actions button { min-height:38px; border:0; border-radius:10px; padding:8px; font:700 13px/1 var(--app-font); cursor:pointer; }
         #inline-curator-draw { color:var(--maribus-teal-deep); background:var(--maribus-teal-soft); }
         #inline-curator-save,#inline-curator-publish { color:#fff; background:var(--maribus-teal); }
         #inline-curator-delete { color:#fff; background:#b91c1c; }
@@ -454,7 +454,7 @@
         .map-view-button.active { color:#2563eb; background:#dbeafe; }
         body.dark-mode .map-view-button.active { color:#fff; background:#2563eb; }
 
-        
+
 
         /* Positioned right above the GPS button */
 
@@ -524,7 +524,7 @@
             border-radius: 12px;
             transition: background-color 0.3s;
         }
-        
+
         .status-text {
             font-size: 12px;
             font-weight: 600;
@@ -553,7 +553,7 @@
             70% { box-shadow: 0 0 0 6px rgba(16, 185, 129, 0); }
             100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
         }
-        
+
         @keyframes pulse-amber {
             0% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.7); }
             70% { box-shadow: 0 0 0 6px rgba(245, 158, 11, 0); }
@@ -681,7 +681,7 @@
 
             #map-view-toggle { right:390px; bottom:80px; }
 
-        
+
 
             #top-search-container {
                 left: 20px;
@@ -800,7 +800,7 @@
         /* --- CUSTOM MAP CLUSTERS --- */
         .custom-cluster {
             /* Using the premium Indigo accent color */
-            background-color: #6366f1; 
+            background-color: #6366f1;
             color: white;
             font-weight: 700;
             font-size: 14px;
@@ -809,7 +809,7 @@
             align-items: center;
             justify-content: center;
             /* The border uses our CSS variable so it switches between white and dark slate! */
-            border: 3px solid var(--sheet-bg); 
+            border: 3px solid var(--sheet-bg);
             box-shadow: 0 4px 15px var(--shadow-color);
             transition: transform 0.2s;
         }
@@ -819,31 +819,31 @@
         }
         /* --- CUSTOM PREMIUM DROPDOWN --- */
         .custom-select { position: relative; width: 100%; user-select: none; }
-        
-        .select-trigger { 
-            display: flex; justify-content: space-between; align-items: center; 
-            padding: 14px 16px; background: var(--input-bg); 
-            border: 1px solid var(--border-color); border-radius: 12px; 
-            cursor: pointer; transition: border-color 0.3s, box-shadow 0.3s; 
+
+        .select-trigger {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 14px 16px; background: var(--input-bg);
+            border: 1px solid var(--border-color); border-radius: 12px;
+            cursor: pointer; transition: border-color 0.3s, box-shadow 0.3s;
         }
         .select-trigger:hover { border-color: #6366f1; }
         .select-value { display: flex; align-items: center; gap: 12px; font-weight: 600; font-size: 15px; color: var(--text-main); }
-        
+
         .chevron { width: 20px; height: 20px; fill: var(--text-muted); transition: transform 0.3s; }
         .custom-select.open .chevron { transform: rotate(180deg); }
         .custom-select.open .select-trigger { border-color: #6366f1; box-shadow: 0 0 0 3px rgba(99,102,241,0.2); }
 
-        .select-dropdown { 
-            position: absolute; bottom: calc(100% + 10px); left: 0; width: 100%; 
-            background: var(--sheet-bg); border: 1px solid var(--border-color); 
-            border-radius: 12px; box-shadow: 0 -10px 25px var(--shadow-color); 
+        .select-dropdown {
+            position: absolute; bottom: calc(100% + 10px); left: 0; width: 100%;
+            background: var(--sheet-bg); border: 1px solid var(--border-color);
+            border-radius: 12px; box-shadow: 0 -10px 25px var(--shadow-color);
             max-height: min(310px, calc(100vh - 150px)); overflow-y: auto; display: none;
             grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px;
             padding: 8px; z-index: 2000; box-sizing: border-box;
         }
         .custom-select.open .select-dropdown { display: grid; }
 
-        .select-option { 
+        .select-option {
             min-width:0; min-height:58px; display:flex; flex-direction:column;
             align-items:center; justify-content:center; gap:6px; padding:8px 5px;
             border-radius:10px; cursor:pointer; font-size:12px; line-height:1.15;
@@ -854,7 +854,7 @@
         .select-option:hover { background: var(--bg-color); }
         .select-option:active { transform:scale(.97); }
         .select-option.active { background: rgba(99,102,241,0.1); color: #6366f1; font-weight: 700; }
-        
+
         /* Compact service flags matching each network's map colour. */
         .agency-dot {
             --flag-color:#64748b;
@@ -873,7 +873,7 @@
         .dot-rapid { --flag-color:var(--rapid-color); }
         .dot-mybas { --flag-color:var(--mybas-color); }
         .dot-ktmb { --flag-color:#0205a2; }
-        
+
         /* Custom sleek scrollbar for the menu */
         .select-dropdown::-webkit-scrollbar { width: 6px; }
         .select-dropdown::-webkit-scrollbar-track { background: transparent; }
@@ -894,9 +894,9 @@
             padding: 4px 10px;
             pointer-events: none; /* Prevents blocking any clicks */
         }
-        
+
         .footer-text {
-            font-family: "JetBrains Mono", monospace;
+            font-family: var(--app-font);
             font-size: 11px;
             font-weight: 600;
             color: var(--text-muted);
@@ -943,7 +943,7 @@
         .smart-stop-time strong { font-size:13px; }
         .smart-stop-time small { margin-top:2px; color:#16803c; font-size:8px; font-weight:900; letter-spacing:.35px; }
         .smart-stop-actions { display:grid; grid-template-columns:repeat(3,1fr); gap:7px; margin-top:12px; }
-        .smart-stop-actions button { min-height:44px; border:0; border-radius:10px; background:var(--input-bg); color:var(--text-main); font:800 10px "JetBrains Mono",monospace; cursor:pointer; }
+        .smart-stop-actions button { min-height:44px; border:0; border-radius:10px; background:var(--input-bg); color:var(--text-main); font:800 10px var(--app-font); cursor:pointer; }
         .smart-stop-actions button:last-child { background:#2563eb; color:#fff; }
         .smart-stop-note { margin:8px 0 0; color:var(--text-muted); font-size:9px; line-height:1.4; }
         .transit-service-alert { margin:0 0 9px; padding:10px 11px; border-left:4px solid #f59e0b; border-radius:9px; background:#fffbeb; color:#78350f; }
@@ -984,12 +984,12 @@
         .tracking-bus-copy small { margin-top:2px; color:var(--text-muted); font-size:10px; }
         #tracked-bus-progress { grid-column:1 / -1; display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:5px 8px; border-radius:8px; background:color-mix(in srgb,var(--input-bg) 82%,transparent); color:var(--text-muted); font-size:10px; font-weight:700; }
         .tracking-bus-actions { grid-column:1 / -1; display:grid; grid-template-columns:1fr 1fr auto; gap:6px; }
-        .tracking-bus-actions button { min-height:29px; border:0; border-radius:8px; padding:0 9px; font:800 10px/1 "JetBrains Mono",monospace; cursor:pointer; }
+        .tracking-bus-actions button { min-height:29px; border:0; border-radius:8px; padding:0 9px; font:800 10px/1 var(--app-font); cursor:pointer; }
         #tracking-board-bus { background:#f93999; color:#fff; }
         #bus-tracking-banner.onboard #tracking-board-bus { background:#16a34a; }
         #bus-tracking-banner.onboard #tracked-bus-progress { background:color-mix(in srgb,#16a34a 12%,var(--input-bg)); color:#166534; }
         #tracking-get-off { background:var(--input-bg); color:var(--text-main); }
-        #stop-bus-tracking { border:0; border-radius:8px; padding:0 9px; background:var(--input-bg); color:var(--text-main); font:800 10px/1 "JetBrains Mono",monospace; cursor:pointer; }
+        #stop-bus-tracking { border:0; border-radius:8px; padding:0 9px; background:var(--input-bg); color:var(--text-main); font:800 10px/1 var(--app-font); cursor:pointer; }
         #bus-ride-sheet { position:absolute; z-index:2100; right:12px; bottom:max(14px,env(safe-area-inset-bottom)); left:12px; display:none; padding:14px; border:1px solid rgba(255,255,255,.14); border-radius:22px; background:rgba(18,18,20,.96); color:#fff; box-shadow:0 14px 36px rgba(0,0,0,.3); backdrop-filter:blur(18px); }
         body.bus-ride-mode #bus-ride-sheet { display:block; }
         body.bus-ride-mode #bus-tracking-banner { display:none !important; }
@@ -1012,7 +1012,7 @@
         .bus-ride-labels { display:flex; justify-content:space-between; gap:12px; color:#aeb5bf; font-size:10px; font-weight:750; }
         .bus-ride-labels span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }.bus-ride-labels span:last-child { text-align:right; }
         .bus-ride-actions { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:15px; }
-        .bus-ride-actions button { min-height:42px; border:0; border-radius:12px; font:850 12px/1 "JetBrains Mono",monospace; cursor:pointer; }
+        .bus-ride-actions button { min-height:42px; border:0; border-radius:12px; font:850 12px/1 var(--app-font); cursor:pointer; }
         #bus-ride-alert { background:#2d3036; color:#fff; } #bus-ride-alert.armed { background:#fbe8f1; color:#cc1670; }
         #bus-ride-end { background:#f93999; color:#fff; }
         .stop-marker { box-sizing:border-box; width:14px; height:14px; border-radius:50%; background:#fff; border:3px solid #2563eb; box-shadow:0 1px 5px rgba(15,23,42,.28); transition:width .18s,height .18s,border-width .18s,opacity .18s; }
@@ -1025,7 +1025,7 @@
         .panel-state strong,.panel-state span { display:block; }
         .panel-state strong { font-size:13px; }
         .panel-state span { margin-top:5px; color:var(--text-muted); font-size:10px; line-height:1.45; }
-        .panel-state button { min-height:40px; margin-top:11px; padding:0 18px; border:0; border-radius:10px; background:#2563eb; color:#fff; font:800 10px "JetBrains Mono",monospace; cursor:pointer; }
+        .panel-state button { min-height:40px; margin-top:11px; padding:0 18px; border:0; border-radius:10px; background:#2563eb; color:#fff; font:800 10px var(--app-font); cursor:pointer; }
         .route-loader-panel { min-height:170px; display:flex; align-items:center; justify-content:center; padding:12px 0 30px; }
         #wifi-loader { --front-color:#f93999; --back-color:#d8dbea; --text-color:var(--text-main); width:64px; height:64px; border-radius:50px; position:relative; display:flex; justify-content:center; align-items:center; }
         #wifi-loader svg { position:absolute; display:flex; justify-content:center; align-items:center; }
@@ -1196,8 +1196,12 @@
         .journey-preview-top { display:flex; align-items:center; justify-content:space-between; gap:12px; }
         .journey-preview-top > div { min-width:0; }
         .journey-preview-top strong { display:block; font-size:20px; }
-        .journey-total,.journey-preview-top strong,.journey-detail-summary-main strong,.sheet-header h2,#panel-title {
-            font-family:"JetBrains Mono",monospace;
+        .journey-total,.journey-preview-top strong,.journey-detail-summary-main strong {
+            font-family:var(--data-font);
+            font-weight:700;
+        }
+        .sheet-header h2,#panel-title {
+            font-family:var(--app-font);
             font-weight:700;
         }
         .journey-preview-top small { color:var(--text-muted); }
@@ -1229,7 +1233,7 @@
         .guided-nav-route { display:flex; align-items:center; gap:7px; min-height:38px; padding:4px 2px 7px; overflow:visible; border-bottom:1px solid var(--border-color); }
         .guided-nav-route-steps { min-width:0; flex:1; display:flex; align-items:center; gap:6px; overflow:hidden; white-space:nowrap; font-size:11px; }
         .guided-nav-route-steps > * { flex:0 0 auto; }
-        .guided-nav-close { width:32px; height:32px; flex:0 0 32px; border:0; border-radius:50%; background:var(--input-bg); color:var(--text-main); font:600 22px/1 "JetBrains Mono",monospace; cursor:pointer; }
+        .guided-nav-close { width:32px; height:32px; flex:0 0 32px; border:0; border-radius:50%; background:var(--input-bg); color:var(--text-main); font:600 22px/1 var(--app-font); cursor:pointer; }
         .guided-nav-current { padding:9px 3px 7px; }
         .guided-nav-current strong,.guided-nav-current small { display:block; }
         .guided-nav-current strong { color:var(--text-main); font-size:14px; line-height:1.25; overflow-wrap:anywhere; }
@@ -1242,7 +1246,7 @@
         .guided-alert-fab .ui-icon { width:16px; height:16px; }
         .guided-alert-menu { position:absolute; top:39px; right:0; width:148px; padding:5px; border:1px solid var(--border-color); border-radius:11px; background:var(--sheet-bg); box-shadow:0 7px 18px var(--shadow-color); }
         .guided-alert-menu[hidden] { display:none; }
-        .guided-alert-menu button { width:100%; min-height:30px; border:0; border-radius:7px; background:transparent; color:var(--text-main); font:750 9px "JetBrains Mono",monospace; text-align:left; cursor:pointer; }
+        .guided-alert-menu button { width:100%; min-height:30px; border:0; border-radius:7px; background:transparent; color:var(--text-main); font:750 9px var(--app-font); text-align:left; cursor:pointer; }
         .guided-alert-menu button.active { background:#dbeafe; color:#1d4ed8; }
         .guided-ride-progress { margin:1px 2px 9px; padding:8px 10px; border-radius:10px; background:var(--input-bg); }
         .guided-ride-progress-head { display:flex; justify-content:space-between; gap:8px; color:var(--text-muted); font-size:9px; font-weight:800; }
@@ -1266,7 +1270,7 @@
         .guided-station-copy strong,.guided-station-copy small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
         .guided-station-copy strong { color:var(--text-main); font-size:11px; line-height:1.2; }
         .guided-station-copy small { margin-top:1px; color:var(--text-muted); font-size:9px; font-weight:700; }
-        .guided-station-code { display:inline-block; margin-right:4px; padding:1px 4px; border-radius:4px; background:var(--station-line); color:var(--station-line-text); font:850 8px/1.25 "JetBrains Mono",monospace; vertical-align:1px; }
+        .guided-station-code { display:inline-block; margin-right:4px; padding:1px 4px; border-radius:4px; background:var(--station-line); color:var(--station-line-text); font:850 8px/1.25 var(--data-font); vertical-align:1px; }
         .guided-station-expand > summary { margin-top:3px; padding:4px 0; cursor:pointer; color:var(--text-main); font-size:10px; font-weight:800; }
         .guided-station-rail:has(.guided-station-expand[open]) .guided-station-compact { display:none; }
         .guided-station-sign { display:grid; position:relative; gap:2px; }
@@ -1279,10 +1283,10 @@
         .guided-station-scroll { max-height:min(126px,20dvh); overflow-y:auto; overscroll-behavior:contain; touch-action:pan-y; }
         .guided-station-sign-row.is-past { opacity:.62; }
         .get-off-setting { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:0 2px 9px; padding:8px 10px; border-radius:10px; background:var(--input-bg); color:var(--text-muted); font-size:9px; font-weight:800; }
-        .get-off-setting select { min-height:32px; border:1px solid var(--border-color); border-radius:8px; background:var(--sheet-bg); color:var(--text-main); font:750 9px "JetBrains Mono",monospace; }
-        .guided-nav-stage-action { width:100%; min-height:31px; margin:0 0 7px; border:0; border-radius:10px; background:#2563eb; color:#fff; font:800 10px "JetBrains Mono",monospace; cursor:pointer; }
+        .get-off-setting select { min-height:32px; border:1px solid var(--border-color); border-radius:8px; background:var(--sheet-bg); color:var(--text-main); font:750 9px var(--app-font); }
+        .guided-nav-stage-action { width:100%; min-height:31px; margin:0 0 7px; border:0; border-radius:10px; background:#2563eb; color:#fff; font:800 10px var(--app-font); cursor:pointer; }
         .guided-nav-footer { display:grid; grid-template-columns:auto auto 1fr; align-items:center; gap:8px; padding:8px 2px 2px; border-top:1px solid var(--border-color); }
-        .guided-nav-footer button { min-height:36px; padding:0 14px; border:0; border-radius:999px; font:850 11px "JetBrains Mono",monospace; cursor:pointer; }
+        .guided-nav-footer button { min-height:36px; padding:0 14px; border:0; border-radius:999px; font:850 11px var(--app-font); cursor:pointer; }
         .guided-nav-end { background:#dc2626; color:#fff; }
         .guided-nav-save { display:flex; align-items:center; gap:6px; background:#dff7fb; color:#0f6473; }
         .guided-nav-save .ui-icon { width:15px; height:15px; }
@@ -1391,7 +1395,7 @@
         .route-stop-arrival:first-of-type { margin-top:8px; }
         .route-stop-arrival strong { color:var(--route-live-color,#f93999); }
         .route-stop-info-actions { display:grid; grid-template-columns:1fr 1fr; gap:7px; margin-top:8px; }
-        .route-stop-info-actions button { min-height:44px; border:0; border-radius:10px; background:#2563eb; color:#fff; font:800 10px "JetBrains Mono",monospace; cursor:pointer; }
+        .route-stop-info-actions button { min-height:44px; border:0; border-radius:10px; background:#2563eb; color:#fff; font:800 10px var(--app-font); cursor:pointer; }
         .route-stop-info-actions button:first-child { background:var(--input-bg); color:var(--text-main); }
         .route-header-live { display:inline-flex; align-items:center; gap:5px; }
         .route-header-live::before { content:""; width:7px; height:7px; border-radius:50%; background:#16a34a; box-shadow:0 0 0 3px rgba(22,163,74,.12); }
@@ -1897,7 +1901,7 @@
         .map-dock-action.primary::after,
         body:not(:has(#bottom-sheet.detail-mode)) .map-dock-action.primary::after { color:#787878; }
         .map-dock-rail .map-dock-action { background:rgba(20,20,22,.70); }
-        .map-dock-live-label { display:inline-flex; align-items:center; gap:5px; color:#f5f5f3; font:900 9px/1 "JetBrains Mono",monospace; letter-spacing:.55px; }
+        .map-dock-live-label { display:inline-flex; align-items:center; gap:5px; color:#f5f5f3; font:900 9px/1 var(--app-font); letter-spacing:.55px; }
         .map-dock-live-label::before { content:""; width:6px; height:6px; border-radius:50%; background:#8e8e92; }
         #mobile-live-action.active .map-dock-live-label { color:var(--ui-orange); }
         #mobile-live-action.active .map-dock-live-label::before { background:var(--ui-orange); box-shadow:0 0 0 3px color-mix(in srgb,var(--ui-orange) 20%,transparent); }
@@ -2018,7 +2022,7 @@
             .journey-search-filters button {
                 display:flex; flex:0 0 auto; align-items:center; gap:4px; min-height:34px; padding:0 8px;
                 border:1px solid var(--border-color); border-radius:999px; background:var(--input-bg);
-                color:var(--text-main); font:750 11px "JetBrains Mono",monospace; white-space:nowrap; cursor:pointer;
+                color:var(--text-main); font:750 11px var(--app-font); white-space:nowrap; cursor:pointer;
             }
             .journey-search-filters button[aria-pressed="true"] { background:var(--text-main); color:var(--sheet-bg); }
             .journey-search-filters .ui-icon { width:13px; height:13px; }
@@ -2094,7 +2098,7 @@
         .guided-nav-route > .guided-nav-time small { display:block; font-size:8px; color:var(--text-muted); }
         .guided-nav-actions { display:flex; gap:8px; padding:5px 2px 2px; }
         .guided-nav-actions .guided-nav-stage-action { flex:1; width:auto; min-height:38px; margin:0; }
-        .guided-nav-actions .guided-nav-end { flex:0 0 auto; min-height:38px; padding:0 15px; border:0; border-radius:10px; background:transparent; color:#dc2626; font:700 11px "JetBrains Mono",monospace; cursor:pointer; }
+        .guided-nav-actions .guided-nav-end { flex:0 0 auto; min-height:38px; padding:0 15px; border:0; border-radius:10px; background:transparent; color:#dc2626; font:700 11px var(--app-font); cursor:pointer; }
 
         /* Guidance polish stays scoped to navigation, preserving the home dock. */
         body:not(.dark-mode):has(#bottom-sheet.guided-mode) #map-view-toggle {
@@ -2174,7 +2178,10 @@
             body.route-results-open #map { position:fixed; inset:0; width:100vw; height:100dvh; }
             body.route-results-open #map-view-toggle { bottom:calc(60dvh + 14px); }
         }
-    </style>
+
+        /* Data values keep the mono face; interface copy uses Inter. */
+        .journey-route,.journey-walk,.journey-total,.journey-time,.journey-main-time,.departure-choice,.route-hero-time,.route-hero-arrival,.smart-stop-route,.guided-station-code,.route-live-eta,.live-bus-eta,.map-dock-live-label { font-family: var(--data-font); }
+</style>
 </head>
 
 <body>
@@ -2402,7 +2409,7 @@
                 </div>
                 <svg class="chevron" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5z"/></svg>
             </div>
-            
+
             <div class="select-dropdown">
                 <!-- State and regional networks -->
                 <div class="select-option active" data-value="rapid-bus-kl" onclick="selectAgencyOption('rapid-bus-kl', 'Klang Valley', 'dot-rapid')">
@@ -2446,7 +2453,7 @@
         <p class="footer-text">© 2026 Chicken Rice Developer Studio</p>
     </footer>
         </div>
-        
+
         <aside id="maribus-active-service-ad" class="maribus-ad-slot" aria-label="Advertisement"><ins class="adsbygoogle" style="display:block" data-ad-client="ca-pub-4382546512370754" data-ad-slot="3932173975" data-ad-format="auto" data-full-width-responsive="true"></ins></aside>
 
         <!-- Hidden input preserves compatibility with your existing JS -->
@@ -2459,7 +2466,7 @@
             <div id="panel-content"></div>
         </section>
     </div>
-    
+
 
     <script>
         window.toggleSidebar = function(forceOpen) {
@@ -2807,22 +2814,22 @@
             document.getElementById('sidebar-theme-icon').innerHTML = isDarkMode
                 ? '<circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"></path>'
                 : '<path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5 8.5 8.5 0 1 0 20.5 14.2Z"></path>';
-            
-            // Note: We completely removed the map.removeLayer() stuff! 
+
+            // Note: We completely removed the map.removeLayer() stuff!
             // The map will no longer flicker or reload when switching themes.
         }
 
-        let markersGroup = L.markerClusterGroup({ 
+        let markersGroup = L.markerClusterGroup({
             // 1. Slightly reduced radius so they don't suck each other in from as far away
-            maxClusterRadius: 35, 
-            
+            maxClusterRadius: 35,
+
             // 2. NEW: The moment you zoom in to level 14 or closer, force all clusters to break apart!
             disableClusteringAtZoom: 25,
-            
+
             // This function takes over the default Leaflet design completely
             iconCreateFunction: function(cluster) {
                 let count = cluster.getChildCount();
-                
+
                 // Make the circle slightly larger if there are more buses inside it
                 let size = 36;
                 if (count > 9) size = 42;
@@ -3323,12 +3330,12 @@
                         const markerKey = `${sourceAgency}:${vehicleId}`;
                         nextMarkerKeys.add(markerKey);
                         const safeVehicleId = escapeHtml(vehicleId);
-                        
+
                         // 1. Define default names so the script never crashes
                         let routeShortName = (sourceAgency === 'ktmb') ? "KTM" : "Bus";
-                        let longName = "Active Fleet Vehicle"; 
+                        let longName = "Active Fleet Vehicle";
                         let destinationName = '';
-                        
+
                         if (vehicle.route_info) {
                             let shortName = vehicle.route_info.short_name;
                             longName = vehicle.route_info.long_name; // Update longName if we have it
@@ -3349,7 +3356,7 @@
 
                         let pillClass = 'default-pill';
                         let emoji = '';
-                        
+
                         if (sourceAgency === 'ktmb') {
                             pillClass = 'train-pill';
                             emoji = iconSvg('train', 'inline-icon');
@@ -3379,8 +3386,8 @@
 
                         const dynamicIcon = L.divIcon({
                             html: iconHtml,
-                            className: '', 
-                            iconSize: null 
+                            className: '',
+                            iconSize: null
                         });
 
                         let speedHtml = '';
@@ -3390,7 +3397,7 @@
                         }
                         const occupancyHtml = occupancyBadgeHtml(vehicle.occupancyStatus);
                         const vehicleConfidence = liveVehicleConfidence(vehicle.timestamp || vehicle.source_feed_timestamp);
-                        
+
                         // 2. Build the new popup layout
                         const popupHtml = `
                             <div class="custom-popup">
@@ -3694,7 +3701,7 @@
             stopBusTracking(false);
             // 1. Update the hidden input for the API fetcher
             document.getElementById('agency-select').value = value;
-            
+
             // 2. Update the main button text and dot color
             document.getElementById('selected-text').innerText = text;
             document.getElementById('selected-dot').className = `agency-dot ${dotClass}`;
@@ -3709,15 +3716,15 @@
                 document.getElementById('journey-to-match').textContent = '';
                 journeyPlaceLayer.clearLayers();
             }
-            
+
             // 3. Highlight the correct item in the list
             document.querySelectorAll('.select-option').forEach(opt => {
                 opt.classList.toggle('active', opt.dataset.value === value);
             });
-            
+
             // 4. Close the menu
             document.getElementById('custom-agency-select').classList.remove('open');
-            
+
             // 5. Move the map camera (unless triggered by the 'Locate Me' auto-switcher)
             if (!skipFlyTo) {
                 const location = agencyLocations[value];
@@ -3727,7 +3734,7 @@
                     map.flyTo([location.lat - latOffset, location.lng], location.zoom);
                 }
             }
-            
+
             // 6. Fetch the new buses!
             stopMarkersLayer.clearLayers();
             activeRouteLayer.clearLayers();
@@ -8954,7 +8961,7 @@
                 const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14"><circle cx="7" cy="7" r="5" fill="white" stroke="${safeRouteColor(color)}" stroke-width="3"/></svg>`;
                 guidedStationMarkers.push(new google.maps.Marker({ map:map.native, position, clickable:false, optimized:false, zIndex:priority.includes(index) ? 28 : 25,
                     title:station.name, icon:{ url:`data:image/svg+xml,${encodeURIComponent(svg)}`, scaledSize:new google.maps.Size(14,14), anchor:new google.maps.Point(7,7), labelOrigin:new google.maps.Point(7,-10) },
-                    label:labelled.includes(index) ? { text:`${station.code ? station.code + ' ' : ''}${station.name}`, color:'#141414', fontFamily:'JetBrains Mono', fontSize:'11px', fontWeight:priority.includes(index) ? '800' : '600', className:'guided-map-station-label' } : null,
+                    label:labelled.includes(index) ? { text:`${station.code ? station.code + ' ' : ''}${station.name}`, color:'#141414', fontFamily:'Inter', fontSize:'11px', fontWeight:priority.includes(index) ? '800' : '600', className:'guided-map-station-label' } : null,
                 }));
             });
         }
@@ -9480,7 +9487,7 @@
             // 3. If a matching city is found within a realistic travel threshold
             if (closestAgency && shortestDistance < 1.5) {
                 const currentVal = document.getElementById('agency-select').value;
-                
+
                 // Only trigger if it's a new city
                 if (currentVal !== closestAgency) {
                     // Find the option element in our custom HTML to extract its text and colored dot
@@ -9488,7 +9495,7 @@
                     if (targetOption) {
                         const text = targetOption.querySelector('.text').innerText;
                         const dotClass = Array.from(targetOption.querySelector('.agency-dot').classList).find(c => c.startsWith('dot-'));
-                        
+
                         // Pass 'true' at the end so it doesn't move the map camera away from your GPS location!
                         selectAgencyOption(closestAgency, text, dotClass, true);
                     }
@@ -9550,7 +9557,7 @@
         fetchBuses();
         });
     </script>
-    
+
 </body>
 
 </html>

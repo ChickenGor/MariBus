@@ -26,7 +26,7 @@ export function InlineGooglePlaces({query,field,onSelect,darkMode}:InlineGoogleP
  function retry(){loaded.current=false;setReady(false);setAttempt(n=>n+1);}
  return <View style={{gap:4}}>
   {loading&&<ActivityIndicator accessibilityLabel="Searching places" color="#739900"/>}
-  {!!error&&<View style={{gap:8}}><Text style={{fontFamily:'JetBrainsMono',color:dark?'#F5F7F1':'#172017'}} accessibilityLiveRegion="polite">{error}</Text><Pressable accessibilityRole="button" onPress={retry} style={{minHeight:44,padding:10}}><Text style={{fontFamily:'JetBrainsMono',color:dark?'#F5F7F1':'#172017'}}>Retry places</Text></Pressable></View>}
+  {!!error&&<View style={{gap:8}}><Text style={{fontFamily:'Inter',color:dark?'#F5F7F1':'#172017'}} accessibilityLiveRegion="polite">{error}</Text><Pressable accessibilityRole="button" onPress={retry} style={{minHeight:44,padding:10}}><Text style={{fontFamily:'JetBrainsMono',color:dark?'#F5F7F1':'#172017'}}>Retry places</Text></Pressable></View>}
   {!error&&<WebView<{}> ref={web} key={attempt} source={{uri:url}} containerStyle={{height,flex:0,opacity:ready?1:0}} style={{height,backgroundColor:'transparent'}} scrollEnabled={false} nestedScrollEnabled originWhitelist={['https://*','http://localhost:*','http://127.0.0.1:*','http://10.0.2.2:*']} incognito cacheEnabled={false} sharedCookiesEnabled={false} thirdPartyCookiesEnabled={false} javaScriptCanOpenWindowsAutomatically={false} setSupportMultipleWindows
     onLoadEnd={()=>{loaded.current=true;inject();}}
     onError={()=>{if(current.current){active.current='';clearTimer();setLoading(false);setError('Place search could not load. Please retry.');}}}

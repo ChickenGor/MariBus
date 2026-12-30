@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Linking, Pressable, Text, useColorScheme, View } from 'react-native';
+import { Linking, Pressable, ScrollView, Text, useColorScheme, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { Crosshair } from './Crosshair';
 import { smoothSelectedPath } from '../lib/map-display';
@@ -21,6 +21,7 @@ const stations=[...new Map(railLines.flatMap(line=>line.stations.map(([name,lati
  return [`${name}:${point.latitude.toFixed(4)}:${point.longitude.toFixed(4)}`,{title:String(name),point,color:line.color,line:line.name}] as const;
 }))).values()];
 const PUCHONG={latitude:3.0305,longitude:101.616,latitudeDelta:.049,longitudeDelta:.037};
+const RAIL_LINE_NAMES:Record<string,string>={KJL:'Kelana Jaya',AGL:'Ampang',SPL:'Sri Petaling',PYL:'Putrajaya',KGL:'Kajang',MRL:'Monorail',SAL:'Shah Alam',BRT:'BRT Sunway'};
 function homeRailColor(color:string,dark:boolean){
   if(!dark)return color;
   const match=/^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(color||'');
@@ -33,8 +34,8 @@ export function JourneyCanvas({journey,from,to,bottom,active,fix,onPreview,home=
  const system=useColorScheme(),dark=darkMode??system==='dark',map=useRef<MapView>(null);
  const centered=useRef(0),lastFollow=useRef<{latitude:number;longitude:number;at:number}|null>(null);
  const [following,setFollowing]=useState(true);
- const [creditsOpen,setCreditsOpen]=useState(false);
- useEffect(()=>{setCreditsOpen(false);},[home,journey]);
+ const [creditsOpen,setCreditsOpen]=useState(false),[legendOpen,setLegendOpen]=useState(false);
+ useEffect(()=>{setCreditsOpen(false);setLegendOpen(false);},[home,journey]);
  const [region,setRegion]=useState(PUCHONG);
  const visibleStations=useMemo(()=>region.latitudeDelta>.03?[]:stations.filter(({point})=>Math.abs(point.latitude-region.latitude)<region.latitudeDelta*.6&&Math.abs(point.longitude-region.longitude)<region.longitudeDelta*.6).slice(0,24),[region]);
  const owner=useRef<Journey|null>(null);
@@ -86,8 +87,17 @@ export function JourneyCanvas({journey,from,to,bottom,active,fix,onPreview,home=
   </MapView>
   {!failed&&(home||routedWalk)&&<View style={{position:'absolute',right:12,top:creditsTop,alignItems:'flex-end',maxWidth:255}}>
    <Pressable accessibilityRole="button" accessibilityLabel="Map data credits" accessibilityState={{expanded:creditsOpen}} onPress={()=>setCreditsOpen(value=>!value)} style={{minHeight:44,justifyContent:'center'}}>
-    <Text style={{fontSize:11,color:dark?'#F3F6ED':'#172018',backgroundColor:dark?'#202620':'#fff',borderRadius:8,padding:6}}>© OpenStreetMap{ors?' · HeiGIT':''} {creditsOpen?'▴':'▾'}</Text>
+    <Text style={{fontSize:11,color:dark?'#F3F6ED':'#172018',backgroundColor:dark?'#202620':'#fff',borderRadius:8,padding:6,fontFamily:'Inter'}}>© OpenStreetMap{ors?' · HeiGIT':''} {creditsOpen?'▴':'▾'}</Text>
    </Pressable>
+   {home&&<Pressable accessibilityRole="button" accessibilityLabel="Rail line legend" accessibilityState={{expanded:legendOpen}} onPress={()=>setLegendOpen(value=>!value)} style={{minHeight:44,justifyContent:'center',marginTop:2}}>
+     <Text style={{fontSize:11,color:dark?'#F3F6ED':'#172018',backgroundColor:dark?'#202620':'#fff',borderRadius:8,padding:6,fontFamily:'Inter'}}>Lines {legendOpen?'▴':'▾'}</Text>
+   </Pressable>}
+   {home&&legendOpen&&<ScrollView nestedScrollEnabled showsVerticalScrollIndicator={false} style={{width:230,maxHeight:260,marginTop:4,borderRadius:10,backgroundColor:dark?'#202620':'#fff'}} contentContainerStyle={{paddingVertical:5,paddingHorizontal:7}}>
+     {railLines.map((line,index)=><View key={`legend-${line.id}:${index}`} style={{flexDirection:'row',alignItems:'center',gap:7,minHeight:21}}>
+       <View style={{width:14,height:4,borderRadius:2,flexShrink:0,backgroundColor:homeRailColor(line.color,dark)}}/>
+       <Text numberOfLines={1} style={{flexShrink:1,fontSize:10,color:dark?'#F3F6ED':'#172018',fontFamily:'Inter'}}>{RAIL_LINE_NAMES[line.name]?`${line.name} · ${RAIL_LINE_NAMES[line.name]}`:`${line.id} · ${line.name}`}</Text>
+     </View>)}
+   </ScrollView>}
    {creditsOpen&&<View style={{backgroundColor:dark?'#202620':'#fff',borderRadius:8,paddingHorizontal:10}}>
     <Pressable accessibilityRole="link" onPress={()=>{void Linking.openURL('https://www.openstreetmap.org/copyright').catch(()=>{});}} style={{minHeight:44,justifyContent:'center'}}><Text style={{fontSize:11,color:dark?'#fff':'#172017'}}>{home?'Rail':'Walking'} © OpenStreetMap contributors</Text></Pressable>
     {ors&&<Pressable accessibilityRole="link" onPress={()=>{void Linking.openURL('https://openrouteservice.org/').catch(()=>{});}} style={{minHeight:44,justifyContent:'center'}}><Text style={{fontSize:11,color:dark?'#fff':'#172017'}}>© openrouteservice by HeiGIT</Text></Pressable>}
@@ -96,7 +106,7 @@ export function JourneyCanvas({journey,from,to,bottom,active,fix,onPreview,home=
   <Pressable accessibilityRole="button" accessibilityLabel={home?'Recenter on current location':navigation?(following?'Show route overview':'Follow my location'):'Overview'} accessibilityState={{busy:locating}} disabled={home&&locating} onPress={home?onLocate:navigation?(following?()=>{setFollowing(false);overview();}:()=>{lastFollow.current=null;setFollowing(true);}):overview} style={{position:'absolute',right:16,bottom:bottom+16,minWidth:44,minHeight:44,borderRadius:22,alignItems:'center',justifyContent:'center',backgroundColor:dark?'#202620':'#fff'}}>
    {home&&!locating?<Crosshair color={dark?'#fff':'#172017'}/>:<Text style={{fontSize:23,color:dark?'#fff':'#172017'}}>{home?'…':'◎'}</Text>}
   </Pressable>
-  {failed&&<View style={{position:'absolute',top:115,left:16,right:16,padding:12,borderRadius:12,backgroundColor:dark?'#202620':'#fff'}}><Text style={{color:dark?'#fff':'#172017',fontFamily:'JetBrainsMono'}}>Map could not load. Route information is still available.</Text><Pressable accessibilityRole="button" onPress={()=>{setFailed(false);setReady(false);setAttempt(n=>n+1);map.current?.animateToRegion({latitude:from?.lat||3.04,longitude:from?.lng||101.615,latitudeDelta:.07,longitudeDelta:.07});}}><Text style={{paddingVertical:12,color:dark?'#fff':'#172017'}}>Retry</Text></Pressable></View>}
+  {failed&&<View style={{position:'absolute',top:115,left:16,right:16,padding:12,borderRadius:12,backgroundColor:dark?'#202620':'#fff'}}><Text style={{color:dark?'#fff':'#172017',fontFamily:'Inter'}}>Map could not load. Route information is still available.</Text><Pressable accessibilityRole="button" onPress={()=>{setFailed(false);setReady(false);setAttempt(n=>n+1);map.current?.animateToRegion({latitude:from?.lat||3.04,longitude:from?.lng||101.615,latitudeDelta:.07,longitudeDelta:.07});}}><Text style={{paddingVertical:12,color:dark?'#fff':'#172017'}}>Retry</Text></Pressable></View>}
  </View>;
 }
 function EndpointMarker({origin=false}:{origin?:boolean}){
