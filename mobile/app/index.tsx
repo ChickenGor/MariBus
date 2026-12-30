@@ -48,9 +48,10 @@ const nextQuarter = (at:number) => (Math.floor(at / QUARTER) + 1) * QUARTER;
 const RECENT='maribus.native.recent.v1',SAVED='maribus.native.saved.v1',APPEARANCE='maribus.native.appearance.v1',base=process.env.EXPO_PUBLIC_API_URL;
 export default function JourneySearch(){
  const system=useColorScheme(),[appearance,setAppearance]=useState<'system'|'light'|'dark'>('system');
- const dark=appearance==='dark'||appearance==='system'&&system==='dark',[fonts]=useFonts({JetBrainsMono:require('../assets/JetBrainsMono.ttf')}),{height}=useWindowDimensions(),insets=useSafeAreaInsets();
+ const dark=appearance==='dark'||appearance==='system'&&system==='dark',[fonts]=useFonts({JetBrainsMono:require('../assets/JetBrainsMono.ttf'),Inter:require('../assets/Inter-Regular.ttf'),InterMedium:require('../assets/Inter-Medium.ttf'),InterSemiBold:require('../assets/Inter-SemiBold.ttf'),InterBold:require('../assets/Inter-Bold.ttf')}),{height}=useWindowDimensions(),insets=useSafeAreaInsets();
  const color={bg:dark?'#141814':'#F4F5F0',card:dark?'#202620':'#FFFFFF',ink:dark?'#F3F6ED':'#172018',muted:dark?'#AFBAAF':'#626C63',border:dark?'#3C473D':'#DCE1D8'};
  const text={fontFamily:fonts?'JetBrainsMono':undefined,color:color.ink},muted={...text,color:color.muted};
+ const ui={fontFamily:fonts?'Inter':'sans-serif',fontWeight:'400' as const},uiMedium={fontFamily:fonts?'InterMedium':'sans-serif',fontWeight:'400' as const},uiSemi={fontFamily:fonts?'InterSemiBold':'sans-serif',fontWeight:'400' as const},uiBold={fontFamily:fonts?'InterBold':'sans-serif',fontWeight:'400' as const};
  const [screen,setScreen]=useState<FlowScreen>('home'),[from,setFrom]=useState<Place|null>(null),[to,setTo]=useState<Place|null>(null),[field,setField]=useState<'from'|'to'>('to');
  const [fromText,setFromText]=useState(''),[toText,setToText]=useState(''),[recent,setRecent]=useState<Place[]>([]),[saved,setSaved]=useState<Place[]>([]),[hydrated,setHydrated]=useState(false);
  const [busy,setBusy]=useState(false),[locating,setLocating]=useState(false),[message,setMessage]=useState(''),[results,setResults]=useState<Journey[]>([]),[selected,setSelected]=useState<Journey|null>(null),[mode,setMode]=useState<'fastest'|'walking'|'transfers'>('fastest'),[date,setDate]=useState(''),[timeMode,setTimeMode]=useState<'now'|'depart_at'|'arrive_by'>('now'),[plannedAt,setPlannedAt]=useState<Date|null>(null),[draftPlan,setDraftPlan]=useState<{mode:PlanMode;at:number}|null>(null);
@@ -144,9 +145,9 @@ export default function JourneySearch(){
  }
  function recentHeading(showEdit:boolean,hasRecents=recent.length>0){
   return <View style={[styles.row,{justifyContent:'space-between'}]}>
-   <Text style={[muted,styles.small,styles.recentHeading]}>Recent searches</Text>
+   <Text style={[muted,styles.small,styles.recentHeading,uiSemi]}>Recent searches</Text>
    {(hasRecents||editingRecents)&&(showEdit||editingRecents)&&<Pressable accessibilityRole="button" accessibilityLabel={editingRecents?'Finish editing recent searches':'Edit recent searches'} onPress={()=>setEditingRecents(value=>!value)} style={styles.iconButton}>
-    <Text style={[text,styles.buttonText]}>{editingRecents?'Done':'Edit'}</Text>
+    <Text style={[text,styles.buttonText,uiMedium]}>{editingRecents?'Done':'Edit'}</Text>
    </Pressable>}
   </View>;
  }
@@ -232,15 +233,15 @@ export default function JourneySearch(){
  const sheetHeight=fullScreen?Math.max(0,height-insets.top-insets.bottom):Math.min(height-insets.top-insets.bottom-100,screen==='home'?108+(homeRecents.length?(editingRecents?50:24)+homeRecents.length*48:0):expanded?height*.76:screen==='summary'?310:screen==='time'?430:screen==='routes'?380:screen==='details'?height*.61:screen==='navigation'?300:240);
  const pan=useMemo(()=>PanResponder.create({onStartShouldSetPanResponder:()=>false,onMoveShouldSetPanResponderCapture:(_,g)=>Math.abs(g.dy)>10,onMoveShouldSetPanResponder:(_,g)=>Math.abs(g.dy)>10,onPanResponderRelease:(_,g)=>{if(g.dy<-25)setPanelExpanded(true);else if(g.dy>25)setPanelExpanded(false);}}),[]);
  const query=field==='from'?fromText:toText;
- function button(label:string,onPress:()=>void,primary=false,disabled=false){return <Pressable accessibilityRole="button" accessibilityLabel={label==='‹'?'Back':label} accessibilityState={{disabled}} disabled={disabled} onPress={onPress} style={[styles.button,{backgroundColor:primary?'#C8FF24':color.bg,borderColor:color.border,borderRadius:primary&&glass?40:14,opacity:disabled?.5:1}]}><Text style={[text,styles.buttonText,primary&&{color:'#142000'}]}>{label}</Text></Pressable>;}
+ function button(label:string,onPress:()=>void,primary=false,disabled=false,ui=false){return <Pressable accessibilityRole="button" accessibilityLabel={label==='‹'?'Back':label} accessibilityState={{disabled}} disabled={disabled} onPress={onPress} style={[styles.button,{backgroundColor:primary?'#C8FF24':color.bg,borderColor:color.border,borderRadius:primary&&glass?40:14,opacity:disabled?.5:1}]}><Text style={[text,styles.buttonText,primary&&{color:'#142000'},ui&&uiMedium]}>{label}</Text></Pressable>;}
  function changeAppearance(value:'system'|'light'|'dark'){setAppearance(value);void AsyncStorage.setItem(APPEARANCE,value).catch(()=>{});}
  function clearRecentHistory(){if(!recent.length)return;setRecent([]);persist(RECENT,[]);setEditingRecents(false);setMessage('Recent searches cleared.');}
  function clearSavedPlaces(){if(!saved.length)return;setSaved([]);persist(SAVED,[]);setMessage('Saved places cleared.');}
  function menuAction(label:string,icon:'home'|'bookmark'|'settings'|'info',onPress:()=>void,trailing=''){
   return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} android_ripple={{color:dark?'#FFFFFF18':'#00000010'}} style={styles.menuRow}>
    <PlaceIcon icon={icon} color={color.muted} size={20}/>
-   <Text style={[text,styles.menuLabel]}>{label}</Text>
-   {!!trailing&&<Text style={[muted,styles.small]}>{trailing}</Text>}
+   <Text style={[text,styles.menuLabel,uiMedium]}>{label}</Text>
+   {!!trailing&&<Text style={[muted,styles.small,ui]}>{trailing}</Text>}
   </Pressable>;
  }
  function timelineColor(value?:string){
@@ -277,16 +278,16 @@ export default function JourneySearch(){
    onPress={()=>selectRoute(journey)} style={[styles.resultRow,{borderColor:isSelected?(dark?'#6E8C2C':'#9DBD3F'):'transparent',backgroundColor:isSelected?(dark?'#1C2417':'#F3F7EA'):'transparent'}]}>
    <View style={styles.resultHead}>
     <View style={styles.resultHeadMain}>
-     {needsReview?<Text style={[text,styles.resultWarning]}>Time needs review</Text>:<>
+     {needsReview?<Text style={[text,styles.resultWarning,uiMedium]}>Time needs review</Text>:<>
       <View style={styles.resultDurationValue}>
        <Text style={[text,styles.resultMinutes]}>{hours?`${hours} hr`:minutes}</Text>
-       {(!hours||minutes>0)&&<Text style={[muted,styles.resultUnit]}>{hours?`${minutes} min`:'min'}</Text>}
+       {(!hours||minutes>0)&&<Text style={[muted,styles.resultUnit,ui]}>{hours?`${minutes} min`:'min'}</Text>}
       </View>
-      <Text style={[text,styles.resultArrival]}>Arrive {arrival}</Text>
+      <Text style={[text,styles.resultArrival,uiSemi]}>Arrive {arrival}</Text>
      </>}
-     <Text style={[muted,styles.resultMeta]}>{source}</Text>
+     <Text style={[muted,styles.resultMeta,ui]}>{source}</Text>
     </View>
-    {isSelected&&<Text style={[text,styles.resultSelected,{color:accent}]}>✓ Selected</Text>}
+    {isSelected&&<Text style={[text,styles.resultSelected,{color:accent},uiSemi]}>✓ Selected</Text>}
    </View>
    <View style={styles.resultBadges}>
     {parts.map((part,i)=><View key={i} style={styles.resultLeg}>
@@ -298,7 +299,7 @@ export default function JourneySearch(){
      </View>:<Text style={[muted,styles.resultMeta]}>{part.label}</Text>}
     </View>)}
    </View>
-   {needsReview?<Text style={[text,styles.resultMeta]}>{warning}</Text>:<Text style={[muted,styles.resultMeta]}>Total: {journey.walk_minutes} min walk · {transfers}</Text>}
+   {needsReview?<Text style={[text,styles.resultMeta,uiMedium]}>{warning}</Text>:<Text style={[muted,styles.resultMeta,ui]}>Total: {journey.walk_minutes} min walk · {transfers}</Text>}
   </Pressable>;
  }
  function badge(journey:Journey){return <View style={styles.row}>{(journey.legs?.length?journey.legs:[journey]).map((leg,i)=><View key={i} style={[styles.badge,{backgroundColor:routeColor(leg.route_color)}]}><PlaceIcon icon={vehicleMode(leg.route_short_name||leg.route_id,journey.agency)} color={routeInk(leg.route_color)} size={13}/><Text style={[text,styles.small,{color:routeInk(leg.route_color)}]}>{leg.route_short_name}</Text></View>)}</View>;}
@@ -307,7 +308,7 @@ export default function JourneySearch(){
   return <View key={place.id} style={[styles.place,{borderColor:color.border}]}>
    <Pressable accessibilityRole="button" accessibilityLabel={`Use ${place.name} as ${which==='from'?'starting point':'destination'}`} onPress={()=>{if(!editingRecents)void choose(place,which);}} onLongPress={()=>setEditingRecents(true)} accessibilityState={{disabled:editingRecents}} style={styles.placeMain}>
     <View style={[styles.placeIcon,{backgroundColor:dark?'#303930':'#F0F2EF'}]}><PlaceIcon icon={placeIcon(place)} color={color.muted}/></View>
-    <PlaceName name={place.name} style={{...text,fontSize:14,fontWeight:'700'}} active={foreground}/>
+    <PlaceName name={place.name} style={{...text,...uiMedium,fontSize:14}} active={foreground}/>
    </Pressable>
    {editingRecents?<Pressable accessibilityRole="button" accessibilityLabel={`Remove ${place.name} from recent searches`} onPress={()=>removeRecent(place)} style={styles.iconButton}><Text style={[text,{fontSize:23}]}>×</Text></Pressable>:<Pressable accessibilityRole="button" accessibilityLabel={`${isSaved?'Unsave':'Save'} ${place.name}`} accessibilityState={{selected:isSaved}} onPress={()=>toggleSaved(place)} style={styles.iconButton}>
     <PlaceIcon icon="bookmark" filled={isSaved} color={isSaved?(dark?'#D1F66E':'#507218'):color.muted}/>
@@ -342,20 +343,20 @@ export default function JourneySearch(){
    <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.content,(screen==='home'||screen==='search')&&styles.compactContent]} style={{flex:1}}>
     {screen==='home'&&<>
      <Pressable accessibilityRole="button" accessibilityLabel="Search destination" onPress={()=>openSearch('to')} style={[styles.searchBar,{backgroundColor:dark?'#343B38':'#EEF0EE',borderWidth:1,borderColor:color.border}]}>
-      <Text style={[muted,{fontSize:21}]}>⌕</Text><Text style={[text,styles.subtitle]}>Where to?</Text>
+      <Text style={[muted,{fontSize:21}]}>⌕</Text><Text style={[text,styles.subtitle,uiMedium]}>Where to?</Text>
      </Pressable>
      {homeRecents.length>0&&recentHeading(false)}{homeRecents.length>0&&<View>{homeRecents.map(p=>placeRow(p,'to'))}</View>}
     </>}
     {screen==='menu'&&<>
      <View style={[styles.row,{justifyContent:'space-between'}]}>
-      <View style={styles.row}>{button('‹',()=>{if(menuView==='root')back();else setMenuView('root');})}<Text style={[text,styles.title]}>{menuView==='root'?'MariBus':menuView==='saved'?'Saved places':menuView==='settings'?'Settings':'About MariBus'}</Text></View>
-      {menuView==='root'&&<Text style={[muted,styles.small]}>v{appInfo.expo.version}</Text>}
+      <View style={styles.row}>{button('‹',()=>{if(menuView==='root')back();else setMenuView('root');})}<Text style={[text,styles.title,uiSemi]}>{menuView==='root'?'MariBus':menuView==='saved'?'Saved places':menuView==='settings'?'Settings':'About MariBus'}</Text></View>
+      {menuView==='root'&&<Text style={[muted,styles.small,ui]}>v{appInfo.expo.version}</Text>}
      </View>
      {menuView==='root'&&<>
       <View style={styles.menuProfile}>
        <View style={[styles.menuAvatar,{backgroundColor:dark?'#303930':'#F0F2EF'}]}><PlaceIcon icon="user" color={color.muted} size={28}/></View>
-       <Text style={[text,styles.menuName]}>Guest rider</Text>
-       <Text style={[muted,styles.small]}>Local profile · saved on this phone</Text>
+       <Text style={[text,styles.menuName,uiSemi]}>Guest rider</Text>
+       <Text style={[muted,styles.small,ui]}>Local profile · saved on this phone</Text>
       </View>
       <View style={[styles.menuDivider,{backgroundColor:color.border}]}/>
       <View style={{gap:2}}>
@@ -369,33 +370,33 @@ export default function JourneySearch(){
       {saved.map((place,index)=><View key={place.id} style={[styles.menuRow,index<saved.length-1&&{borderBottomWidth:1,borderBottomColor:color.border}]}>
        <PlaceIcon icon={placeIcon(place)} color={color.muted} size={18}/>
        <View style={{flex:1,minWidth:0}}>
-        <Text numberOfLines={1} style={[text,styles.name]}>{place.nickname||place.name}</Text>
-        {!!place.nickname&&<Text numberOfLines={1} style={[muted,styles.small]}>{place.name}</Text>}
+        <Text numberOfLines={1} style={[text,styles.name,uiMedium]}>{place.nickname||place.name}</Text>
+        {!!place.nickname&&<Text numberOfLines={1} style={[muted,styles.small,ui]}>{place.name}</Text>}
        </View>
        <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${place.nickname||place.name} from saved places`} onPress={()=>{const next=saved.filter(item=>item.id!==place.id);setSaved(next);persist(SAVED,next);}} style={styles.iconButton}><Text style={[muted,{fontSize:20}]}>×</Text></Pressable>
       </View>)}
      </View>)}
      {menuView==='settings'&&<>
-      <Text style={[muted,styles.small,styles.recentHeading]}>Appearance</Text>
+      <Text style={[muted,styles.small,styles.recentHeading,uiSemi]}>Appearance</Text>
       <View style={[styles.segments,{backgroundColor:color.bg}]}>
-       {(['system','light','dark'] as const).map(value=><Pressable key={value} accessibilityRole="radio" accessibilityState={{checked:appearance===value}} onPress={()=>changeAppearance(value)} style={[styles.segment,appearance===value&&{backgroundColor:color.card}]}><Text style={[text,styles.buttonText]}>{value[0].toUpperCase()+value.slice(1)}</Text></Pressable>)}
+       {(['system','light','dark'] as const).map(value=><Pressable key={value} accessibilityRole="radio" accessibilityState={{checked:appearance===value}} onPress={()=>changeAppearance(value)} style={[styles.segment,appearance===value&&{backgroundColor:color.card}]}><Text style={[text,styles.buttonText,uiMedium]}>{value[0].toUpperCase()+value.slice(1)}</Text></Pressable>)}
       </View>
-      <Text style={[muted,styles.small,styles.recentHeading]}>Local data</Text>
+      <Text style={[muted,styles.small,styles.recentHeading,uiSemi]}>Local data</Text>
       <View style={[styles.menuGroup,{backgroundColor:color.card,borderColor:color.border}]}>
-       <Pressable accessibilityRole="button" accessibilityLabel="Clear recent searches" accessibilityState={{disabled:!recent.length}} disabled={!recent.length} onPress={clearRecentHistory} style={[styles.menuRow,{borderBottomWidth:1,borderBottomColor:color.border,opacity:recent.length?1:.45}]}><Text style={[text,styles.name,{flex:1}]}>Clear recent searches</Text><Text style={[muted,styles.small]}>{recent.length}</Text></Pressable>
-       <Pressable accessibilityRole="button" accessibilityLabel="Clear saved places" accessibilityState={{disabled:!saved.length}} disabled={!saved.length} onPress={clearSavedPlaces} style={[styles.menuRow,{opacity:saved.length?1:.45}]}><Text style={[text,styles.name,{flex:1}]}>Clear saved places</Text><Text style={[muted,styles.small]}>{saved.length}</Text></Pressable>
+       <Pressable accessibilityRole="button" accessibilityLabel="Clear recent searches" accessibilityState={{disabled:!recent.length}} disabled={!recent.length} onPress={clearRecentHistory} style={[styles.menuRow,{borderBottomWidth:1,borderBottomColor:color.border,opacity:recent.length?1:.45}]}><Text style={[text,styles.name,{flex:1},uiMedium]}>Clear recent searches</Text><Text style={[muted,styles.small,ui]}>{recent.length}</Text></Pressable>
+       <Pressable accessibilityRole="button" accessibilityLabel="Clear saved places" accessibilityState={{disabled:!saved.length}} disabled={!saved.length} onPress={clearSavedPlaces} style={[styles.menuRow,{opacity:saved.length?1:.45}]}><Text style={[text,styles.name,{flex:1},uiMedium]}>Clear saved places</Text><Text style={[muted,styles.small,ui]}>{saved.length}</Text></Pressable>
       </View>
-      <Text style={[muted,styles.small]}>Recent searches and saved places are stored on this phone only.</Text>
+      <Text style={[muted,styles.small,ui]}>Recent searches and saved places are stored on this phone only.</Text>
      </>}
      {menuView==='about'&&<>
       <View style={[styles.menuGroup,{backgroundColor:color.card,borderColor:color.border,padding:14,gap:8}]}>
-       <Text style={[text,styles.subtitle]}>MariBus</Text>
-       <Text style={[muted,styles.small]}>A public transport planner for Malaysia.</Text>
-       <Text style={[muted,styles.small]}>Version {appInfo.expo.version} ({appInfo.expo.android.versionCode})</Text>
+       <Text style={[text,styles.subtitle,uiSemi]}>MariBus</Text>
+       <Text style={[muted,styles.small,ui]}>A public transport planner for Malaysia.</Text>
+       <Text style={[muted,styles.small,ui]}>Version {appInfo.expo.version} ({appInfo.expo.android.versionCode})</Text>
       </View>
-      <Text style={[muted,styles.small,styles.recentHeading]}>Data & services</Text>
-      <Text style={[muted,styles.small]}>Timetables: Rapid Rail, Rapid Bus and partner GTFS feeds. Maps: Google Maps and OpenStreetMap contributors. Walking: openrouteservice by HeiGIT or OSRM. Live positions: GTFS-Realtime where available.</Text>
-      <Text style={[muted,styles.small]}>Times are estimates, not live arrivals. Check operator information when travelling.</Text>
+      <Text style={[muted,styles.small,styles.recentHeading,uiSemi]}>Data & services</Text>
+      <Text style={[muted,styles.small,ui]}>Timetables: Rapid Rail, Rapid Bus and partner GTFS feeds. Maps: Google Maps and OpenStreetMap contributors. Walking: openrouteservice by HeiGIT or OSRM. Live positions: GTFS-Realtime where available.</Text>
+      <Text style={[muted,styles.small,ui]}>Times are estimates, not live arrivals. Check operator information when travelling.</Text>
      </>}
     </>}
     {screen==='search'&&<>
@@ -410,7 +411,7 @@ export default function JourneySearch(){
        <ScrollView horizontal keyboardShouldPersistTaps="handled" contentContainerStyle={styles.row}>
         {saved.map(place=><View key={place.id} style={[styles.savedChip,{backgroundColor:color.bg}]}>
          <Pressable accessibilityRole="button" accessibilityLabel={`Use saved place ${place.nickname||place.name}`} accessibilityHint="Long press to rename" accessibilityActions={[{name:'rename',label:'Rename saved place'}]} onAccessibilityAction={event=>{if(event.nativeEvent.actionName==='rename')openPlaceName(place);}} onPress={()=>{void choose(place,field);}} onLongPress={()=>openPlaceName(place)} style={styles.savedChipLabel}>
-          <Text numberOfLines={1} style={[text,styles.buttonText]}>{place.nickname||place.name}</Text>
+          <Text numberOfLines={1} style={[text,styles.buttonText,uiMedium]}>{place.nickname||place.name}</Text>
          </Pressable>
          <Pressable accessibilityRole="button" accessibilityLabel={`Unsave ${place.nickname||place.name}`} accessibilityState={{selected:true}} onPress={()=>toggleSaved(place)} style={styles.iconButton}>
           <PlaceIcon icon="bookmark" filled color={dark?'#D1F66E':'#507218'}/>
@@ -478,17 +479,17 @@ export default function JourneySearch(){
      <View style={styles.routeBar}>
       <View style={styles.routeTabs}>
        {(['fastest','walking','transfers'] as const).map(value=><Pressable key={value} accessibilityRole="button" accessibilityState={{selected:mode===value}} onPress={()=>setMode(value)} hitSlop={4} style={[styles.tab,{borderBottomColor:mode===value?color.ink:'transparent'}]}>
-        <Text style={[mode===value?text:muted,styles.small]}>{value==='fastest'?'Fastest':value==='walking'?'Less walking':'Fewer transfers'}</Text>
+        <Text style={[mode===value?text:muted,styles.small,uiMedium]}>{value==='fastest'?'Fastest':value==='walking'?'Less walking':'Fewer transfers'}</Text>
        </Pressable>)}
       </View>
       <Pressable accessibilityRole="button" accessibilityLabel={timeLabel} onPress={openTime} hitSlop={8} style={[styles.timeChip,{borderColor:color.border}]}>
-       <Text numberOfLines={1} style={[text,styles.timeChipText,{color:color.muted}]}>{timeLabel}</Text>
+       <Text numberOfLines={1} style={[text,styles.timeChipText,{color:color.muted},uiMedium]}>{timeLabel}</Text>
       </Pressable>
      </View>
      {busy&&<View style={styles.row}><ActivityIndicator color={color.ink}/><Text style={[muted,styles.small]}>Comparing transit options…</Text></View>}
      {!busy&&sorted.length>0&&<View>{sorted.map((journey,i)=>routeResultRow(journey,i))}</View>}
-     {!busy&&button('Refresh routes',()=>{void search();})}
-     {!busy&&!results.length&&button('Compare in web planner',webPlanner)}
+     {!busy&&button('Refresh routes',()=>{void search();},false,false,true)}
+     {!busy&&!results.length&&button('Compare in web planner',webPlanner,false,false,true)}
     </>}
     {screen==='details'&&selected&&<>
      <View style={[styles.detailsSummary,{backgroundColor:dark?'#FFFFFF08':'#F6F8F1'}]}>
@@ -521,7 +522,7 @@ export default function JourneySearch(){
     {guiding&&selected&&activeLeg&&<><View style={[styles.row,{justifyContent:'space-between'}]}><Text style={[muted,styles.small]}>Step {legIndex+1} of {legs.length}</Text>{button(expanded?'Hide overview':'Journey overview',()=>setPanelExpanded(v=>!v))}</View><Text style={[text,styles.title]}>{activeLeg.title}</Text><Text style={[muted,styles.small]}>{activeLeg.detail}</Text>{metres!==null&&<Text style={[text,styles.name]}>{metres<1000?`${metres} m`:`${(metres/1000).toFixed(1)} km`} away · straight-line GPS distance</Text>}{metres!==null&&metres<=25&&activeLeg.kind==='walk'&&<Text style={[text,styles.small]}>You are here · confirm, or it advances on the next GPS fix</Text>}{ride&&<Text style={[text,styles.name]}>{ride.stopsToExit<=0?'You are at your stop · get off now':`${ride.stopsToExit} stop${ride.stopsToExit===1?'':'s'} to ${activeLeg.stops?.at(-1)?.name||'your stop'}${ride.next?` · next ${ride.next.name}`:''}`}</Text>}<Text style={[muted,styles.small]}>{fix&&now-fix.timestamp>30000?'GPS is stale · confirm steps manually':guideMessage||'Confirm each step manually'} · remaining time is estimated</Text><View style={[styles.track,{backgroundColor:color.border}]}><View style={{height:5,width:`${legIndex/legs.length*100}%`,backgroundColor:'#739900'}}/></View>{expanded&&legs.map((leg,i)=><Text key={i} style={[i===legIndex?text:muted,styles.small]}>{i<legIndex?'✓':i===legIndex?'›':'·'} {leg.title}</Text>)}</>}
     {screen==='complete'&&<><Text style={[muted,styles.small]}>Journey complete</Text><Text style={[text,styles.title]}>You’ve arrived.</Text><Text style={[text,styles.name]}>{to?.name}</Text></>}{!!message&&<Text accessibilityLiveRegion="polite" style={[text,styles.small]}>{message}</Text>}
    </ScrollView>
-   {(screen==='routes'&&selected&&!busy||screen==='details'&&selected||guiding||screen==='complete'||screen==='summary'||screen==='time')&&<View style={[styles.footer,{borderColor:color.border}]}>{screen==='summary'&&button('See routes',()=>{void search();},true)}{screen==='time'&&draftPlan&&button(draftPlan.mode==='now'?'Set leave now':`Set ${draftPlan.mode==='depart_at'?'departure at':'arrival by'} ${displayTime(draftPlan.at)}`,applyTime,true,draftPlan.mode!=='now'&&draftPlan.at<=Date.now())}{screen==='routes'&&button('View selected route',()=>{transition('details');setPanelExpanded(false);},true)}{screen==='details'&&<View style={{gap:8}}>{blocked&&<Text accessibilityLiveRegion="polite" style={[muted,styles.small]}>{blocked}</Text>}{!blocked&&walkWarning&&<Text accessibilityLiveRegion="polite" style={[muted,styles.small]}>{walkWarning} Start will use the approximate walk.</Text>}<View style={styles.row}><View style={{flex:1}}>{button('Start journey',start,true,!!blocked)}</View>{blocked&&<View>{button('Refresh',()=>{void search();})}</View>}</View></View>}{guiding&&<View style={styles.row}><View>{button('End',()=>transition('end'))}</View><View style={{flex:1}}>{button(activeLeg?.confirm||'Continue',advance,true,screen==='end')}</View></View>}{screen==='complete'&&button('Done',()=>{transition('home');setPanelExpanded(false);setSelected(null);setPreview(null);},true)}</View>}
+   {(screen==='routes'&&selected&&!busy||screen==='details'&&selected||guiding||screen==='complete'||screen==='summary'||screen==='time')&&<View style={[styles.footer,{borderColor:color.border}]}>{screen==='summary'&&button('See routes',()=>{void search();},true)}{screen==='time'&&draftPlan&&button(draftPlan.mode==='now'?'Set leave now':`Set ${draftPlan.mode==='depart_at'?'departure at':'arrival by'} ${displayTime(draftPlan.at)}`,applyTime,true,draftPlan.mode!=='now'&&draftPlan.at<=Date.now())}{screen==='routes'&&button('View selected route',()=>{transition('details');setPanelExpanded(false);},true,false,true)}{screen==='details'&&<View style={{gap:8}}>{blocked&&<Text accessibilityLiveRegion="polite" style={[muted,styles.small]}>{blocked}</Text>}{!blocked&&walkWarning&&<Text accessibilityLiveRegion="polite" style={[muted,styles.small]}>{walkWarning} Start will use the approximate walk.</Text>}<View style={styles.row}><View style={{flex:1}}>{button('Start journey',start,true,!!blocked)}</View>{blocked&&<View>{button('Refresh',()=>{void search();})}</View>}</View></View>}{guiding&&<View style={styles.row}><View>{button('End',()=>transition('end'))}</View><View style={{flex:1}}>{button(activeLeg?.confirm||'Continue',advance,true,screen==='end')}</View></View>}{screen==='complete'&&button('Done',()=>{transition('home');setPanelExpanded(false);setSelected(null);setPreview(null);},true)}</View>}
   </KeyboardAvoidingView>
   {screen==='home'&&nearby&&homeFix&&<Pressable accessibilityRole="button" accessibilityLabel={`${nearby.name}, ${nearby.minutes===null?'next arrival unavailable':`next arrival in ${nearby.minutes} minutes`}. Plan from current location`} onPress={()=>{const origin:Place={id:'current',name:'Current location',lat:homeFix.coords.latitude,lng:homeFix.coords.longitude,kind:'location'};setFrom(origin);setFromText(origin.name);setMessage('');openSearch('to');}} style={[styles.nearbyPill,{bottom:sheetHeight+insets.bottom+10,backgroundColor:dark?'#202620':'#FFFFFF',borderColor:color.border}]}>
    <View style={[styles.nearbyIcon,{backgroundColor:color.bg}]}><PlaceIcon icon={nearby.agency==='rapid-rail-kl'?'rail':'bus'} color={color.ink} size={18}/></View>
