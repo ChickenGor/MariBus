@@ -216,7 +216,7 @@ export default function JourneySearch(){
  }
  const glass=screen==='home'||screen==='summary'||screen==='time';
  const fullScreen=screen==='search'||screen==='menu';
- const glassFill=dark?'#151C17BD':'#FFFFFFE8';
+ const glassFill=dark?'#151C17F4':'#FFFFFFF7';
  const mapJourney=screen==='home'||screen==='summary'||screen==='menu'||screen==='time'?null:selected;
  function selectRoute(journey:Journey){
   keepSelection.current=true;
@@ -308,7 +308,7 @@ export default function JourneySearch(){
   return <View key={place.id} style={[styles.place,{borderColor:color.border}]}>
    <Pressable accessibilityRole="button" accessibilityLabel={`Use ${place.name} as ${which==='from'?'starting point':'destination'}`} onPress={()=>{if(!editingRecents)void choose(place,which);}} onLongPress={()=>setEditingRecents(true)} accessibilityState={{disabled:editingRecents}} style={styles.placeMain}>
     <View style={[styles.placeIcon,{backgroundColor:dark?'#303930':'#F0F2EF'}]}><PlaceIcon icon={placeIcon(place)} color={color.muted}/></View>
-    <PlaceName name={place.name} style={{...text,...uiMedium,fontSize:14}} active={foreground}/>
+    <PlaceName name={place.name} style={{...text,...uiMedium,fontSize:14}} active={false}/>
    </Pressable>
    {editingRecents?<Pressable accessibilityRole="button" accessibilityLabel={`Remove ${place.name} from recent searches`} onPress={()=>removeRecent(place)} style={styles.iconButton}><Text style={[text,{fontSize:23}]}>×</Text></Pressable>:<Pressable accessibilityRole="button" accessibilityLabel={`${isSaved?'Unsave':'Save'} ${place.name}`} accessibilityState={{selected:isSaved}} onPress={()=>toggleSaved(place)} style={styles.iconButton}>
     <PlaceIcon icon="bookmark" filled={isSaved} color={isSaved?(dark?'#D1F66E':'#507218'):color.muted}/>
@@ -334,7 +334,6 @@ export default function JourneySearch(){
   </BlurTargetView>
   {screen==='home'&&<Pressable accessibilityRole="button" accessibilityLabel="Open MariBus menu" onPress={()=>{cancel();setMessage('');setMenuView('root');transition('menu');}} style={styles.homeLogo}>
    <Text style={[text,{fontSize:20,fontWeight:'700',color:'#FFFFFF'}]}>M</Text>
-   <View style={[styles.homeLogoBadge,{backgroundColor:color.card,borderColor:color.border}]}><PlaceIcon icon="settings" color={color.ink} size={12}/></View>
   </Pressable>}
   {!fullScreen&&!glass&&<View style={styles.top}>{guiding?<View style={[styles.searchBar,{backgroundColor:color.card,justifyContent:'space-between'}]}><Text numberOfLines={1} style={[text,styles.name,{flex:1}]}>{to?.name}</Text><Text style={[text,styles.subtitle]}>{remaining} min</Text></View>:<View style={[styles.searchBar,{backgroundColor:color.card}]}>{button('‹',()=>back())}<View style={{flex:1}}><Text numberOfLines={1} style={[muted,styles.small]}>{from?.name}</Text><Text numberOfLines={1} style={[text,styles.name]}>{to?.name}</Text></View>{button('Edit',()=>openSearch('to'))}</View>}</View>}
   <KeyboardAvoidingView behavior={Platform.OS==='ios'?'padding':undefined} style={[styles.sheet,{height:sheetHeight+insets.bottom,backgroundColor:glass?'transparent':color.card,paddingBottom:insets.bottom},glass&&{left:8,right:8,borderWidth:1,borderColor:dark?'#FFFFFF36':'#FFFFFFE0',borderBottomWidth:0},fullScreen&&{top:0,height:undefined,borderRadius:0}]}>
@@ -342,7 +341,7 @@ export default function JourneySearch(){
    {!fullScreen&&(screen==='home'&&!canExpandHome?<View style={styles.grip}/>:<View {...pan.panHandlers}><Pressable accessibilityRole="button" accessibilityLabel={screen==='home'?(expanded?'Collapse recent searches':'Expand recent searches'):(expanded?'Collapse journey panel':'Expand journey panel')} accessibilityState={{expanded}} onPress={()=>setPanelExpanded(v=>!v)} style={styles.grip}><View style={[styles.gripLine,{backgroundColor:color.border}]}/></Pressable></View>)}
    <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.content,(screen==='home'||screen==='search')&&styles.compactContent]} style={{flex:1}}>
     {screen==='home'&&<>
-     <Pressable accessibilityRole="button" accessibilityLabel="Search destination" onPress={()=>openSearch('to')} style={[styles.searchBar,{backgroundColor:dark?'#343B38':'#EEF0EE',borderWidth:1,borderColor:color.border}]}>
+     <Pressable accessibilityRole="button" accessibilityLabel="Search destination" onPress={()=>openSearch('to')} style={[styles.searchBar,{backgroundColor:color.card,borderWidth:1,borderColor:color.border}]}>
       <Text style={[muted,{fontSize:21}]}>⌕</Text><Text style={[text,styles.subtitle,uiMedium]}>Where to?</Text>
      </Pressable>
      {homeRecents.length>0&&recentHeading(false)}{homeRecents.length>0&&<View>{homeRecents.map(p=>placeRow(p,'to'))}</View>}

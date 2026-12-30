@@ -86,12 +86,14 @@ export function JourneyCanvas({journey,from,to,bottom,active,fix,onPreview,home=
    {fix&&<Marker coordinate={fix} anchor={{x:.5,y:.5}} title="Your current position"><View style={{width:34,height:34,borderRadius:17,backgroundColor:'#327CE844',alignItems:'center',justifyContent:'center'}}><View style={{width:16,height:16,borderRadius:8,backgroundColor:'#2563EB',borderColor:'#fff',borderWidth:2}}/></View></Marker>}
   </MapView>
   {!failed&&(home||routedWalk)&&<View style={{position:'absolute',right:12,top:creditsTop,alignItems:'flex-end',maxWidth:255}}>
+   <View style={{flexDirection:'row',alignItems:'center',gap:6}}>
    <Pressable accessibilityRole="button" accessibilityLabel="Map data credits" accessibilityState={{expanded:creditsOpen}} onPress={()=>setCreditsOpen(value=>!value)} style={{minHeight:44,justifyContent:'center'}}>
     <Text style={{fontSize:11,color:dark?'#F3F6ED':'#172018',backgroundColor:dark?'#202620':'#fff',borderRadius:8,padding:6,fontFamily:'Inter'}}>© OpenStreetMap{ors?' · HeiGIT':''} {creditsOpen?'▴':'▾'}</Text>
    </Pressable>
    {home&&<Pressable accessibilityRole="button" accessibilityLabel="Rail line legend" accessibilityState={{expanded:legendOpen}} onPress={()=>setLegendOpen(value=>!value)} style={{minHeight:44,justifyContent:'center',marginTop:2}}>
      <Text style={{fontSize:11,color:dark?'#F3F6ED':'#172018',backgroundColor:dark?'#202620':'#fff',borderRadius:8,padding:6,fontFamily:'Inter'}}>Lines {legendOpen?'▴':'▾'}</Text>
    </Pressable>}
+   </View>
    {home&&legendOpen&&<ScrollView nestedScrollEnabled showsVerticalScrollIndicator={false} style={{width:230,maxHeight:260,marginTop:4,borderRadius:10,backgroundColor:dark?'#202620':'#fff'}} contentContainerStyle={{paddingVertical:5,paddingHorizontal:7}}>
      {railLines.map((line,index)=><View key={`legend-${line.id}:${index}`} style={{flexDirection:'row',alignItems:'center',gap:7,minHeight:21}}>
        <View style={{width:14,height:4,borderRadius:2,flexShrink:0,backgroundColor:homeRailColor(line.color,dark)}}/>
