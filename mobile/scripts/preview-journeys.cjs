@@ -11,16 +11,27 @@ const Scroll=({style:s,children,contentContainerStyle,horizontal})=>React.create
 const font=fs.readFileSync('assets/JetBrainsMono.ttf').toString('base64'),fontCSS=`@font-face{font-family:JetBrainsMono;src:url(data:font/ttf;base64,${font})}`+['Regular','Medium','SemiBold','Bold'].map(weight=>{const name=weight==='Regular'?'Inter':`Inter${weight}`;const data=fs.readFileSync(`assets/Inter-${weight}.ttf`).toString('base64');return `@font-face{font-family:${name};src:url(data:font/ttf;base64,${data})}`}).join('');
 const compile=p=>ts.transpileModule(fs.readFileSync(p,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText;
 const j={exports:{},URL,URLSearchParams};vm.runInNewContext(compile('lib/journeys.ts'),j);const s={exports:{},URL,URLSearchParams,require:()=>j.exports};vm.runInNewContext(compile('lib/selected-map.ts'),s);const f={exports:{},require:n=>n==='./journeys'?j.exports:s.exports};vm.runInNewContext(compile('lib/journey-flow.ts'),f);const d={exports:{}};vm.runInNewContext(compile('lib/design-tokens.ts'),d);
+const svg=(tag)=>props=>React.createElement(tag,props,props.children);
+const Svg=props=>React.createElement('svg',props,props.children);
+const pctx={exports:{},require(n){
+ if(n==='react')return React;
+ if(n==='react/jsx-runtime')return require(n);
+ if(n==='react-native')return{AccessibilityInfo:{isReduceMotionEnabled:async()=>true,addEventListener:()=>({remove(){}})},Animated:{Value:class{constructor(v){this.v=v}setValue(){}},View:View,timing:()=>({start(){},stop(){}}),loop:()=>({start(){},stop(){}}),sequence:()=>[],delay:()=>{}},Easing:{linear:v=>v},StyleSheet:{create:s=>s},Text,View};
+ if(n==='react-native-svg')return{__esModule:true,default:Svg,Circle:svg('circle'),Path:svg('path'),Rect:svg('rect')};
+ if(n==='../assets/home-rail.json')return{__esModule:true,default:require(path.resolve(__dirname,'../assets/home-rail.json'))};
+ throw Error(n);
+}};
+vm.runInNewContext(compile('components/PlaceRowContent.tsx'),pctx);
 const ctx={exports:{},process:{env:{}},require(n){
  if(n==='react')return{...React,useState:initial=>[seed[index++]??initial,()=>{}],useEffect:()=>{},useCallback:fn=>fn};if(n==='react/jsx-runtime')return require(n);
- if(n==='expo-blur')return{BlurView:View,BlurTargetView:View};
+ if(n==='expo-blur')return{BlurView:({style:st,children})=>React.createElement('div',{style:{...style(st),zIndex:-1}},children),BlurTargetView:View};
  if(n==='expo-font')return{useFonts:()=>[true]};if(n==='expo-location')return{};if(n==='expo-router')return{useFocusEffect:()=>{}};if(n==='@react-native-community/datetimepicker')return{__esModule:true,default:()=>null};
  if(n==='react-native-safe-area-context')return{SafeAreaView:View,useSafeAreaInsets:()=>({top:24,bottom:16})};
  if(n==='react-native')return{LayoutAnimation:{configureNext(){},Presets:{easeInEaseOut:{}}},useWindowDimensions:()=>({width,height}),useColorScheme:()=>dark?'dark':'light',StyleSheet:{create:s=>s},PanResponder:{create:()=>({panHandlers:{}})},Platform:{OS:'android'},Text,View,Pressable:Button,TextInput:Input,ScrollView:Scroll,KeyboardAvoidingView:View,ActivityIndicator:()=>React.createElement('span',{},'…')};
  if(n==='@react-native-async-storage/async-storage')return{__esModule:true,default:{}};if(n==='../lib/journeys')return j.exports;if(n==='../lib/selected-map')return s.exports;if(n==='../lib/journey-flow')return f.exports;if(n==='../lib/design-tokens')return d.exports;if(n==='../lib/map-trial')return{};if(n==='../lib/google-transit')return{};
  if(n==='../components/Crosshair')return{Crosshair:()=>null};
  if(n==='../components/TransitStopSuggestions')return{TransitStopSuggestions:()=>null};
- if(n==='../components/PlaceRowContent')return{PlaceIcon:()=>null,PlaceName:({name,style})=>React.createElement(Text,{style},name),placeIcon:()=> 'pin'};
+ if(n==='../components/PlaceRowContent')return{PlaceIcon:pctx.exports.PlaceIcon,PlaceName:({name,style})=>React.createElement(Text,{style},name),placeIcon:pctx.exports.placeIcon};
  if(n==='../components/JourneyCanvas')return{JourneyCanvas:()=>React.createElement('div',{'data-map':true,style:{position:'absolute',inset:0,padding:'140px 24px',background:dark?'#29332a':'#E4E9E0',color:dark?'#afb7af':'#6c756b'}},'Persistent map · native adapter')};
  if(n==='../components/InlineGooglePlaces')return{InlineGooglePlaces:()=>React.createElement('div',{'data-suggestions':true,style:{padding:'12px 0'}},...['Sunway Pyramid','Sunway Square','Sunway Pyramid Hotel'].map(name=>React.createElement('div',{key:name,style:{padding:'14px 0',borderBottom:'1px solid #aaa5'}},name)))};
  if(n==='../app.json')return{__esModule:true,default:{expo:{version:'0.1.11',android:{versionCode:12}}}};

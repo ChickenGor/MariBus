@@ -56,7 +56,7 @@ the token file; not every legacy rule consumes them yet.
 
 | Surface | State | Status |
 | --- | --- | --- |
-| Native layouts | home/routes/details/menu at 320/390/1024, light/dark | **Captured as a fixture** on 30 Dec 2026 (30 cases; `mobile/dist/journey-<screen>-<width>-<theme>.png`). JourneyCanvas, icons and glass are stubbed, so the home sheet/legend and menu icons are not trustworthy; this is not phone verification |
+| Native layouts | home/routes/details/menu at 320/390/1024, light/dark | **Captured as a fixture** on 30 Dec 2026 (30 cases; `mobile/dist/journey-<screen>-<width>-<theme>.png`). JourneyCanvas is still stubbed, so the map and rail legend are not in the captures; menu icons and sheet glass are rendered. This is not phone verification |
 | Web home and cards | light/dark, narrow/desktop | **Not captured** — requires local Maps configuration |
 | Phone / Android | installed APK | **Unknown** — no device capture in this checkout |
 | Web deployed | production | **Unknown** — owner deploys manually |
