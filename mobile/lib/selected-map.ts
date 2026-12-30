@@ -113,7 +113,7 @@ export async function loadSelectedMap(journey: Journey, from: Place, to: Place, 
         if(!['osm','community','gap'].includes(part.kind)||!Array.isArray(part.coordinates)||part.coordinates.length<2||part.coordinates.length>20000)throw new Error('Invalid walking geometry');
         const coords:Coordinate[]=part.coordinates.map((p:unknown)=>{if(!Array.isArray(p))throw new Error('Invalid coordinates');const c=coordinate(p[0],p[1]);if(!c)throw new Error('Invalid coordinates');return c;});
         if(distance(previous,coords[0])>1)throw new Error('Disconnected walking segments');
-        if(part.kind==='gap'&&coords.slice(1).reduce((sum,p,i)=>sum+distance(coords[i],p),0)>15)throw new Error('Unconfirmed endpoint gap');
+        if(part.kind==='gap'&&coords.slice(1).reduce((sum,p,i)=>sum+distance(coords[i],p),0)>50)throw new Error('Unconfirmed endpoint gap');
         previous=coords.at(-1)!;
         routed.push({type:'Feature',properties:{kind:part.kind==='gap'?'connection':'walk',role,source:part.kind,color:part.kind==='community'?'#B26A00':'#2563EB'},geometry:{type:'LineString',coordinates:coords}});
       }

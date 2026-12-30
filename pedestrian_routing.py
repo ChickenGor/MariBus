@@ -170,7 +170,7 @@ def road_segments(geometry, metres, seconds, origin, destination):
     if metres + 5 < measured * .8 or seconds + 1 < metres / 3:
         return None
     gaps = (distance(origin, points[0]), distance(points[-1], destination))
-    if max(gaps) > 15:
+    if max(gaps) > 50:
         return None
     segments = []
     if gaps[0] > .3:
@@ -229,7 +229,7 @@ def ors_route(base, key, origin, destination):
         window.append(now)
     try:
         response = requests.post(f'{base}/v2/directions/foot-walking/geojson',
-            json=dict(coordinates=[origin, destination], radiuses=[15, 15],
+            json=dict(coordinates=[origin, destination], radiuses=[50, 50],
                       instructions=False, preference='recommended'),
             headers={'Authorization': key, 'Accept': 'application/geo+json',
                      'User-Agent': 'MariBus/0.1 (+https://mari-bus.vercel.app)'},
@@ -267,7 +267,7 @@ def osm_route(base, origin, destination):
         coords = ';'.join(f'{p[0]:.7f},{p[1]:.7f}' for p in (origin, destination))
         response = requests.get(f'{base}/route/v1/foot/{coords}',
                                 params=dict(overview='full', geometries='geojson', steps='false',
-                                            radiuses='15;15', generate_hints='false'),
+                                            radiuses='50;50', generate_hints='false'),
                                 headers={'User-Agent': 'MariBus/0.1 pedestrian-preview'},
                                 timeout=(2, 4), allow_redirects=False)
         response.raise_for_status()

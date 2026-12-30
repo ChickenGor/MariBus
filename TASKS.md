@@ -2,6 +2,8 @@
 
 ## Implemented locally
 
+- Walking snap tolerance (30 Dec 2026): the pedestrian service now accepts endpoints up to 50 m from the mapped footpath (was 15 m), and the app accepts matching endpoint gaps, so a phone GPS inside a building or car park can still get the real walking route instead of the straight-line fallback. Pedestrian routing and selected-map tests pass. Server deployment and a new APK are pending.
+
 - Web rail legend (30 Dec 2026): the home map now carries the same line legend as native — a Lines control in the map tools lists each loaded rail route with its swatch, mono code and name. It shows only while rail lines are visible, closes on Escape, and the cache keeps route names (`maribus-home-rail-lines-v4`). Inline-script syntax and transit tests pass, and the component was rendered against the real styles at 390/1024 in both themes. Deployment and live-map verification pending.
 
 - Native approximate walking (23 Dec 2026): when the pedestrian service cannot verify an access, transfer or exit walk, the details footer names the leg and Start stays available with a labelled approximate walk instead of dead-ending. Walking-time conflicts, schematic route shapes and unreachable boarding still block. Journey, flow, canvas and selected-map checks plus TypeScript pass. Standalone arm64 APK rebuilt (`mobile/dist/maribus-preview-arm64.apk`, 46.7 MB, version 0.1.11 (12), release-mode, internal debug certificate) with the follow camera, pinned reason and approximate walking; phone verification pending.

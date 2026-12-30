@@ -103,7 +103,7 @@ class PedestrianRoutingTests(unittest.TestCase):
         self.assertEqual(len(route['segments'][0]['coordinates']), 3)
         self.assertGreater(route['duration_seconds'], 0)
         self.assertIn('/route/v1/foot/', FootFixture.calls[0])
-        self.assertEqual(parse_qs(urlsplit(FootFixture.calls[0]).query)['radiuses'], ['15;15'])
+        self.assertEqual(parse_qs(urlsplit(FootFixture.calls[0]).query)['radiuses'], ['50;50'])
         self.query()
         self.assertEqual(len(FootFixture.calls), 1)
 
@@ -190,7 +190,7 @@ class FreeWalkingProviderTests(unittest.TestCase):
         self.assertEqual(path, '/v2/directions/foot-walking/geojson')
         self.assertEqual(auth, 'fixture-key-not-a-real-secret')
         self.assertEqual(body['coordinates'], [[101.9, 3.2], [101.901, 3.201]])
-        self.assertEqual(body['radiuses'], [15, 15])
+        self.assertEqual(body['radiuses'], [50, 50])
         self.assertFalse(body['instructions'])
         self.assertNotIn(auth, response.get_data(as_text=True))
         self.query()
